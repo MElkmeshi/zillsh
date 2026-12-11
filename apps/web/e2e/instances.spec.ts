@@ -82,7 +82,9 @@ test("an owner bootstraps the test server and creates an instance, seeing its ad
   });
 });
 
-test("attaching the fixture shows its deploy key and webhook; Deploy it brings it in", async ({ page }) => {
+test("attaching the fixture shows its deploy key and webhook; once the key is on it, its branches; Deploy it brings it in", async ({
+  page,
+}) => {
   test.setTimeout(20 * 60_000);
   const shop = sharedInstance("shop");
   await page.goto(`${shop.path}/repositories`);
@@ -96,9 +98,25 @@ test("attaching the fixture shows its deploy key and webhook; Deploy it brings i
   await expect(access.getByRole("textbox", { name: "Webhook secret" })).toHaveValue(/\S{16,}/);
   await expect(access).toContainText("Content type application/json, push events only.");
 
-  // The fixture's git server lets the instance fetch with the key Zillsh shows.
   const head = sampleAddons("publish");
+  sampleAddons("branch", "staging");
+
+  // Before the key is on the repository, Zillsh can't list its branches: the name typed stays.
+  const added = access.getByRole("button", { name: "I've added it" });
+  await added.click();
+  await expect(access).toContainText("Zillsh can't read this repository. Add the deploy key to it, then try again.");
+  await expect(access.getByRole("textbox", { name: "Branch" })).toHaveValue("main");
+
+  // The fixture's git server lets Zillsh, and the instance, read it with the key Zillsh shows.
   sampleAddons("authorize", await access.getByRole("textbox", { name: "Deploy key" }).inputValue());
+  await added.click();
+  const branch = access.getByRole("combobox", { name: "Branch" });
+  await expect(branch.locator("option")).toHaveText(["main", "staging"]);
+  await expect(branch).toHaveValue("main");
+  // A branch picked there is saved before Deploy it: picked and put back, nothing to save.
+  await branch.selectOption("staging");
+  await expect(access).toContainText("Deploy it, or Later, saves staging as the branch first.");
+  await branch.selectOption("main");
 
   await access.getByRole("button", { name: "Deploy it" }).click();
   await updateSucceeds(page, 15);
@@ -140,6 +158,38 @@ test("Update now asks which modules to upgrade, and the update reports the ones 
   await expect(rows.first()).toContainText(head.slice(0, 7));
   await expect(rows.first()).toContainText("A second commit");
   await expect(rows.first()).toContainText("zill_sample");
+});
+
+test("a failed update shows a banner on shop's page, whose Retry updates it again", async ({ page }) => {
+  test.setTimeout(15 * 60_000);
+  const shop = sharedInstance("shop");
+  const repository = "/srv/git/sample_addons.git";
+  // The fixture's repository, moved away: the update's fetch can't read it.
+  onTestServer(`sudo mv ${repository} ${repository}.away`, "");
+  try {
+    await page.goto(shop.path);
+    await page.getByRole("button", { name: "Update now" }).click();
+    await page.getByRole("dialog", { name: "Update shop now" }).getByRole("button", { name: "Update now" }).click();
+    const summary = page.getByRole("region", { name: "Update", exact: true });
+    await expect(summary.getByText("Failed", { exact: true })).toBeVisible({ timeout: 5 * 60_000 });
+  } finally {
+    onTestServer(`sudo mv ${repository}.away ${repository}`, "");
+  }
+
+  // The banner is on every tab of shop's: its Overview.
+  await instanceTab(page, "Overview").click();
+  const banner = page.getByRole("region", { name: "The last update failed" });
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText("at Report the repositories that could not be read");
+  await expect(banner).toContainText("Could not read repository git@testserver:/srv/git/sample_addons.git");
+  // Still running: a failed update leaves the instance as it was.
+  await instanceStatus(page, "Running", 1);
+
+  await banner.getByRole("button", { name: "Retry" }).click();
+  await updateSucceeds(page, 10);
+  await instanceTab(page, "Overview").click();
+  await expect(page).toHaveURL(new RegExp(`${shop.path}$`));
+  await expect(banner).toHaveCount(0);
 });
 
 test("Open Odoo opens shop's login page, where its admin login works", async ({ page }) => {
