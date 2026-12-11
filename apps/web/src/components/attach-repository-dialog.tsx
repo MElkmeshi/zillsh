@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type FormEvent } from "react";
+import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { BranchField, pickBranch, useBranchListing } from "@/components/branch-field";
 import { CopyField } from "@/components/copy-field";
 import { useUpdateNow } from "@/components/update-now";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -15,14 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldTitle,
-} from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldError, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
@@ -37,6 +31,9 @@ type Instance = { id: string; name: string; production: boolean; odooVersion: st
 
 /** Odoo's own Enterprise repository: private, so a deploy key of the team's GitHub account reaches it. */
 export const ENTERPRISE_URL = "git@github.com:odoo/enterprise.git";
+
+/** An HTTPS repository, which Zillsh lists before it is attached; any other is SSH, listed with its deploy key. */
+export const isHttps = (url: string) => /^https:\/\/\S+$/i.test(url.trim());
 
 /**
  * How Zillsh reaches a repository and hears its pushes: the public deploy key,
@@ -82,6 +79,13 @@ type FieldName = (typeof FIELDS)[number];
  * stores it and queues nothing; the dialog then shows the deploy key, and the
  * webhook when Update on push is on, to add on the git host, with **Deploy it**
  * (an update of the instance, whose page opens) or **Later**.
+ *
+ * The branch is a list of the repository's branches once Zillsh can read them,
+ * its default picked: an HTTPS repository's as soon as its URL is typed, an SSH
+ * one's after attaching, when "I've added it" says its deploy key is on it. A
+ * branch picked there is saved before Deploy it (or Later), which queues
+ * nothing before the first deploy. Typing a name works whenever the list can't
+ * load, under its message.
  */
 export function AttachRepositoryDialog({
   teamId,
@@ -98,6 +102,7 @@ export function AttachRepositoryDialog({
   onOpenChange(open: boolean): void;
 }) {
   const [attached, setAttached] = useState<Repository>();
+  const [busy, setBusy] = useState(false);
   const deploy = useUpdateNow(teamId, instance);
 
   function reset() {
@@ -105,36 +110,22 @@ export function AttachRepositoryDialog({
     deploy.clearError();
     onOpenChange(false);
   }
-  const close = () => !deploy.pending && reset();
+  const close = () => !deploy.pending && !busy && reset();
 
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
         <DialogContent className="sm:max-w-lg" showCloseButton={false}>
           {attached ? (
-            <div className="grid gap-4">
-              <DialogHeader>
-                <DialogTitle>Give Zillsh access to {attached.name}</DialogTitle>
-                <DialogDescription>
-                  {attached.name} is attached. Nothing changes on the server until it is deployed: add the key
-                  {attached.updateOnPush ? " and the webhook" : ""} first.
-                </DialogDescription>
-              </DialogHeader>
-              <RepositoryAccess repository={attached} webhook={attached.updateOnPush} />
-              {deploy.error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {deploy.error}
-                </p>
-              )}
-              <DialogFooter>
-                <Button type="button" variant="outline" disabled={deploy.pending} onClick={close}>
-                  Later
-                </Button>
-                <Button type="button" disabled={deploy.pending} onClick={() => deploy.start("none", reset)}>
-                  {deploy.pending ? "Deploying…" : "Deploy it"}
-                </Button>
-              </DialogFooter>
-            </div>
+            <AccessStep
+              key={attached.id}
+              teamId={teamId}
+              instance={instance}
+              attached={attached}
+              deploy={deploy}
+              onBusy={setBusy}
+              onDone={reset}
+            />
           ) : (
             // Mounted only while open: every opening starts from a blank form.
             open && (
@@ -145,6 +136,136 @@ export function AttachRepositoryDialog({
       </Dialog>
       {deploy.dialog}
     </>
+  );
+}
+
+/**
+ * The second view: the deploy key (and webhook) to add, and for an SSH Addons
+ * repository, "I've added it", which lists its branches with the attached one
+ * picked, or the default when it has no such branch. Deploy it and Later save a
+ * branch picked here first; an update deploys it.
+ */
+function AccessStep({
+  teamId,
+  instance,
+  attached,
+  deploy,
+  onBusy,
+  onDone,
+}: {
+  teamId: string;
+  instance: Instance;
+  attached: Repository;
+  deploy: ReturnType<typeof useUpdateNow>;
+  /** True while a branch is being saved, so the dialog doesn't close under it. */
+  onBusy(busy: boolean): void;
+  onDone(): void;
+}) {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const id = useId();
+  const ssh = attached.kind === "addons" && !isHttps(attached.url);
+  const branches = useBranchListing();
+  const [saved, setSaved] = useState(attached.branch);
+  const [picked, setPicked] = useState(attached.branch);
+  const [branchError, setBranchError] = useState<string>();
+  const [saving, startSaving] = useTransition();
+  const path = { teamId, instanceId: instance.id, repositoryId: attached.id };
+  const pending = saving || deploy.pending;
+  const listing = branches.listing.state === "loading";
+
+  async function listBranches() {
+    setBranchError(undefined);
+    const listed = await branches.load(() =>
+      api.GET("/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}/branches", { params: { path } }),
+    );
+    if (listed) setPicked(pickBranch(listed, saved));
+  }
+
+  /** Saves the branch picked; false when the API refused it. */
+  async function saveBranch(branch: string): Promise<boolean> {
+    try {
+      const { data, error, response } = await api.PATCH(
+        "/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}",
+        { params: { path }, body: { branch } },
+      );
+      if (!response.ok || !data) {
+        const { byField, form } = fieldErrors(error, ["branch"] as const);
+        setBranchError([...(byField.branch ?? []), ...form].join(" "));
+        return false;
+      }
+      setSaved(data.repository.branch);
+      router.refresh();
+      return true;
+    } catch {
+      setBranchError("The dashboard cannot be reached. Try again.");
+      return false;
+    }
+  }
+
+  /** Saves the branch picked if it changed, then `then`: the deploy, or closing. */
+  function afterSaving(then: () => void) {
+    const branch = picked.trim();
+    if (!ssh || branch === saved) return then();
+    setBranchError(undefined);
+    onBusy(true);
+    startSaving(async () => {
+      const ok = await saveBranch(branch);
+      onBusy(false);
+      if (ok) then();
+    });
+  }
+
+  return (
+    <div className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>Give Zillsh access to {attached.name}</DialogTitle>
+        <DialogDescription>
+          {attached.name} is attached. Nothing changes on the server until it is deployed: add the key
+          {attached.updateOnPush ? " and the webhook" : ""} first.
+        </DialogDescription>
+      </DialogHeader>
+      <RepositoryAccess repository={attached} webhook={attached.updateOnPush} />
+      {ssh && (
+        <div className="grid gap-3">
+          <div className="flex items-center gap-3">
+            <Button type="button" variant="outline" disabled={!hydrated || listing || pending} onClick={listBranches}>
+              {listing ? "Listing branches…" : "I've added it"}
+            </Button>
+            <p className="text-xs text-muted-foreground">With the key on the repository, Zillsh lists its branches.</p>
+          </div>
+          <BranchField
+            id={`${id}-branch`}
+            listing={branches.listing}
+            value={picked}
+            onChange={(branch) => {
+              setPicked(branch);
+              setBranchError(undefined);
+            }}
+            onTypeInstead={branches.typeInstead}
+            error={branchError}
+            help={picked.trim() !== saved ? `Deploy it, or Later, saves ${picked.trim() || "it"} as the branch first.` : undefined}
+          />
+        </div>
+      )}
+      {deploy.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {deploy.error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => afterSaving(onDone)}>
+          Later
+        </Button>
+        <Button
+          type="button"
+          disabled={!hydrated || pending}
+          onClick={() => afterSaving(() => deploy.start("none", onDone))}
+        >
+          {deploy.pending ? "Deploying…" : saving ? "Saving…" : "Deploy it"}
+        </Button>
+      </DialogFooter>
+    </div>
   );
 }
 
@@ -165,15 +286,30 @@ function AttachForm({
   const [kind, setKind] = useState<Kind>("addons");
   const [url, setUrl] = useState("");
   const [branch, setBranch] = useState("main");
+  // Typed by the user, so a list that arrives keeps it when it has it.
+  const branchTyped = useRef(false);
+  const branches = useBranchListing();
   // Production defaults to Update on push off; so does Odoo's repository, whose webhooks only Odoo sets.
   const [updateOnPush, setUpdateOnPush] = useState(!instance.production);
   const [errors, setErrors] = useState<ReturnType<typeof fieldErrors<FieldName>>>();
   const [pending, startTransition] = useTransition();
   const enterprise = kind === "enterprise";
 
+  /** An HTTPS Addons repository lists its branches once its URL is typed (on leaving the field). */
+  async function listBranches() {
+    if (kind !== "addons" || !isHttps(url)) return;
+    const listed = await branches.load(() =>
+      api.GET("/teams/{teamId}/instances/{instanceId}/repositories/branches", {
+        params: { path: { teamId, instanceId: instance.id }, query: { url: url.trim() } },
+      }),
+    );
+    if (listed) setBranch((current) => pickBranch(listed, branchTyped.current ? current.trim() : undefined));
+  }
+
   function chooseKind(next: Kind) {
     setKind(next);
     setErrors(undefined);
+    branches.clear();
     if (next === "enterprise") {
       if (!url.trim()) setUrl(ENTERPRISE_URL);
       setUpdateOnPush(false);
@@ -252,7 +388,11 @@ function AttachForm({
           placeholder="git@github.com:acme/addons.git"
           className="font-mono"
           value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          onChange={(event) => {
+            setUrl(event.target.value);
+            branches.clear();
+          }}
+          onBlur={listBranches}
           aria-invalid={invalid("url")}
           aria-describedby={describedBy("url", `${id}-url-hint`)}
         />
@@ -261,27 +401,25 @@ function AttachForm({
         </FieldDescription>
         {fieldError("url")}
       </Field>
-      <Field data-invalid={invalid("branch")}>
-        <FieldLabel htmlFor={`${id}-branch`}>Branch</FieldLabel>
-        <Input
-          id={`${id}-branch`}
-          required
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono"
-          value={enterprise ? instance.odooVersion : branch}
-          readOnly={enterprise}
-          onChange={(event) => setBranch(event.target.value)}
-          aria-invalid={invalid("branch")}
-          aria-describedby={describedBy("branch", enterprise ? `${id}-branch-hint` : undefined)}
-        />
-        {enterprise && (
-          <FieldDescription id={`${id}-branch-hint`}>
-            Locked to the instance&apos;s Odoo version.
-          </FieldDescription>
-        )}
-        {fieldError("branch")}
-      </Field>
+      <BranchField
+        id={`${id}-branch`}
+        listing={branches.listing}
+        value={enterprise ? instance.odooVersion : branch}
+        readOnly={enterprise}
+        onChange={(next) => {
+          branchTyped.current = true;
+          setBranch(next);
+        }}
+        onTypeInstead={branches.typeInstead}
+        error={errors?.byField.branch?.join(" ")}
+        hint={
+          enterprise
+            ? "Locked to the instance's Odoo version."
+            : url.trim() && !isHttps(url)
+              ? "Zillsh lists the branches of an SSH repository once its deploy key is added, after Attach."
+              : undefined
+        }
+      />
       <Field orientation="horizontal" data-invalid={invalid("updateOnPush")}>
         <Switch
           id={`${id}-push`}
