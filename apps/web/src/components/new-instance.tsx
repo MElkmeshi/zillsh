@@ -52,6 +52,27 @@ export function NewInstanceForm({
   servers: { id: string; name: string }[];
   baseDomain: string | null;
 }) {
+  return (
+    <FormPage
+      bar={{ breadcrumb }}
+      title="New instance"
+      description="An Odoo instance on one of the team's servers, with a new database. Attach repositories once it exists."
+    >
+      <NewInstanceFields teamId={teamId} servers={servers} baseDomain={baseDomain} />
+    </FormPage>
+  );
+}
+
+/** The form and the admin login's dialog; below FormPage, so each visit starts them anew. */
+function NewInstanceFields({
+  teamId,
+  servers,
+  baseDomain,
+}: {
+  teamId: string;
+  servers: { id: string; name: string }[];
+  baseDomain: string | null;
+}) {
   const router = useRouter();
   const id = useId();
   const { formRef, dirty: fieldsDirty, reset, markSaved } = useDirtyForm();
@@ -115,6 +136,21 @@ export function NewInstanceForm({
     router.push(`/teams/${teamId}/instances`);
   }
 
+  /**
+   * Opens the new instance with the form emptied, so Back shows neither the
+   * password, which is shown once, nor a form for an instance that exists.
+   */
+  function continueToInstance() {
+    if (!created) return;
+    setCreated(undefined);
+    setName("");
+    setDomain("");
+    setProduction(false);
+    setDemo(false);
+    reset();
+    router.push(`/teams/${teamId}/instances/${created.instance.id}`);
+  }
+
   const error = (field: FieldName) => errors.byField[field]?.join(" ");
   const invalid = (field: FieldName) => (error(field) ? true : undefined);
   const describedBy = (field: FieldName, hint?: string) =>
@@ -123,11 +159,7 @@ export function NewInstanceForm({
     error(field) && <FieldError id={`${id}-${field}-error`}>{error(field)}</FieldError>;
 
   return (
-    <FormPage
-      bar={{ breadcrumb }}
-      title="New instance"
-      description="An Odoo instance on one of the team's servers, with a new database. Attach repositories once it exists."
-    >
+    <>
       <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
         {errors.form.length > 0 && (
           <Alert variant="destructive" className="mt-4">
@@ -319,8 +351,8 @@ export function NewInstanceForm({
       <AdminPasswordDialog
         instanceName={created?.instance.name ?? ""}
         password={created?.adminPassword ?? null}
-        onContinue={() => created && router.push(`/teams/${teamId}/instances/${created.instance.id}`)}
+        onContinue={continueToInstance}
       />
-    </FormPage>
+    </>
   );
 }

@@ -167,7 +167,7 @@ type Section = { label: string; icon: LucideIcon; href: string; current: boolean
 function Sections() {
   const { teamId } = useParams<{ teamId?: string }>();
   const pathname = usePathname();
-  const counts = useCounts(teamId);
+  const counts = useCounts(teamId, pathname);
   if (!teamId) return <nav aria-label="Main" className="flex-1" />;
 
   const base = `/teams/${teamId}`;
@@ -251,9 +251,10 @@ export type SidebarCounts = { instances: number; servers: number; failed: number
 /**
  * The team's counts for the sidebar, from the list endpoints' totals (one row
  * each). Loaded again when the team's stream says an instance or a server
- * changed, and after a reconnect.
+ * changed, after a reconnect, and on every navigation: adding or deleting a
+ * server sends nothing on the stream, and both end on another page.
  */
-function useCounts(teamId: string | undefined): SidebarCounts | undefined {
+function useCounts(teamId: string | undefined, pathname: string): SidebarCounts | undefined {
   const [counts, setCounts] = useState<SidebarCounts & { teamId: string }>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -275,7 +276,7 @@ function useCounts(teamId: string | undefined): SidebarCounts | undefined {
     if (!teamId) return;
     const first = setTimeout(load); // after the effect, not inside it
     return () => clearTimeout(first);
-  }, [teamId, load]);
+  }, [teamId, pathname, load]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   useLiveEvents((event) => {

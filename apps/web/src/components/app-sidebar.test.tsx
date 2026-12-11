@@ -150,6 +150,17 @@ test("the counts load again, once, after a burst of instance or server events", 
   expect(get).toHaveBeenCalledTimes(8);
 });
 
+test("the counts load again on each navigation: deleting a server sends nothing on the stream", async () => {
+  await renderShell({ teamId: "t1", pathname: "/teams/t1/servers/s1" });
+  expect(screen.getByRole("link", { name: /Servers/ }).textContent).toBe("Servers3");
+  totals.servers = 2;
+  route.pathname = "/teams/t1/servers";
+  view.rerender(shell());
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(get).toHaveBeenCalledTimes(8);
+  expect(screen.getByRole("link", { name: /Servers/ }).textContent).toBe("Servers2");
+});
+
 test("outside a team: no sections, the same shell", async () => {
   const sidebar = await renderShell({ pathname: "/teams" });
   expect(within(within(sidebar).getByRole("navigation", { name: "Main" })).queryAllByRole("link")).toHaveLength(0);
