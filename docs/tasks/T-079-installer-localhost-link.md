@@ -2,7 +2,7 @@
 id: T-079
 title: The installer also prints the setup link for this machine
 area: platform
-status: ready
+status: in_progress
 depends_on: [T-078]
 ---
 

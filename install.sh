@@ -1521,14 +1521,20 @@ main() {
 
   setup_this_server
 
-  local link status errors
+  local link status errors lines
   errors=$(mktemp)
   status=0
   link=$(api_cli setup-token </dev/null 2>"$errors") || status=$?
   say ''
   say "Zillsh is running at $public_url"
   if ((status == 0)); then
-    box 'Open this link to create the first account. It works once, for 24 hours.' "$link"
+    lines=('Open this link to create the first account. It works once, for 24 hours.' "$link")
+    # Without a domain the dashboard listens on every address, so a browser on
+    # this machine reaches it at localhost too: the same link, the same token.
+    if [[ -z $domain && $address != localhost && $address != 127.0.0.1 ]]; then
+      lines+=('Or, in a browser on this machine:' "http://localhost:$WEB_PORT/${link#*://*/}")
+    fi
+    box "${lines[@]}"
   elif ! grep -q 'Setup is already done' "$errors"; then
     rm -f "$errors"
     if [[ $mode == native ]]; then
