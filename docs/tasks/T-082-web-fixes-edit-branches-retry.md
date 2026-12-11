@@ -2,7 +2,7 @@
 id: T-082
 title: Fresh add forms, server edit, a branch list and Retry in the dashboard
 area: web
-status: ready
+status: in_progress
 depends_on: [T-081]
 ---
 
