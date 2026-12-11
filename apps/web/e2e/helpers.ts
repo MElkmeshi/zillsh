@@ -37,6 +37,10 @@ export async function addServer(page: Page, name: string, teamPath = "/") {
   await page.goto(teamPath);
   await expect(page).toHaveURL(teamUrl);
   await page.getByRole("link", { name: "Servers" }).click();
+  // An empty team's Overview has an "Add server" link too. Next.js keeps the Overview,
+  // hidden but attached, once the list shows: a click that found its link would wait
+  // for it forever. Click once the list is the page.
+  await expect(page.getByRole("heading", { level: 1, name: "Servers" })).toBeVisible();
   await page.getByRole("link", { name: "Add server" }).click();
   await expect(page.getByRole("heading", { name: "Add server" })).toBeVisible();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
