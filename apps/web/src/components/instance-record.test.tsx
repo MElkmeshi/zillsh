@@ -341,3 +341,95 @@ test("a command runs the button's own handler: Copy database from… opens its d
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Run Copy database from…" })));
   expect(await screen.findByRole("dialog", { name: "Copy a database into shop" })).toBeDefined();
 });
+
+const failedUpdate = (trigger: "manual" | "create", upgrade: components["schemas"]["UpdateDto"]["upgrade"]) =>
+  ({
+    id: "u7",
+    instanceId: "k3x9m2pa",
+    trigger,
+    upgrade,
+    database: trigger === "create" ? "create" : "keep",
+    copyFromId: null,
+    repositories: [],
+    duplicates: [],
+    skippedUpgrades: [],
+    status: "failed",
+    runId: "r7",
+    createdAt: "2026-12-11T10:00:00Z",
+    startedAt: "2026-12-11T10:00:01Z",
+    finishedAt: "2026-12-11T10:01:00Z",
+    currentStep: null,
+  }) satisfies components["schemas"]["UpdateDto"];
+
+const failure = { step: "Check out each repository", error: "fatal: repository not found" };
+
+test("a failed last update: a banner under the tabs with its step and error, and Retry, which updates again", async () => {
+  post.mockResolvedValue({ data: { update: { id: "u8" } }, response: { ok: true, status: 202 } });
+  render(
+    <InstanceRecord teamId="t1" role="admin" instance={{ ...instance, latestUpdate: failedUpdate("manual", ["sale"]) }} failure={failure}>
+      <p>The tab</p>
+    </InstanceRecord>,
+  );
+  const banner = screen.getByRole("region", { name: "The last update failed" });
+  expect(banner.textContent).toContain("at Check out each repository");
+  expect(banner.textContent).toContain("fatal: repository not found");
+  // Under the record header and its tabs, above the tab.
+  const header = document.querySelector("[data-record-header]")!;
+  expect(header.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(banner.compareDocumentPosition(screen.getByText("The tab")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  // Retry runs Update now with the failed update's upgrade, and opens the new update.
+  await act(async () => fireEvent.click(within(banner).getByRole("button", { name: "Retry" })));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/updates", {
+    params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
+    body: { upgrade: ["sale"] },
+  });
+  await vi.waitFor(() => expect(push).toHaveBeenCalledWith(`${base}/updates/u8`));
+});
+
+test("Retry after a failed creation shows the new admin login first; its refusal shows its message", async () => {
+  post.mockResolvedValueOnce({ data: { update: { id: "u9" }, adminPassword: "n3w-Pa55" }, response: { ok: true, status: 202 } });
+  render(
+    <InstanceRecord
+      teamId="t1"
+      role="owner"
+      instance={{ ...instance, status: "failed", latestUpdate: failedUpdate("create", "none") }}
+      failure={{ step: null, error: "Interrupted: Zillsh restarted during this run" }}
+    >
+      <p>The tab</p>
+    </InstanceRecord>,
+  );
+  const banner = screen.getByRole("region", { name: "The creation failed" });
+  expect(banner.textContent).not.toContain(" at ");
+  await act(async () => fireEvent.click(within(banner).getByRole("button", { name: "Retry" })));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/updates", {
+    params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
+    body: { upgrade: "none" },
+  });
+  const shown = await screen.findByRole("alertdialog", { name: "Admin login for shop" });
+  expect(within(shown).getByRole("textbox", { name: "Password" })).toHaveProperty("value", "n3w-Pa55");
+  fireEvent.click(within(shown).getByRole("button", { name: "Continue" }));
+  expect(push).toHaveBeenCalledWith(`${base}/updates/u9`);
+
+  // A server whose connection changed refuses it until it's bootstrapped again.
+  post.mockResolvedValueOnce({
+    error: { statusCode: 409, code: "server_not_ready", message: "web-1 needs a bootstrap after its connection changed" },
+    response: { ok: false, status: 409 },
+  });
+  await act(async () => fireEvent.click(within(banner).getByRole("button", { name: "Retry" })));
+  expect((await screen.findByRole("alert")).textContent).toBe("web-1 needs a bootstrap after its connection changed");
+});
+
+test("a developer sees the banner without Retry; a successful last update shows none", () => {
+  render(
+    <InstanceRecord teamId="t1" role="developer" instance={{ ...instance, latestUpdate: failedUpdate("manual", "none") }} failure={failure}>
+      <p>The tab</p>
+    </InstanceRecord>,
+  );
+  const banner = screen.getByRole("region", { name: "The last update failed" });
+  expect(within(banner).queryByRole("button")).toBeNull();
+  cleanup();
+
+  renderRecord("owner", { latestUpdate: { ...failedUpdate("manual", "none"), status: "success" } });
+  expect(screen.queryByRole("region", { name: /failed/ })).toBeNull();
+});

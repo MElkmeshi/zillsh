@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { serverApi } from "@/lib/api/client";
+import { FAILURE_TAIL, runFailure, type RunFailure } from "@/lib/run-failure";
 
 /**
  * An instance of the team in the URL, with what its record shows, for server
@@ -18,3 +19,19 @@ export const getInstance = cache(async (teamId: string, instanceId: string) => {
   if (!data) throw new Error(`GET instance answered ${response.status}`);
   return data;
 });
+
+/**
+ * Where and why update `updateId` of an instance failed, from the end of its log
+ * (the API gives no failed step or error of its own): one call for the log's
+ * length, one for its last FAILURE_TAIL characters. For server components.
+ */
+export async function getUpdateFailure(teamId: string, instanceId: string, updateId: string): Promise<RunFailure> {
+  const client = serverApi((await cookies()).toString());
+  const read = (logOffset: number) =>
+    client.GET("/teams/{teamId}/instances/{instanceId}/updates/{updateId}", {
+      params: { path: { teamId, instanceId, updateId }, query: { logOffset } },
+    });
+  const end = (await read(2 ** 31)).data?.logLength ?? 0;
+  const { data } = await read(Math.max(0, end - FAILURE_TAIL));
+  return runFailure(data?.log ?? "");
+}
