@@ -53,3 +53,25 @@ The owner (2026-12-11): when the installer shows the setup link, it also shows i
 - Any change to the API, the dashboard, or the setup link itself.
 
 ## Notes
+
+### Blocked: Docker isn't running
+
+- Docker Desktop was quit from its own menu at 19:52 on 2026-12-11. Its backend log shows `POST /app/quit` from the app, not an update. It hadn't restarted by 20:20. Both criteria need Docker.
+- I didn't start it. That would undo the owner's quit, and the owner's stack would come back with it, since `compose.local.yml` has `restart: unless-stopped`.
+- The code is done and committed (`474eea0`, `f5ecc33`). Neither shellcheck nor the installer cases have run. The status stays `in_progress` until they pass.
+- Before the commits, I ran the new log helpers with macOS's bash 3.2 and BSD grep against a simulated case 1 log and case 6 log, built with install.sh's own `box`. They picked the right links, and there was no localhost line with a domain.
+
+### What was built
+
+- **`install.sh`:** after `api_cli setup-token`, the box's lines are collected in an array. Without a domain, and when the address isn't `localhost` or `127.0.0.1`, two lines follow the link: "Or, in a browser on this machine:", then `http://localhost:$WEB_PORT/${link#*://*/}`. That is the same link with the same token. With a domain the box is unchanged. Docker and native share this code.
+- **The installer test:**
+  - `link_in` takes the first link, not the last.
+  - A new `localhost_link_in` reads the link on the line after "Or, in a browser on this machine:".
+  - Cases 1 (Docker) and 17 (native) each expect it to be `http://localhost:3000/setup?token=<the same token>`.
+  - Case 6 (a domain with Nginx) checks that the link is `http://zill.test/setup…` and that there is no localhost line.
+
+### Decisions (mine)
+
+- **The domain check is in case 6, not case 13.** Case 13's later run, with the domain, comes after the first account exists, so it prints no link at all (case 4 checks this). A "no localhost line" check there would pass whatever the installer did. Case 6 is the Docker install with a domain that prints the box. So the test run is cases 1, 6, 13 and 17. Case 6 took 64 s in T-073's run.
+- **Case 17 checks the localhost line too,** with one line, since the task asks for both modes and case 17 runs anyway.
+- **The localhost link drops the scheme and host from the printed link** (`${link#*://*/}`) instead of stripping `$public_url`. It doesn't depend on how the API writes `ZILL_PUBLIC_URL` back.
