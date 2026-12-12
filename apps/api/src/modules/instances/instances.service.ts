@@ -23,7 +23,7 @@ import type {
   UpdateDto,
   UpdateInstanceDto,
 } from './dto.js';
-import { Instance } from './entities.js';
+import { Domain, Instance } from './entities.js';
 import { allowed } from './permissions.js';
 import { defaultHostname, domainProblem, newId } from './rules.js';
 import { lockReadyServer } from './server-ready.js';
@@ -153,6 +153,11 @@ export class InstancesService {
             ...ports,
           }),
         );
+        await manager.insert(Domain, {
+          instanceId: instance.id,
+          name: hostname,
+          main: true,
+        });
         return this.updates.insert(manager, instance, {
           trigger: 'create',
           upgrade: 'none',
@@ -173,93 +178,62 @@ export class InstancesService {
     };
   }
 
-  /** The domain (owners and admins) and Production (owners). A change queues one update. */
+  /**
+   * Production (owners). A change queues one update. Domains are changed
+   * under /domains since T-084 (DomainsService).
+   */
   async change(
     teamId: string,
     instanceId: string,
     input: UpdateInstanceDto,
     actor: { userId: string; role: Role },
   ): Promise<InstanceChangeDto> {
-    const domain =
-      input.domain === undefined ? undefined : this.domainOf(input.domain);
-    let changed: {
-      instance: Instance;
-      production: boolean;
-      inserted: Inserted | null;
-      detail: string;
-    } | null;
-    try {
-      changed = await this.dataSource.transaction(async (manager) => {
-        const instance = await this.updates.lock(manager, teamId, instanceId);
-        this.updates.notRemoving(instance);
-        const changes: {
-          production?: boolean;
-          domain?: string | null;
-          hostname?: string;
-        } = {};
-        if (
-          input.production !== undefined &&
-          input.production !== instance.production
-        ) {
-          if (!allowed(actor.role, 'production', instance))
-            throw new ForbiddenException(
-              'Only owners switch Production on or off',
-            );
-          changes.production = input.production;
-        }
-        if (domain !== undefined && domain !== instance.domain) {
-          const team = await manager.findOneByOrFail(Team, { id: teamId });
-          const hostname = this.hostnameOf(instance.name, domain, team);
-          if (hostname !== instance.hostname)
-            await this.refuseTakenHostname(manager, hostname);
-          changes.domain = domain;
-          changes.hostname = hostname;
-        }
-        if (!Object.keys(changes).length) return null;
-        await manager.update(Instance, instance.id, changes);
-        Object.assign(instance, changes);
-        const production = changes.production !== undefined;
-        // Without a database yet, the change is only stored: the update that
-        // creates the database applies it.
-        const inserted = (await this.updates.follows(manager, instance))
-          ? await this.updates.insert(manager, instance, {
-              trigger: production ? 'production' : 'domain',
-              upgrade: 'none',
-              database: 'keep',
-              userId: actor.userId,
-            })
-          : null;
-        return {
-          instance,
-          production,
-          inserted,
-          detail: production
-            ? `production switched ${instance.production ? 'on' : 'off'}`
-            : `host name now ${instance.hostname}`,
-        };
+    const changed = await this.dataSource.transaction(async (manager) => {
+      const instance = await this.updates.lock(manager, teamId, instanceId);
+      this.updates.notRemoving(instance);
+      if (
+        input.production === undefined ||
+        input.production === instance.production
+      )
+        return null;
+      if (!allowed(actor.role, 'production', instance))
+        throw new ForbiddenException('Only owners switch Production on or off');
+      await manager.update(Instance, instance.id, {
+        production: input.production,
       });
-    } catch (error) {
-      if (isUniqueViolation(error))
-        throw new ConflictException('That host name is taken');
-      throw error;
-    }
+      instance.production = input.production;
+      // Without a database yet, the change is only stored: the update that
+      // creates the database applies it.
+      const inserted = (await this.updates.follows(manager, instance))
+        ? await this.updates.insert(manager, instance, {
+            trigger: 'production',
+            upgrade: 'none',
+            database: 'keep',
+            userId: actor.userId,
+          })
+        : null;
+      return { instance, inserted };
+    });
     let update: UpdateDto | null = null;
-    if (changed?.inserted)
-      update = await this.updates.announce(changed.inserted, changed.detail);
-    if (changed?.production) {
-      const { instance } = changed;
-      await this.activity.record({
-        teamId,
-        kind: 'instance.production_changed',
-        message: `Production switched ${instance.production ? 'on' : 'off'} for ${instance.name}`,
-        link: instanceLink(teamId, instance.id),
-        instanceId: instance.id,
-        serverId: instance.serverId,
-        actorId: actor.userId,
-      });
-    }
-    if (changed)
-      await this.activity.changed(teamId, { kind: 'instance', id: instanceId });
+    if (!changed)
+      return { instance: await this.get(teamId, instanceId), update };
+    const { instance, inserted } = changed;
+    const switched = instance.production ? 'on' : 'off';
+    if (inserted)
+      update = await this.updates.announce(
+        inserted,
+        `production switched ${switched}`,
+      );
+    await this.activity.record({
+      teamId,
+      kind: 'instance.production_changed',
+      message: `Production switched ${switched} for ${instance.name}`,
+      link: instanceLink(teamId, instance.id),
+      instanceId: instance.id,
+      serverId: instance.serverId,
+      actorId: actor.userId,
+    });
+    await this.activity.changed(teamId, { kind: 'instance', id: instanceId });
     return { instance: await this.get(teamId, instanceId), update };
   }
 
@@ -338,8 +312,9 @@ export class InstancesService {
     return defaultHostname(name, team.baseDomain);
   }
 
+  /** Every domain of every instance is unique across Zillsh, main or not. */
   private async refuseTakenHostname(manager: EntityManager, hostname: string) {
-    if (await manager.existsBy(Instance, { hostname }))
+    if (await manager.existsBy(Domain, { name: hostname }))
       throw new ConflictException(
         `Another instance already answers at ${hostname}`,
       );

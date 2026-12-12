@@ -15,6 +15,10 @@ import { PageQuery } from '../../common/pagination.js';
 import { ActorDto } from '../activity/dto.js';
 import type { RunStatus } from '../servers/entities.js';
 import {
+  CERTIFICATE_STATES,
+  type CertificateState,
+  CHECK_RESULTS,
+  type CheckResult,
   DATABASE_MODES,
   type DatabaseMode,
   INSTANCE_STATUSES,
@@ -77,7 +81,7 @@ export class NewInstanceDto {
     nullable: true,
     example: 'shop.example.com',
     description:
-      "Its own host name, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have",
+      "Its main domain, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have. Later, domains are managed under /domains",
   })
   @IsOptional()
   @IsString()
@@ -122,19 +126,8 @@ export class NewInstanceDto {
   demo?: boolean;
 }
 
+/** Domains are managed under /domains since T-084: `domain` is refused here. */
 export class UpdateInstanceDto {
-  @ApiPropertyOptional({
-    type: String,
-    nullable: true,
-    description:
-      "Owners and admins. Its own host name, or null for <name>.<the team's base domain>. Queues an update",
-  })
-  @IsOptional()
-  @ValidateIf((_, value) => value !== null)
-  @IsString()
-  @MaxLength(253)
-  domain?: string | null;
-
   @ApiPropertyOptional({
     description: 'Owners only. Queues an update',
   })
@@ -406,12 +399,23 @@ export class InstanceDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'Its own host name, null for the default',
+    description:
+      "The main domain when it isn't <name>.<the team's base domain>, else null",
   })
   domain: string | null;
 
-  @ApiProperty({ example: 'shop.zill.test' }) hostname: string;
-  @ApiProperty({ example: 'https://shop.zill.test' }) url: string;
+  @ApiProperty({
+    example: 'shop.zill.test',
+    description: 'The main domain',
+  })
+  hostname: string;
+
+  @ApiProperty({
+    example: 'https://shop.zill.test',
+    description:
+      "The main domain's URL: https once its certificate is issued, with Let's Encrypt on; http before",
+  })
+  url: string;
 
   @ApiProperty({
     type: Number,
@@ -921,4 +925,183 @@ export class RestartDto {
       'The instance_configure run that restarts Odoo with its applied settings',
   })
   runId: string;
+}
+
+// ----- Domains (T-084) -----
+
+export class NewDomainDto {
+  @ApiProperty({
+    example: 'www.shop.example.com',
+    description:
+      'A host name of two labels or more, stored lower-case. Unique across Zillsh. No wildcards',
+  })
+  @IsString()
+  @MaxLength(253)
+  name: string;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'true: a 301 to the main domain, with the same path. false: it serves Odoo',
+  })
+  @IsOptional()
+  @IsBoolean()
+  redirect?: boolean;
+}
+
+export class ChangeDomainDto {
+  @ApiPropertyOptional({
+    description:
+      "true makes it the main domain: the instance's host name, serving. The former main domain stays, serving. false is refused on the main domain",
+  })
+  @IsOptional()
+  @IsBoolean()
+  main?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'true: a 301 to the main domain. Refused on the main domain, which always serves',
+  })
+  @IsOptional()
+  @IsBoolean()
+  redirect?: boolean;
+}
+
+export class DomainCheckDto {
+  @ApiProperty({
+    enum: CHECK_RESULTS,
+    description:
+      "points_here: the domain answers with this instance's id. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message",
+  })
+  result: CheckResult;
+
+  @ApiProperty({
+    type: [String],
+    example: ['203.0.113.5'],
+    description:
+      'The addresses DNS gave. Empty for not_found and private, and when DNS did not answer',
+  })
+  addresses: string[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Another site answers at this domain (HTTP 404).',
+    description:
+      'One plain sentence: what answered instead, or what went wrong. Null for points_here and not_found',
+  })
+  message: string | null;
+}
+
+export class DomainDto {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty({ example: 'k3x9m2pa' }) instanceId: string;
+  @ApiProperty({ example: 'www.shop.example.com' }) name: string;
+
+  @ApiProperty({
+    description:
+      "The main domain: the instance's host name and URL. Exactly one per instance",
+  })
+  main: boolean;
+
+  @ApiProperty({
+    description:
+      'A 301 to the main domain with the same path; otherwise it serves Odoo. Always false for the main domain',
+  })
+  redirect: boolean;
+
+  @ApiProperty({
+    enum: CERTIFICATE_STATES,
+    description:
+      "As the last update or domains run reported it. issued: served over HTTPS. failed: the last attempt failed, see certificateError; served over HTTP. none: no certificate (always without Let's Encrypt)",
+  })
+  certificate: CertificateState;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      "The certificate's expiry: from the last run, then as the daily probe reads it from the domain",
+  })
+  certificateExpiresAt: Date | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'DNS problem: NXDOMAIN looking up A for shop.acme.test - check that a DNS record exists for this domain',
+    description:
+      "certbot's error, as text. With failed: why there is no certificate. With issued: a renewal failed, and the previous certificate stays",
+  })
+  certificateError: string | null;
+
+  @ApiProperty({
+    type: DomainCheckDto,
+    nullable: true,
+    description: 'The last Check DNS; null before the first',
+  })
+  check: DomainCheckDto | null;
+
+  @ApiProperty({ type: Date, nullable: true }) checkedAt: Date | null;
+  @ApiProperty() createdAt: Date;
+}
+
+export class DomainsRunDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: "The run's id: its log is the server's run",
+  })
+  id: string;
+
+  @ApiProperty({ enum: RUN_STATUSES }) status: RunStatus;
+  @ApiProperty() createdAt: Date;
+  @ApiProperty({ type: Date, nullable: true }) finishedAt: Date | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Why it failed, as the playbook said, for a failed run; otherwise null. A certificate that fails doesn't fail the run",
+  })
+  error: string | null;
+}
+
+export class DomainsDto {
+  @ApiProperty({
+    type: [DomainDto],
+    description: 'Main first, then in the order they were added. At most 20',
+  })
+  domains: DomainDto[];
+
+  @ApiProperty({
+    type: DomainsRunDto,
+    nullable: true,
+    description:
+      "The instance's latest domains run, whatever its status; null before the first",
+  })
+  run: DomainsRunDto | null;
+}
+
+export class DomainChangeDto {
+  @ApiProperty({ type: DomainDto }) domain: DomainDto;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The queued domains run that applies it. Null when nothing changed, or before an update created the database: that update applies it',
+  })
+  runId: string | null;
+}
+
+export class DomainRunDto {
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The queued domains run. Null for a removal before an update created the database',
+  })
+  runId: string | null;
 }

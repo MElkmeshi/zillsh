@@ -134,14 +134,16 @@ export class InstancesController {
   @ApiOkResponse({
     type: InstanceChangeDto,
     description:
-      'The instance, and the update a change queued. Before an update created the database, a change waits for the one that will',
+      'The instance, and the update a change queued. Before an update created the database, a change waits for the one that will. Domains are changed under /domains',
+  })
+  @ApiBadRequestResponse({
+    description: 'An unknown field, domain included since T-084',
   })
   @ApiForbiddenResponse({
     description: 'Developers; and admins, for Production',
   })
   @ApiConflictResponse({
-    description:
-      'The host name is taken, there is no base domain for the default one, or the instance is being removed',
+    description: 'The instance is being removed',
   })
   change(
     @CurrentMembership() me: Membership,

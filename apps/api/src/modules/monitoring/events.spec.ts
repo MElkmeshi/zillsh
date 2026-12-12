@@ -13,7 +13,7 @@ const destination = (events: string[], productionOnly = false) => ({
 });
 
 describe('notification kinds', () => {
-  it('offers the nine kinds and server problems, and keeps successes out of the bell', () => {
+  it('offers the eleven kinds and server problems, and keeps successes out of the bell', () => {
     expect([...EVENT_CHOICES].sort()).toEqual(
       [
         'update_failed',
@@ -23,6 +23,8 @@ describe('notification kinds', () => {
         'restore_failed',
         'restore_succeeded',
         'removal_failed',
+        'domains_failed',
+        'certificate_expiring',
         'bootstrap_failed',
         'server_ready',
         'server_problems',
@@ -37,6 +39,8 @@ describe('notification kinds', () => {
     expect([...BELL_CHOICES].sort()).toEqual([
       'backup_failed',
       'bootstrap_failed',
+      'certificate_expiring',
+      'domains_failed',
       'removal_failed',
       'restore_failed',
       'server_problems',

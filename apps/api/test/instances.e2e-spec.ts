@@ -475,7 +475,7 @@ describe('instances, repositories, updates and the push webhook', () => {
         .send({ name: 'dev', serverId, odooVersion: '17.0' }),
       request(ctx.http)
         .patch(api(`/${shop.id}`))
-        .send({ domain: null }),
+        .send({ production: false }),
       request(ctx.http).delete(api(`/${shop.id}`)),
       request(ctx.http)
         .post(api(`/${shop.id}/repositories`))
@@ -878,20 +878,13 @@ describe('instances, repositories, updates and the push webhook', () => {
       database: 'keep',
       upgrade: 'none',
     });
-    // Admins still change the domain of a production instance.
-    const domain = await request(ctx.http)
+    // Domains are changed under /domains since T-084.
+    const refused = await request(ctx.http)
       .patch(api(`/${shop.id}`))
       .set('Cookie', admin)
       .send({ domain: 'shop.acme.test' })
-      .expect(200);
-    expect(domain.body.instance.hostname).toBe('shop.acme.test');
-    expect(domain.body.update.trigger).toBe('domain');
-    const back = await request(ctx.http)
-      .patch(api(`/${shop.id}`))
-      .set('Cookie', admin)
-      .send({ domain: null })
-      .expect(200);
-    expect(back.body.instance.hostname).toBe('shop.zill.test');
+      .expect(400);
+    expect(refused.body.message).toEqual(['property domain should not exist']);
     // Nothing changed: nothing queued.
     const same = await request(ctx.http)
       .patch(api(`/${shop.id}`))

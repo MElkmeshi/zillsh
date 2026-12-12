@@ -13,6 +13,8 @@ export const KINDS = {
   restore_failed: { about: 'instance', bell: true },
   restore_succeeded: { about: 'instance', bell: false },
   removal_failed: { about: 'instance', bell: true },
+  domains_failed: { about: 'instance', bell: true },
+  certificate_expiring: { about: 'instance', bell: true },
   bootstrap_failed: { about: 'server', bell: true },
   server_ready: { about: 'server', bell: false },
 } as const satisfies Record<string, { about: About; bell: boolean }>;
@@ -29,7 +31,7 @@ export const SERVER_PROBLEMS = [
   'memory_resolved',
 ] as const;
 
-/** What a destination may choose: the nine kinds, plus `server_problems`. */
+/** What a destination may choose: the eleven kinds, plus `server_problems`. */
 export const EVENT_CHOICES = [
   ...(Object.keys(KINDS) as ChosenKind[]),
   'server_problems',

@@ -15,6 +15,7 @@ describe('InstanceConfigure.restart', () => {
   let outcome: PlaybookOutcome;
   let vars: Record<string, unknown> | undefined;
   let query: ReturnType<typeof vi.fn>;
+  let managerQuery: ReturnType<typeof vi.fn>;
   let runs: Record<string, ReturnType<typeof vi.fn>>;
   let activity: Record<string, ReturnType<typeof vi.fn>>;
   let job: InstanceConfigure;
@@ -36,7 +37,19 @@ describe('InstanceConfigure.restart', () => {
     outcome = {
       ok: true,
       unreachable: false,
-      result: { odoo_conf_managed: 'db_name = shop0001' },
+      result: {
+        odoo_conf_managed: 'db_name = shop0001',
+        domains: [
+          {
+            name: 'shop.zill.test',
+            certificate: 'issued',
+            expires_at: '2027-03-01T00:00:00Z',
+            error: null,
+          },
+          // instance_configure asks for none: never recorded over a failed one.
+          { name: 'www.acme.test', certificate: 'none', error: null },
+        ],
+      },
     };
     vars = undefined;
     const applied: Record<string, { kind: string; text: string }> = {
@@ -63,6 +76,24 @@ describe('InstanceConfigure.restart', () => {
       findOne: vi.fn((_entity: unknown, options: { where: { kind: string } }) =>
         Promise.resolve(applied[options.where.kind] ?? null),
       ),
+      // The instance's domains.
+      findBy: vi.fn(() =>
+        Promise.resolve([
+          {
+            name: 'www.acme.test',
+            main: false,
+            redirect: true,
+            createdAt: new Date(2),
+          },
+          {
+            name: 'shop.zill.test',
+            main: true,
+            redirect: false,
+            createdAt: new Date(1),
+          },
+        ]),
+      ),
+      query: (managerQuery = vi.fn(() => Promise.resolve([]))),
     };
     query = vi.fn(() => Promise.resolve([]));
     runs = {
@@ -103,6 +134,11 @@ describe('InstanceConfigure.restart', () => {
       zill_http_port: 8100,
       zill_gevent_port: 8101,
       zill_hostname: 'shop.zill.test',
+      // Every domain, main first: without them the site serves the main one alone.
+      zill_domains: [
+        { name: 'shop.zill.test', redirect: false },
+        { name: 'www.acme.test', redirect: true },
+      ],
       zill_tls: 'none',
       zill_mail_catcher: true,
       // smtp_* stays out while mail is caught, as for any run.
@@ -110,6 +146,17 @@ describe('InstanceConfigure.restart', () => {
       zill_requirements: 'tabulate==0.9.0\n',
     });
     expect(runs.finish).toHaveBeenCalledWith('run-1', outcome);
+    // Only the issued certificate is recorded.
+    expect(managerQuery).toHaveBeenCalledTimes(1);
+    expect(managerQuery.mock.calls[0][1]).toEqual([
+      'shop0001',
+      'shop.zill.test',
+      new Date('2027-03-01T00:00:00Z'),
+    ]);
+    expect(activity.changed).toHaveBeenCalledWith('team-1', {
+      kind: 'domains',
+      id: 'shop0001',
+    });
     expect(query).toHaveBeenCalledWith(
       'UPDATE instances SET managed_conf = $2 WHERE id = $1',
       ['shop0001', 'db_name = shop0001'],

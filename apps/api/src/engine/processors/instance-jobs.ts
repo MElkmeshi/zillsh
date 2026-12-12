@@ -2,6 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ActivityService } from '../../modules/activity/activity.service.js';
 import { converge } from '../../modules/instances/convergence.js';
+import { domainsVars } from '../../modules/instances/domain-rules.js';
+import {
+  domainsOf,
+  recordCertificates,
+} from '../../modules/instances/domains-store.js';
 import {
   type Duplicate,
   Instance,
@@ -169,8 +174,9 @@ export class InstanceUpdate {
         commitMessage: null,
       }),
     );
-    // The applied settings files, also fixed now.
+    // The applied settings files, and the domains, also fixed now.
     const settings = await appliedVersions(db, instance.id);
+    const domains = await domainsOf(db, instance.id);
     await db.update(Update, update.id, { repositories: deploying });
     await this.dataSource.query(
       `UPDATE instances SET status = $2 WHERE id = $1 AND status <> 'removing'`,
@@ -199,7 +205,8 @@ export class InstanceUpdate {
             : this.secrets.decrypt(repository.deployPrivateKey),
           kind: repository.kind,
         })),
-        zill_hostname: instance.hostname,
+        // Every domain: without zill_domains a deploy deletes the others' certificates.
+        ...domainsVars(instance.hostname, domains),
         zill_tls: team.tls,
         zill_tls_email: team.tlsEmail ?? '',
         zill_database: update.database,
@@ -305,8 +312,10 @@ export class InstanceUpdate {
          WHERE id = $1`,
         [instance.id, update.id, text(result.odoo_conf_managed)],
       );
+      await recordCertificates(manager, instance.id, result.domains);
     });
     await changed();
+    await this.activity.changed(team.id, { kind: 'domains', id: instance.id });
     for (const r of deployed)
       await this.activity.changed(team.id, {
         kind: 'repository',

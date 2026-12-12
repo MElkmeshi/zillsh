@@ -8,7 +8,7 @@ export const INSTANCE_ACTIONS = [
   'see',
   /** Create an instance. */
   'create',
-  /** Attach, change, reorder and detach repositories; Update now; copy a database; change the domain; back up. */
+  /** Attach, change, reorder and detach repositories; Update now; copy a database; change the domains and renew their certificates; back up. */
   'change',
   /** Switch Production on or off. */
   'production',
