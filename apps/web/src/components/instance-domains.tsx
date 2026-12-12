@@ -1,0 +1,573 @@
+"use client";
+
+import { CornerUpRight, Globe, Radar, ShieldCheck, Star, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useEffectEvent, useId, useState, useTransition, type FormEvent } from "react";
+import { LogPanel } from "@/components/log-panel";
+import type { MenuItem } from "@/components/kit/actions-menu";
+import { ConfirmDialog } from "@/components/kit/confirm-dialog";
+import { DataList, type Column } from "@/components/kit/data-list";
+import { FailureBanner } from "@/components/kit/failure-banner";
+import { ListHeading } from "@/components/kit/list-heading";
+import { StatusPill, statusWords } from "@/components/kit/status-pill";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { useApiCall } from "@/hooks/use-api-call";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useRunLog } from "@/hooks/use-run-log";
+import { api } from "@/lib/api/client";
+import { apiErrorMessage, orThrow } from "@/lib/api/error-message";
+import type { components } from "@/lib/api/schema";
+import { fieldErrors } from "@/lib/field-errors";
+import { formatDay, timeAgo } from "@/lib/format";
+
+type Domain = components["schemas"]["DomainDto"];
+type DomainsRun = components["schemas"]["DomainsRunDto"];
+type Instance = { id: string; name: string; serverId: string; serverName: string; removing: boolean };
+
+/** Fewer days than this before expiry mean certbot's automatic renewal is failing (decision 0009, point 10). */
+const EXPIRING_DAYS = 14;
+
+const firstLine = (text: string | null | undefined) =>
+  text
+    ?.split("\n")
+    .map((line) => line.trim())
+    .find(Boolean);
+
+/** A domain's role: the main domain is the instance's address; the others serve Odoo or redirect to it. */
+export function roleOf(domain: Pick<Domain, "main" | "redirect">): string {
+  return domain.main ? "Main" : domain.redirect ? "Redirects to the main domain" : "Serves";
+}
+
+/** Where a domain's link goes: over HTTPS once it has a certificate, else HTTP, where it is served. */
+export function domainUrl(domain: Pick<Domain, "name" | "certificate">): string {
+  return `${domain.certificate === "issued" ? "https" : "http"}://${domain.name}`;
+}
+
+/** Whether a domains run is still to finish: changes wait for it. */
+export const runActive = (run: DomainsRun | null) => run?.status === "queued" || run?.status === "running";
+
+/**
+ * An instance's Domains tab (decision 0009): its domains, main first, each with
+ * its role, its certificate (hidden for a team without Let's Encrypt) and its
+ * last DNS check. Owners and admins add domains (the tab's action), and from a
+ * row's "⋯" make one main, switch its redirect, renew its certificate or remove
+ * it; anyone checks DNS, there or beside a failed certificate. Each change
+ * queues a domains run, whose progress shows above the list and whose failure
+ * shows a banner; changes wait while it runs. The page refreshes when the
+ * stream says the domains changed (LiveProvider), and once the run's log ends.
+ */
+export function InstanceDomains({
+  teamId,
+  instance,
+  domains,
+  run,
+  failedStep,
+  letsEncrypt,
+  canChange,
+  now,
+}: {
+  teamId: string;
+  instance: Instance;
+  domains: Domain[];
+  /** The instance's latest domains run; null before the first. */
+  run: DomainsRun | null;
+  /** The step a failed run stopped at, from its log, when known. */
+  failedStep: string | null;
+  /** Whether the team gets Let's Encrypt certificates: without, no certificate column and no renewal. */
+  letsEncrypt: boolean;
+  /** Owners and admins: add, make main, redirect, renew and remove. */
+  canChange: boolean;
+  /** The request's time, for "checked 2 min ago". */
+  now: number;
+}) {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const change = useApiCall();
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<Domain | null>(null);
+  const [notice, setNotice] = useState<string>();
+  const [checks, setChecks] = useState<{ checking: string[]; results: Record<string, Domain>; error?: string }>({
+    checking: [],
+    results: {},
+  });
+  const [, startRefresh] = useTransition();
+  const [logOpen, setLogOpen] = useState(false);
+
+  const params = (domain: Domain) => ({ params: { path: { teamId, instanceId: instance.id, domainId: domain.id } } });
+  const active = runActive(run);
+  // Changes wait for the run, and for nothing while the instance is being removed.
+  const locked = !hydrated || active || change.pending || instance.removing;
+
+  // A check answered here shows at once, until the page brings a newer one.
+  const shown = domains.map((domain) => {
+    const checked = checks.results[domain.id];
+    return checked?.checkedAt && (!domain.checkedAt || checked.checkedAt > domain.checkedAt) ? checked : domain;
+  });
+
+  // The run, followed while it runs (or its log, when opened); its end refreshes the page,
+  // should the stream's word of it go unheard.
+  const log = useRunLog(teamId, instance.serverId, run?.id ?? null, active || logOpen);
+  const runEnded = active && log?.done === true && log.id === run?.id;
+  const onRunEnded = useEffectEvent(() => router.refresh());
+  useEffect(() => {
+    if (!runEnded) return;
+    const first = setTimeout(() => onRunEnded(), 500);
+    const again = setInterval(() => onRunEnded(), 2000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(again);
+    };
+  }, [runEnded]);
+
+  /** After a change: what the run does, or that the update creating the database will. */
+  function changed(text: string, runId: string | null) {
+    setNotice(runId ? undefined : `${text} The update that creates the instance's database applies it.`);
+    router.refresh();
+  }
+
+  function patch(domain: Domain, body: { main?: boolean; redirect?: boolean }, text: string) {
+    setNotice(undefined);
+    change.run(
+      () => api.PATCH("/teams/{teamId}/instances/{instanceId}/domains/{domainId}", { ...params(domain), body }),
+      (data) => changed(text, data.runId),
+    );
+  }
+
+  function renew(domain: Domain) {
+    setNotice(undefined);
+    change.run(
+      () => api.POST("/teams/{teamId}/instances/{instanceId}/domains/{domainId}/renew", params(domain)),
+      (data) => changed(`The certificate of ${domain.name} is asked for.`, data.runId),
+    );
+  }
+
+  async function check(domain: Domain) {
+    setChecks((state) => ({ ...state, checking: [...state.checking, domain.id], error: undefined }));
+    let result: Domain | undefined;
+    let error: string | undefined;
+    try {
+      const answer = await api.POST("/teams/{teamId}/instances/{instanceId}/domains/{domainId}/check", params(domain));
+      if (answer.response.ok && answer.data) result = answer.data;
+      else error = apiErrorMessage(answer.error);
+    } catch {
+      error = "The dashboard cannot be reached. Try again.";
+    }
+    setChecks((state) => ({
+      checking: state.checking.filter((id) => id !== domain.id),
+      results: result ? { ...state.results, [domain.id]: result } : state.results,
+      error,
+    }));
+    startRefresh(() => router.refresh());
+  }
+
+  const checking = (domain: Domain) => checks.checking.includes(domain.id);
+
+  function menu(domain: Domain): MenuItem[] {
+    const items: MenuItem[] = [];
+    if (canChange && !domain.main) {
+      items.push({
+        label: "Make main",
+        icon: Star,
+        disabled: locked,
+        onClick: () => patch(domain, { main: true }, `${domain.name} is the main domain now.`),
+      });
+      items.push(
+        domain.redirect
+          ? {
+              label: "Serve Odoo instead",
+              icon: Globe,
+              disabled: locked,
+              onClick: () => patch(domain, { redirect: false }, `${domain.name} serves Odoo now.`),
+            }
+          : {
+              label: "Redirect to the main domain",
+              icon: CornerUpRight,
+              disabled: locked,
+              onClick: () => patch(domain, { redirect: true }, `${domain.name} redirects to the main domain now.`),
+            },
+      );
+    }
+    if (canChange && letsEncrypt) {
+      items.push({
+        label: domain.certificate === "issued" ? "Renew certificate" : "Get certificate",
+        icon: ShieldCheck,
+        disabled: locked,
+        onClick: () => renew(domain),
+      });
+    }
+    items.push({ label: "Check DNS", icon: Radar, disabled: !hydrated || checking(domain), onClick: () => void check(domain) });
+    if (canChange && !domain.main) {
+      items.push({ label: "Remove…", icon: Trash2, destructive: true, disabled: locked, onClick: () => setRemoving(domain) });
+    }
+    return items;
+  }
+
+  const columns: Column<Domain>[] = [
+    {
+      header: "Domain",
+      cell: (domain) => (
+        <a href={domainUrl(domain)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+          {domain.name}
+        </a>
+      ),
+    },
+    {
+      header: "Role",
+      cell: (domain) => <span className={domain.main ? "font-medium" : "text-muted-foreground"}>{roleOf(domain)}</span>,
+    },
+    ...(letsEncrypt
+      ? [
+          {
+            header: "Certificate",
+            cell: (domain: Domain) => (
+              <Certificate
+                domain={domain}
+                now={now}
+                checking={checking(domain)}
+                onCheck={hydrated ? () => void check(domain) : undefined}
+              />
+            ),
+          },
+        ]
+      : []),
+    { header: "DNS", cell: (domain) => <DnsCheck domain={domain} now={now} checking={checking(domain)} /> },
+  ];
+
+  // Retry: the API has no "run again", but renewing a domain that has no certificate yet
+  // gets it as any run would, and applies every domain again, so it runs the same run.
+  const retryWith = letsEncrypt ? domains.find((domain) => domain.certificate !== "issued") : undefined;
+  const error = change.error ?? checks.error;
+
+  return (
+    <>
+      {run?.status === "failed" && !instance.removing && (
+        <FailureBanner
+          title="The last domains run failed"
+          step={failedStep}
+          error={firstLine(run.error) ?? "The run failed: see its log."}
+          action={
+            canChange &&
+            retryWith && (
+              <Button type="button" variant="outline" disabled={locked} onClick={() => renew(retryWith)}>
+                {change.pending ? "Retrying…" : "Retry"}
+              </Button>
+            )
+          }
+        />
+      )}
+      <div className="flex flex-col gap-3 pt-6">
+        <ListHeading
+          title="Domains"
+          count={domains.length}
+          description="The main domain is the instance's address. The others serve Odoo too, or redirect to the main domain."
+          action={
+            canChange && (
+              <Button variant="outline" disabled={locked} onClick={() => setAdding(true)}>
+                Add domain
+              </Button>
+            )
+          }
+        />
+        {active && run && (
+          <div role="status" data-domains-run className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <StatusPill status={statusWords.domainsRun[run.status]} />
+            <span className="text-muted-foreground">
+              Applying the domains on {instance.serverName}: certificates and checks show here when it ends.
+            </span>
+            <Button type="button" variant="link" className="h-auto p-0" onClick={() => setLogOpen((open) => !open)}>
+              {logOpen ? "Hide the log" : "Show the log"}
+            </Button>
+          </div>
+        )}
+        {run?.status === "failed" && !active && (
+          <div className="flex">
+            <Button type="button" variant="link" className="h-auto p-0" onClick={() => setLogOpen((open) => !open)}>
+              {logOpen ? "Hide the log" : "Show the run's log"}
+            </Button>
+          </div>
+        )}
+        {logOpen && run && (run.status !== "success" || active) && (
+          <LogPanel log={log?.log ?? ""} label="Log of the domains run" empty={log ? "Waiting for output…" : "Loading the log…"} />
+        )}
+        {notice && (
+          <p role="status" className="text-muted-foreground">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <DataList
+          kind="secondary"
+          columns={columns}
+          rows={shown}
+          rowKey={(domain) => domain.id}
+          rowLabel={(domain) => domain.name}
+          rowMenu={menu}
+          empty="No domain yet."
+        />
+      </div>
+
+      {canChange && (
+        <>
+          <AddDomainDialog
+            teamId={teamId}
+            instance={instance}
+            mainDomain={domains.find((domain) => domain.main)?.name ?? null}
+            letsEncrypt={letsEncrypt}
+            open={adding}
+            onOpenChange={setAdding}
+            onAdded={(name, runId) => changed(`${name} is added.`, runId)}
+          />
+          <ConfirmDialog
+            title={`Remove ${removing?.name ?? ""}?`}
+            description={`${instance.name} stops answering at ${removing?.name ?? "it"}${
+              letsEncrypt ? ", and its certificate is deleted from the server" : ""
+            }. Its DNS records stay as they are.`}
+            confirmLabel="Remove domain"
+            destructive
+            open={removing !== null}
+            onOpenChange={(open) => !open && setRemoving(null)}
+            onConfirm={async () => {
+              if (!removing) return;
+              const result = await orThrow(
+                api.DELETE("/teams/{teamId}/instances/{instanceId}/domains/{domainId}", params(removing)),
+              );
+              changed(`${removing.name} is removed.`, result.runId);
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * A domain's certificate: its expiry once issued (a warning when fewer than 14
+ * days are left, or when a renewal failed and the old one is still served);
+ * Failed, with the error's first line and Check DNS beside it, since DNS is
+ * the usual cause; or None.
+ */
+function Certificate({
+  domain,
+  now,
+  checking,
+  onCheck,
+}: {
+  domain: Domain;
+  now: number;
+  checking: boolean;
+  /** Check DNS, once the page can run it. */
+  onCheck?: () => void;
+}) {
+  const error = firstLine(domain.certificateError);
+  if (domain.certificate === "failed") {
+    return (
+      <span className="flex items-center gap-2">
+        <StatusPill status={statusWords.certificate.failed} />
+        {error && (
+          <span className="max-w-72 truncate text-muted-foreground" title={domain.certificateError ?? undefined}>
+            {error}
+          </span>
+        )}
+        <Button type="button" variant="outline" size="xs" disabled={!onCheck || checking} onClick={onCheck}>
+          {checking ? "Checking…" : "Check DNS"}
+        </Button>
+      </span>
+    );
+  }
+  if (domain.certificate === "none") return <StatusPill status={statusWords.certificate.none} />;
+  const expires = domain.certificateExpiresAt;
+  const day = expires ? formatDay(expires) : null;
+  if (error) {
+    return (
+      <span className="flex items-center gap-2" title={domain.certificateError ?? undefined}>
+        <StatusPill status="Renewal failed" />
+        {day && <span className="text-muted-foreground">Expires {day}</span>}
+      </span>
+    );
+  }
+  const soon = expires !== null && new Date(expires).getTime() - now < EXPIRING_DAYS * 86_400_000;
+  return <StatusPill status={soon ? "Expiring" : statusWords.certificate.issued} label={day ? `Expires ${day}` : undefined} />;
+}
+
+/**
+ * A domain's last Check DNS: whether it reaches this instance, the addresses DNS
+ * gave (or why the check failed), and when; or Checking while one runs.
+ */
+function DnsCheck({ domain, now, checking }: { domain: Domain; now: number; checking: boolean }) {
+  if (checking) return <StatusPill status="Checking" label="Checking…" />;
+  const { check, checkedAt } = domain;
+  if (!check) return <span className="text-muted-foreground">Not checked</span>;
+  const detail =
+    check.result === "points_here" || check.result === "elsewhere"
+      ? check.addresses.join(", ")
+      : check.result === "not_found"
+        ? ""
+        : (check.message ?? "");
+  return (
+    <span className="flex items-center gap-2" title={check.message ?? undefined}>
+      <StatusPill status={statusWords.check[check.result]} />
+      {detail && <span className="max-w-64 truncate text-muted-foreground">{detail}</span>}
+      {checkedAt && <span className="text-xs text-muted-foreground">checked {timeAgo(checkedAt, now)}</span>}
+    </span>
+  );
+}
+
+/**
+ * Add domain: its name, and whether it redirects to the main domain instead of
+ * serving Odoo. The API's refusals show under the name (taken, not a host name)
+ * or over the form (the limit, a run going).
+ */
+function AddDomainDialog({
+  teamId,
+  instance,
+  mainDomain,
+  letsEncrypt,
+  open,
+  onOpenChange,
+  onAdded,
+}: {
+  teamId: string;
+  instance: Instance;
+  mainDomain: string | null;
+  letsEncrypt: boolean;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  onAdded(name: string, runId: string | null): void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg" showCloseButton={false}>
+        {/* Mounted only while open: every opening starts empty. */}
+        {open && (
+          <AddDomainForm
+            teamId={teamId}
+            instance={instance}
+            mainDomain={mainDomain}
+            letsEncrypt={letsEncrypt}
+            onAdded={(name, runId) => {
+              onOpenChange(false);
+              onAdded(name, runId);
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AddDomainForm({
+  teamId,
+  instance,
+  mainDomain,
+  letsEncrypt,
+  onAdded,
+}: {
+  teamId: string;
+  instance: Instance;
+  mainDomain: string | null;
+  letsEncrypt: boolean;
+  onAdded(name: string, runId: string | null): void;
+}) {
+  const hydrated = useHydrated();
+  const id = useId();
+  const [name, setName] = useState("");
+  const [redirect, setRedirect] = useState(false);
+  const [errors, setErrors] = useState<ReturnType<typeof fieldErrors<"name">>>();
+  const [pending, startTransition] = useTransition();
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const domain = name.trim().toLowerCase();
+    if (!domain) {
+      setErrors({ byField: { name: ["Type the domain, such as www.shop.example.com."] }, form: [] });
+      return;
+    }
+    setErrors(undefined);
+    startTransition(async () => {
+      try {
+        const { data, error, response } = await api.POST("/teams/{teamId}/instances/{instanceId}/domains", {
+          params: { path: { teamId, instanceId: instance.id } },
+          body: { name: domain, redirect },
+        });
+        if (!response.ok || !data) {
+          // A taken name names no field; the limit and a run going are about the form.
+          setErrors(fieldErrors(error, ["name"] as const, (message) => (/already|host name/i.test(message) ? "name" : undefined)));
+          return;
+        }
+        onAdded(data.domain.name, data.runId);
+      } catch {
+        setErrors({ byField: {}, form: ["The dashboard cannot be reached. Try again."] });
+      }
+    });
+  }
+
+  const nameError = errors?.byField.name;
+  return (
+    <form method="post" onSubmit={onSubmit} className="grid gap-4" noValidate>
+      <DialogHeader>
+        <DialogTitle>Add a domain to {instance.name}</DialogTitle>
+        <DialogDescription>
+          Point its DNS to {instance.serverName} first{letsEncrypt ? ", so Let's Encrypt can check it" : ""}. Adding it
+          updates the server&apos;s site in a few seconds, without restarting Odoo.
+        </DialogDescription>
+      </DialogHeader>
+      <Field data-invalid={nameError ? true : undefined}>
+        <FieldLabel htmlFor={`${id}-name`}>Domain</FieldLabel>
+        <Input
+          id={`${id}-name`}
+          name="name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="www.shop.example.com"
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={nameError ? true : undefined}
+          aria-describedby={`${id}-name-hint${nameError ? ` ${id}-name-error` : ""}`}
+        />
+        <FieldDescription id={`${id}-name-hint`}>A host name, without a wildcard.</FieldDescription>
+        {nameError && <FieldError id={`${id}-name-error`}>{nameError.join(" ")}</FieldError>}
+      </Field>
+      <Field orientation="horizontal">
+        <Switch id={`${id}-redirect`} checked={redirect} onCheckedChange={setRedirect} aria-describedby={`${id}-redirect-hint`} />
+        <FieldContent>
+          <FieldLabel htmlFor={`${id}-redirect`}>Redirect to the main domain</FieldLabel>
+          <FieldDescription id={`${id}-redirect-hint`}>
+            {mainDomain
+              ? `On: it sends visitors to ${mainDomain}, with the same path. Off: it serves Odoo too, as for a website of its own.`
+              : "On: it sends visitors to the main domain, with the same path. Off: it serves Odoo too, as for a website of its own."}
+          </FieldDescription>
+        </FieldContent>
+      </Field>
+      {errors && errors.form.length > 0 && (
+        <Alert variant="destructive">
+          <AlertDescription>{errors.form.join(" ")}</AlertDescription>
+        </Alert>
+      )}
+      <DialogFooter>
+        <DialogClose render={<Button type="button" variant="outline" />} disabled={pending}>
+          Cancel
+        </DialogClose>
+        <Button type="submit" disabled={!hydrated || pending}>
+          {pending ? "Adding…" : "Add domain"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
