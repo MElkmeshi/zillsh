@@ -268,6 +268,8 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
+- **Existing destinations don't get M17's new events** (`domains_failed`, `certificate_expiring`) until someone ticks them, since each keeps the events it chose (T-084).
+- **Instances migrated to domains have no certificate expiry** until their next run or the first daily probe (T-084).
 - **A domain without a certificate, reached over HTTPS, lands on the first 443 site Nginx loaded,** which can be another instance's site behind a certificate error. A default HTTPS server with `ssl_reject_handshake on` in the nginx role would refuse it, if no other site on the server claims 443's default (T-083).
 - **Up to 20 long domains per instance** can outgrow Nginx's `server_names_hash_bucket_size` on a busy server, failing `nginx -t`. Raise it and `server_names_hash_max_size` in the nginx role (T-083).
 - **Real certbot isn't exercised with several server blocks per site:** tests use a fake one, since `zill.test` resolves nowhere. One Let's Encrypt staging run on a public server would confirm it (T-083).

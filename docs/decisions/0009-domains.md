@@ -53,7 +53,7 @@ From the owner's batch ([decision 0008](0008-owner-batch-2026-12-11.md)), items 
    - **A failed certificate** shows the same check next to it.
 10. **Zillsh learns real expiry dates.**
     - **Once a day,** the control plane opens a TLS connection to each domain with a certificate and reads its expiry.
-    - **Less than 14 days left** means automatic renewal is failing. That raises a new event, `certificate.expiring`, in the bell and to destinations, once per domain until it's renewed.
+    - **Less than 14 days left** means automatic renewal is failing. That raises a new event, `certificate_expiring`, in the bell and to destinations, once per domain until it's renewed.
 11. **Who can change domains:** the same people who can change an instance's domain today, so production is stricter. Anyone who sees the instance sees its domains.
 12. **The dashboard gets a Domains tab** on the instance, after Backups:
     - each domain with its role (main, serves, redirects), its certificate (expiry, or the error) and its DNS check
