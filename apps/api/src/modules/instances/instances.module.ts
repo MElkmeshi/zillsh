@@ -2,10 +2,8 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EngineModule } from '../../engine/engine.module.js';
 import { ActivityModule } from '../activity/activity.module.js';
-import { MonitoringModule } from '../monitoring/monitoring.module.js';
 import { SecretsModule } from '../secrets/secrets.module.js';
 import { TeamsModule } from '../teams/teams.module.js';
-import { CertificateProbe } from './certificate-probe.js';
 import { DnsResolver } from './domain-check.js';
 import { DomainsController } from './domains.controller.js';
 import { DomainsService } from './domains.service.js';
@@ -37,7 +35,6 @@ import { WebhooksController } from './webhooks.controller.js';
     EngineModule,
     SecretsModule,
     ActivityModule,
-    MonitoringModule,
   ],
   controllers: [
     InstancesController,
@@ -52,9 +49,6 @@ import { WebhooksController } from './webhooks.controller.js';
     SettingsService,
     DomainsService,
     DnsResolver,
-    CertificateProbe,
   ],
-  // The engine runs the daily probe (CERTIFICATES_PROBE).
-  exports: [CertificateProbe, DnsResolver],
 })
 export class InstancesModule {}

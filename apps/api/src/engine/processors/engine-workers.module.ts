@@ -3,7 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ActivityModule } from '../../modules/activity/activity.module.js';
 import { BackupsModule } from '../../modules/backups/backups.module.js';
 import { Backup, BackupStorage } from '../../modules/backups/entities.js';
-import { InstancesModule } from '../../modules/instances/instances.module.js';
+import { CertificateProbe } from '../../modules/instances/certificate-probe.js';
+import { DnsResolver } from '../../modules/instances/domain-check.js';
 import { MonitoringModule } from '../../modules/monitoring/monitoring.module.js';
 import { SecretsModule } from '../../modules/secrets/secrets.module.js';
 import {
@@ -51,7 +52,6 @@ import { StaleRuns } from './stale-runs.js';
     MonitoringModule,
     BackupsModule,
     ActivityModule,
-    InstancesModule,
   ],
   providers: [
     EngineProcessor,
@@ -61,6 +61,9 @@ import { StaleRuns } from './stale-runs.js';
     InstanceRemove,
     InstanceConfigure,
     InstanceDomains,
+    // The api's daily expiry probe, which InstanceDomains runs.
+    CertificateProbe,
+    DnsResolver,
     InstanceBackup,
     InstanceRestore,
     BackupSchedule,
@@ -73,6 +76,7 @@ import { StaleRuns } from './stale-runs.js';
     InstanceRemove,
     InstanceConfigure,
     InstanceDomains,
+    CertificateProbe,
     InstanceBackup,
     InstanceRestore,
     BackupSchedule,
