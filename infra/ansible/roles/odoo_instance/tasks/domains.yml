@@ -1,0 +1,129 @@
+# Applies the instance's domains, for instance_deploy (main.yml) and instance_domains
+# (domains_run.yml), after the caller notes odoo_instance_prefork:
+# - with zill_tls letsencrypt, a certificate for each domain that has none, and a
+#   renewal for each domain in zill_renew
+# - the Nginx site, checked and loaded
+# - the certificates of the domains the instance no longer has, deleted
+# A certbot failure never fails the run: the domain is served over HTTP, and
+# odoo_instance_domain_results says what happened to each domain.
+
+- name: Read the domains' certificates
+  ansible.builtin.import_tasks: read_certificates.yml
+
+- name: Note the certificates to get and to renew
+  ansible.builtin.set_fact:
+    odoo_instance_certificates_to_get: >-
+      {{ odoo_instance_domains | map(attribute='name') | reject('in', odoo_instance_certificates) | list
+         if zill_tls == 'letsencrypt' else [] }}
+    odoo_instance_certificates_to_renew: >-
+      {{ zill_renew | default([]) | select('in', odoo_instance_certificates) | list
+         if zill_tls == 'letsencrypt' else [] }}
+
+# certbot proves a domain over plain HTTP, so the site must answer for it first: it
+# serves each domain without a certificate over HTTP.
+- name: Get and renew the domains' certificates
+  when: odoo_instance_certificates_to_get | length > 0 or odoo_instance_certificates_to_renew | length > 0
+  block:
+    - name: Serve the domains without a certificate over HTTP for certbot
+      ansible.builtin.template:
+        src: nginx.conf.j2
+        dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+        mode: "0644"
+      register: odoo_instance_site_for_certbot
+
+    - name: Enable the instance's Nginx site for certbot
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+        dest: /etc/nginx/sites-enabled/{{ odoo_instance_vhost }}
+        state: link
+      register: odoo_instance_link_for_certbot
+
+    - name: Load the Nginx site before certbot
+      when: odoo_instance_site_for_certbot is changed or odoo_instance_link_for_certbot is changed
+      block:
+        - name: Check the Nginx configuration before certbot
+          ansible.builtin.command: nginx -t
+          changed_when: false
+
+        - name: Load the Nginx configuration before certbot
+          ansible.builtin.systemd_service:
+            name: nginx
+            state: reloaded
+
+    - name: Ask Let's Encrypt for a certificate for each domain without one
+      ansible.builtin.command:
+        argv:
+          - certbot
+          - certonly
+          - --nginx
+          - --non-interactive
+          - --agree-tos
+          - --email={{ zill_tls_email }}
+          - --cert-name={{ item }}
+          - --domains={{ item }}
+          - --deploy-hook=systemctl reload nginx
+      loop: "{{ odoo_instance_certificates_to_get }}"
+      register: odoo_instance_certbot_get
+      changed_when: odoo_instance_certbot_get.rc == 0
+      failed_when: false
+      notify: Reload Nginx
+
+    # The site names the same files, so Nginx is reloaded for the new certificate.
+    - name: Renew the certificates asked for
+      ansible.builtin.command:
+        argv: [certbot, renew, --non-interactive, "--cert-name={{ item }}", --force-renewal]
+      loop: "{{ odoo_instance_certificates_to_renew }}"
+      register: odoo_instance_certbot_renew
+      changed_when: odoo_instance_certbot_renew.rc == 0
+      failed_when: false
+      notify: Reload Nginx
+
+    - name: Read the domains' certificates again
+      ansible.builtin.import_tasks: read_certificates.yml
+
+- name: Configure the instance's Nginx site
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+    mode: "0644"
+  notify: Reload Nginx
+
+- name: Enable the instance's Nginx site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+    dest: /etc/nginx/sites-enabled/{{ odoo_instance_vhost }}
+    state: link
+  notify: Reload Nginx
+
+- name: Load the instance's Nginx site
+  ansible.builtin.meta: flush_handlers
+
+# Only now, since the site loaded before named their certificates.
+- name: Read the instance's former domains
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_domains_file }}"
+  register: odoo_instance_former_domains
+  failed_when: false
+
+- name: Delete the certificates of domains the instance no longer has
+  ansible.builtin.import_tasks: delete_certificates.yml
+  vars:
+    odoo_instance_certificates_to_delete: >-
+      {{ (odoo_instance_former_domains.content | default('') | b64decode).splitlines()
+         | reject('in', odoo_instance_domains | map(attribute='name') | list) | unique | list }}
+
+# Read by the next run. A certificate that could not be deleted stays listed, to be
+# deleted then.
+- name: Record the instance's domains
+  ansible.builtin.copy:
+    content: "{{ (odoo_instance_domains | map(attribute='name') | list + odoo_instance_certificates_kept + ['']) | join('\n') }}"
+    dest: "{{ odoo_instance_domains_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Note each domain's certificate
+  ansible.builtin.set_fact:
+    odoo_instance_domain_results: >-
+      {{ odoo_instance_domains | odoo_instance_domain_results(zill_tls, odoo_instance_certificates,
+           odoo_instance_certbot_get.results | default([]) + odoo_instance_certbot_renew.results | default([])) }}

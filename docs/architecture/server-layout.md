@@ -75,8 +75,9 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 | systemd unit | `zill-odoo@<id>.service`, from the one template unit |
 | Postgres role | `zill_<id>` |
 | Database | `zill_<id>`. Created with only `base` installed, see [The database](#the-database) |
-| Nginx vhost | `/etc/nginx/sites-available/zill-<id>.conf`, linked into `sites-enabled` |
-| Certificate, with Let's Encrypt | `/etc/letsencrypt/live/<host name>/`, certbot's certificate named after the host name |
+| Nginx vhost | `/etc/nginx/sites-available/zill-<id>.conf`, linked into `sites-enabled`: server blocks for each of the instance's domains, see [The instance's site](#the-instances-site) |
+| Certificates, with Let's Encrypt | One per domain: `/etc/letsencrypt/live/<domain>/`, certbot's certificate named after the domain, renewed by certbot's timer |
+| The instance's domains | `/opt/zill/instances/<id>/domains.txt`, owned by root, mode 0644: one domain per line, as the last deploy or domains run applied them. The next run deletes the certificates of the domains it no longer lists |
 | Ports | One HTTP port and one gevent port, chosen by the API, listening on 127.0.0.1 only. Threaded Odoo (`workers = 0`, the default) leaves the gevent port unused; prefork Odoo (`workers` above 0, from the instance's settings) serves websockets on it (open decision 19) |
 | Logs | journald: `journalctl -u zill-odoo@<id>` |
 
@@ -86,9 +87,24 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 - **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled (and a random `admin_passwd`, made on the first deploy and kept), proxy mode on, threaded mode (`workers = 0`), both ports on 127.0.0.1, `data_dir`, and the addons path.
   - **The addons path,** in this order: each Addons repository in the order the instance lists them, then the Enterprise repository, then Odoo's own addons (`/opt/zill/src/<version>/odoo/odoo/addons` and `…/odoo/addons`). Each repository adds every folder in it that directly holds modules, sorted (hidden folders, symbolic links and folders inside modules are not searched). A module in two repositories loads from the first.
   - **The instance's own lines** follow Zillsh's, under the comment `; From the instance's configuration in Zillsh.`, as the instance's text gives them, comments included. They never set a key Zillsh writes, nor one key twice, since Odoo refuses a file with a key twice; a `workers` line replaces Zillsh's `workers = 0` in place.
-- **Nginx** sends every request to the HTTP port. Websockets (`/websocket`) go there too while Odoo runs threaded, which serves both on one port, and to the gevent port when `workers` is above 0 (open decision 19). Uploads may be as large as Odoo's own limit, 128 MB. Odoo is never reachable except through Nginx. With Let's Encrypt, port 80 redirects to HTTPS.
+- **Nginx** sends every request to the HTTP port. Websockets (`/websocket`) go there too while Odoo runs threaded, which serves both on one port, and to the gevent port when `workers` is above 0 (open decision 19). Uploads may be as large as Odoo's own limit, 128 MB. Odoo is never reachable except through Nginx. With Let's Encrypt, port 80 redirects each domain that has its certificate to HTTPS.
 - **systemd** runs Odoo as `zill_<id>` from the template unit, with a memory limit per instance.
 - **Mail** of instances off production goes to Mailpit: `odoo.conf` sends it to 127.0.0.1:1025 as the SMTP user `zill_<id>`, so each message is tagged `zill_<id>`. Production instances use Odoo's own outgoing mail settings. Outgoing mail servers set up in an instance's database take precedence over `odoo.conf`.
+
+## The instance's site
+
+An instance has a list of domains, at most 20, each unique across Zillsh. One is the main domain, the instance's host name, which always serves Odoo. Each other domain either serves Odoo too (Odoo's multi-website needs it) or redirects to the main domain. `zill-<id>.conf` holds, for each domain, in the list's order:
+
+- **A server block on port 80,** `server_name <domain>`:
+  - **`/.well-known/zillsh-check`** answers the instance's id (`k3x9m2pa`), `text/plain`, before any redirect. Zillsh fetches it over HTTP to check that the domain reaches this instance.
+  - **certbot's challenge** gets through: the block uses locations only, never a server-wide `return`, and certbot adds its challenge as a location of its own.
+  - **With a certificate:** everything else gets a 301 to `https://<domain>`, with the same path.
+  - **Without one:** the domain serves Odoo over HTTP, or a redirecting domain sends a 301 to the main domain.
+- **A server block on port 443,** only for a domain with a certificate: `ssl_certificate` and `ssl_certificate_key` from `/etc/letsencrypt/live/<domain>/` (`fullchain.pem`, `privkey.pem`). It serves Odoo, or sends a 301 to the main domain.
+
+A redirect to the main domain keeps the path and goes to `https://<main domain>` when the main domain has its certificate, else to `http://<main domain>`.
+
+**Certificates,** with the team's Let's Encrypt setting, are one per domain, so a domain whose DNS doesn't point here yet never blocks the others. A deploy or a domains run asks for each missing one, serving the domain over HTTP first for the challenge. A certificate that fails never fails the run: the domain stays on HTTP until a later run gets it. When a domain leaves the list, its certificate is deleted once the site no longer names it, unless another Zillsh site on the server names that domain: it moved to that instance, which keeps the certificate.
 
 ## The database
 
@@ -139,4 +155,4 @@ A backup goes from the server straight to the team's S3-compatible storage, copi
 
 ## Removing an instance
 
-Stop and disable the unit and remove its drop-ins, remove the vhost and the certificate, drop the database and role, stop the user's remaining processes, delete the Linux user, its group and its home. Nothing of the instance is left on the server except its lines in the journal.
+Stop and disable the unit and remove its drop-ins, remove the vhost and the certificates of its domains (the host name's, and those in `domains.txt` that no other Zillsh site names), drop the database and role, stop the user's remaining processes, delete the Linux user, its group and its home. Nothing of the instance is left on the server except its lines in the journal.

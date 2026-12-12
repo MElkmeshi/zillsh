@@ -74,6 +74,12 @@
         name: odoo_instance
         tasks_from: check_settings
 
+    # zill_domains and zill_renew, both optional.
+    - name: Check the instance's domains
+      ansible.builtin.import_role:
+        name: odoo_instance
+        tasks_from: check_domains
+
   roles:
     - odoo_source
     - odoo_instance
@@ -104,8 +110,12 @@
           duplicates: "{{ odoo_instance_duplicates }}"
           database: "{{ odoo_instance_database_action }}"
           skipped_upgrades: "{{ odoo_instance_skipped_upgrades }}"
-          url: "{{ ('https://' if zill_tls == 'letsencrypt' else 'http://') ~ zill_hostname }}"
+          # HTTPS once the main domain has its certificate.
+          url: >-
+            {{ ('https://' if (odoo_instance_domain_results | selectattr('name', 'eq', zill_hostname) | first).certificate == 'issued'
+                else 'http://') ~ zill_hostname }}
           odoo_conf_managed: "{{ odoo_instance_conf_managed_report }}"
+          domains: "{{ odoo_instance_domain_results }}"
       delegate_to: localhost
       become: false
       changed_when: false # reports to the engine; changes nothing on the server

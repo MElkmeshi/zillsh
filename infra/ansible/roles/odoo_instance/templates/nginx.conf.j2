@@ -1,4 +1,8 @@
-# Managed by Zill: the site of instance {{ zill_instance_id }}, rewritten on every deploy.
+# Managed by Zillsh: the site of instance {{ zill_instance_id }}, rewritten on every deploy
+# and domains run. Each domain has a server block on port 80, and one on 443 once it
+# has a certificate; it serves Odoo or redirects to the main domain, {{ zill_hostname }}.
+# Port 80 uses locations only, never a server-wide return, so certbot's challenge,
+# which certbot adds as a location of its own, gets through.
 # Threaded Odoo (workers = 0) serves pages and websockets on the HTTP port; prefork
 # Odoo serves websockets on the gevent port (open decision 19).
 {% macro proxy() %}
@@ -29,23 +33,36 @@
         proxy_set_header X-Real-IP $remote_addr;
     }
 {% endmacro %}
+{% macro redirect(target) %}
+    location / {
+        return 301 {{ target }}$request_uri;
+    }
+{% endmacro %}
+{% set https_domains = odoo_instance_certificates.keys() | list if zill_tls == 'letsencrypt' else [] %}
+{% set main_url = ('https://' if zill_hostname in https_domains else 'http://') ~ zill_hostname %}
+{% for domain in odoo_instance_domains %}
+
 server {
     listen 80;
     listen [::]:80;
-    server_name {{ zill_hostname }};
-{% if odoo_instance_https %}
+    server_name {{ domain.name }};
 
-    # A location, not a server-wide return, so certbot can answer its challenge here.
-    location / {
-        return 301 https://$host$request_uri;
+    # Zillsh's DNS check: this domain reaches this instance.
+    location = /.well-known/zillsh-check {
+        default_type text/plain;
+        return 200 "{{ zill_instance_id }}";
     }
-}
+
+{% if domain.name in https_domains %}
+{{ redirect('https://$host') }}}
 
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
-    server_name {{ zill_hostname }};
-    ssl_certificate /etc/letsencrypt/live/{{ zill_hostname }}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/{{ zill_hostname }}/privkey.pem;
+    server_name {{ domain.name }};
+    ssl_certificate /etc/letsencrypt/live/{{ domain.name }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ domain.name }}/privkey.pem;
+
 {% endif %}
-{{ proxy() }}}
+{{ redirect(main_url) if domain.redirect else proxy() }}}
+{% endfor %}

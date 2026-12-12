@@ -72,6 +72,13 @@ odoo_instance_requirement_lines: "{{ zill_requirements | odoo_instance_requireme
 # With workers above 0, Odoo runs prefork and serves websockets on the gevent port.
 odoo_instance_prefork: "{{ (odoo_instance_conf_workers | int) > 0 }}"
 
+# The instance's domains, which its Nginx site serves: zill_domains, checked by
+# check_domains.yml, or zill_hostname alone for a caller that passes none.
+odoo_instance_domains: "{{ zill_domains | default([{'name': zill_hostname, 'redirect': false}]) }}"
+# The domains the instance had after its last deploy or domains run, one per line: the
+# next run deletes the certificates of those it no longer lists.
+odoo_instance_domains_file: "{{ odoo_instance_home }}/domains.txt"
+
 # Zillsh's lines of odoo.conf (server-layout.md, How the pieces connect); the
 # instance's own lines follow them. They need the addons path and the database
 # manager password, which the deploy or instance_configure notes first.

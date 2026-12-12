@@ -1,5 +1,5 @@
 # Deploys one Odoo instance: its user, repositories, venv, configuration, database,
-# unit and Nginx site (docs/architecture/server-layout.md, Per instance).
+# unit, Nginx site and certificates (docs/architecture/server-layout.md, Per instance).
 
 # Where Ansible keeps temporary files for tasks run as postgres (its home on Ubuntu).
 - name: Prepare Postgres's home for Zillsh's tasks
@@ -361,67 +361,7 @@
       ansible.builtin.fail:
         msg: "{{ ['Odoo did not answer on port ' ~ zill_http_port ~ '. Its last log lines:'] + odoo_instance_journal.stdout_lines }}"
 
-- name: Check for the instance's certificate
-  ansible.builtin.stat:
-    path: /etc/letsencrypt/live/{{ zill_hostname }}/fullchain.pem
-  register: odoo_instance_certificate
-
-# certbot proves the host name over plain HTTP, so the site must answer first.
-- name: Get a Let's Encrypt certificate for {{ zill_hostname }}
-  when: zill_tls == 'letsencrypt' and not odoo_instance_certificate.stat.exists
-  block:
-    - name: Serve the instance over HTTP for certbot
-      ansible.builtin.template:
-        src: nginx.conf.j2
-        dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
-        mode: "0644"
-      vars:
-        odoo_instance_https: false
-
-    - name: Enable the instance's Nginx site
-      ansible.builtin.file:
-        src: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
-        dest: /etc/nginx/sites-enabled/{{ odoo_instance_vhost }}
-        state: link
-
-    - name: Check the Nginx configuration before certbot
-      ansible.builtin.command: nginx -t
-      changed_when: false
-
-    - name: Load the Nginx configuration before certbot
-      ansible.builtin.systemd_service:
-        name: nginx
-        state: reloaded
-
-    - name: Ask Let's Encrypt for the certificate
-      ansible.builtin.command:
-        argv:
-          - certbot
-          - certonly
-          - --nginx
-          - --non-interactive
-          - --agree-tos
-          - --email={{ zill_tls_email }}
-          - --cert-name={{ zill_hostname }}
-          - --domains={{ zill_hostname }}
-          - --deploy-hook=systemctl reload nginx
-        creates: /etc/letsencrypt/live/{{ zill_hostname }}/fullchain.pem
-
-- name: Configure the instance's Nginx site
-  ansible.builtin.template:
-    src: nginx.conf.j2
-    dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
-    mode: "0644"
-  vars:
-    odoo_instance_https: "{{ zill_tls == 'letsencrypt' }}"
-  notify: Reload Nginx
-
-- name: Enable the instance's Nginx site
-  ansible.builtin.file:
-    src: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
-    dest: /etc/nginx/sites-enabled/{{ odoo_instance_vhost }}
-    state: link
-  notify: Reload Nginx
-
-- name: Load the instance's Nginx site
-  ansible.builtin.meta: flush_handlers
+# Each domain's certificate, the Nginx site, and the certificates of removed domains,
+# as instance_domains does. A certificate that fails never fails the deploy.
+- name: Apply the instance's domains
+  ansible.builtin.import_tasks: domains.yml

@@ -21,10 +21,19 @@
     - /etc/nginx/sites-available/{{ odoo_instance_vhost }}
   notify: Reload Nginx
 
-- name: Remove the instance's certificate
-  ansible.builtin.command:
-    argv: [certbot, delete, --non-interactive, "--cert-name={{ zill_hostname }}"]
-    removes: /etc/letsencrypt/renewal/{{ zill_hostname }}.conf
+- name: Read the instance's domains
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_domains_file }}"
+  register: odoo_instance_former_domains
+  failed_when: false
+
+# zill_hostname's too, for an instance last deployed before it recorded its domains.
+- name: Remove the certificates of the instance's domains
+  ansible.builtin.import_tasks: delete_certificates.yml
+  vars:
+    odoo_instance_certificates_to_delete: >-
+      {{ ([zill_hostname] + (odoo_instance_former_domains.content | default('') | b64decode).splitlines())
+         | select | unique | list }}
 
 - name: Stop serving the instance
   ansible.builtin.meta: flush_handlers

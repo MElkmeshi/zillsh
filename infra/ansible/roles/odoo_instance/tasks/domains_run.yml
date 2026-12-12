@@ -1,0 +1,35 @@
+# Applies a deployed instance's domains without restarting Odoo, for instance_domains:
+# its certificates and Nginx site (domains.yml). Odoo, its odoo.conf and its packages
+# stay as they are.
+
+- name: Look for instance {{ zill_instance_id }}
+  ansible.builtin.stat:
+    path: "{{ odoo_instance_home }}/instance.env"
+  register: odoo_instance_env
+
+- name: Check the instance was deployed
+  ansible.builtin.assert:
+    that: odoo_instance_env.stat.exists
+    fail_msg: Instance {{ zill_instance_id }} was never deployed on this server; deploy it first.
+    quiet: true
+
+# The site sends websockets where Odoo serves them, by the workers line of the odoo.conf
+# Odoo runs with. Read as the instance user, so a link in its place reaches nothing the
+# instance cannot read anyway.
+- name: Read the instance's Odoo configuration
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_home }}/odoo.conf"
+  register: odoo_instance_last_conf
+  failed_when: false
+  no_log: true
+
+- name: Note where Odoo serves websockets
+  ansible.builtin.set_fact:
+    odoo_instance_prefork: >-
+      {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^workers = (\S+)$')
+          | first | default('0') | int) > 0 }}
+
+- name: Apply the instance's domains
+  ansible.builtin.import_tasks: domains.yml

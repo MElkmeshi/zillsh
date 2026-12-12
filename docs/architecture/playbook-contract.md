@@ -108,6 +108,8 @@ Variables. Every one is required unless the table says otherwise; variables of t
 | `zill_mail_catcher` | `true` | `true` off production: Odoo sends its mail to the server's Mailpit, tagged `zill_<id>`. `false` for production: Odoo's own outgoing mail settings apply |
 | `zill_odoo_conf` | `"workers = 2\n"` | The instance's own `odoo.conf` lines, as text, `""` for none; see [The instance's settings](#the-instances-settings) |
 | `zill_requirements` | `"phonenumbers==8.13.40\n"` | The instance's own Python requirements, as text, `""` for none; see [The instance's settings](#the-instances-settings) |
+| `zill_domains` | `[{"name": "acme.zill.test", "redirect": false}]` | Optional: the instance's domains, `zill_hostname` among them. Without it, `zill_hostname` alone. See [Domains](#domains) |
+| `zill_renew` | `["www.acme.test"]` | Optional: domains whose certificate to renew now. See [Domains](#domains) |
 
 **`zill_repositories`:** a list, which may be empty, of objects with these text fields, all required:
 
@@ -142,7 +144,7 @@ What it does, in order:
 7. **Repositories no longer listed:** their checkouts and keys are deleted, after `odoo.conf` stops naming them. Their modules stay installed in the database. So do the `repo/` and `.ssh/deploy_key` of the layout before M12.
 8. **Database and upgrade,** with the instance stopped, as above.
 9. **Start:** the unit is restarted, and the deploy waits until `/web/login` answers on the HTTP port (up to 3 minutes), and with `workers` above 0 until the gevent port listens. If it never does, the deploy fails with Odoo's last 40 log lines.
-10. **TLS:** with `letsencrypt`, the first deploy asks Let's Encrypt for a certificate for `zill_hostname`, which must already resolve to the server with port 80 reachable. certbot renews it.
+10. **Domains,** as a domains run applies them ([Domains](#domains)): with `letsencrypt`, a certificate for each domain that has none, and a renewal for each in `zill_renew`; the Nginx site; the certificates of domains the instance no longer has, deleted. A certificate that fails never fails the deploy: its domain is served over HTTP, and `domains` reports the error.
 
 Result:
 
@@ -152,8 +154,9 @@ Result:
 | `duplicates` | `[{"module": "sale_custom", "repositories": ["r4n8q2xd", "m2k7c9wa"]}]`: each module found in more than one repository, sorted by name, with the repositories' ids in addons path order. The first one's copy is the one Odoo loads. `[]` for none |
 | `database` | `"created"`, `"kept"` or `"copied"`: what the update did to the database |
 | `skipped_upgrades` | `["sale_extra"]`: the modules of a `zill_upgrade` list that are not installed, so not upgraded, in the list's order. `[]` for `none` and `all` |
-| `url` | `"http://acme.zill.test"`, or `https://` with `letsencrypt` |
+| `url` | `"http://acme.zill.test"`, or `https://` once the main domain, `zill_hostname`, has its certificate |
 | `odoo_conf_managed` | Zillsh's lines of `odoo.conf`, from `; Managed by Zillsh…` to the last line before the instance's own, joined by line feeds, without a final one, with the database manager password as `admin_passwd = ********`. When `zill_odoo_conf` sets `workers`, the `workers` line is left out, so these lines followed by `zill_odoo_conf` show each key once; the `odoo.conf` on the server still has the text's `workers` line in Zillsh's place. Otherwise it holds `workers = 0`. Never holds a secret of the instance's own lines |
+| `domains` | Each domain's certificate, in the order of `zill_domains`. See [Domains](#domains) |
 
 Each object of `repositories`:
 
@@ -169,7 +172,7 @@ A wrong deploy key fails at "Check every repository could be read", naming the r
 
 ### `instance_configure`
 
-Applies a deployed instance's settings without an update: its Python requirements, its `odoo.conf` and its Nginx site, then restarts it. It never touches the repositories, the database or the certificate.
+Applies a deployed instance's settings without an update: its Python requirements, its `odoo.conf` and its Nginx site, then restarts it. It never touches the repositories, the database or the certificates.
 
 Variables:
 
@@ -177,12 +180,13 @@ Variables:
 |---|---|
 | `zill_instance_id`, `zill_odoo_version`, `zill_http_port`, `zill_gevent_port`, `zill_hostname`, `zill_tls`, `zill_mail_catcher` | As for `instance_deploy`, with the instance's current values |
 | `zill_odoo_conf`, `zill_requirements` | Required, as for `instance_deploy`. See [The instance's settings](#the-instances-settings) |
+| `zill_domains` | Optional, as for `instance_deploy`: the site serves these domains. Pass the instance's current list, or the site loses the others. See [Domains](#domains) |
 
 What it does:
 
 1. Fails before anything changes with "Instance … was never deployed on this server" when the instance has no `instance.env`, or "Instance … does not run Odoo …" when its version is not `zill_odoo_version`. `zill_odoo_options` and `zill_python_packages`, the old contract's, are refused by name.
 2. Installs and uninstalls the Python packages as a deploy does, with the `requirements.txt` of every repository checked out in `repos/`. If pip fails, the run stops there: `odoo.conf` stays and Odoo keeps running.
-3. Rewrites `odoo.conf`, with the addons path the last deploy wrote and the database manager password kept, and the Nginx site. An `odoo.conf` without an addons path fails here, asking for a deploy. The site uses HTTPS only when `zill_tls` is `letsencrypt` and the certificate exists; the next deploy gets a missing one.
+3. Rewrites `odoo.conf`, with the addons path the last deploy wrote and the database manager password kept, and the Nginx site. An `odoo.conf` without an addons path fails here, asking for a deploy. The site serves `zill_domains`, each over HTTPS only when `zill_tls` is `letsencrypt` and the domain has its certificate. It never asks for, renews or deletes a certificate: a domains run or the next deploy gets the missing ones.
 4. Restarts the unit and waits as a deploy does (up to 3 minutes; a crash loop takes all of them), then reloads Nginx if the site changed.
 5. **If Odoo does not answer,** puts the previous `odoo.conf` and Nginx site back, restarts it again and fails with "Odoo did not answer on port … with the new settings. The previous settings were restored and Odoo answers again", then Odoo's last 40 log lines from the failed start. Packages it installed stay installed. If Odoo does not answer with the previous settings either, it fails with "… and not with the previous settings either, which were restored", then the same log lines.
 
@@ -193,6 +197,33 @@ Result:
 | Field | Example |
 |---|---|
 | `odoo_conf_managed` | As for `instance_deploy`: Zillsh's lines of the `odoo.conf` it wrote, the database manager password masked, without the `workers` line when `zill_odoo_conf` sets `workers` |
+| `domains` | As for `instance_deploy`, but never `failed`: a domain without a certificate reports `none`, since `instance_configure` asks for none. See [Domains](#domains) |
+
+### `instance_domains`
+
+Applies a deployed instance's domains in seconds, without restarting Odoo: each domain's certificate, the Nginx site, and the certificates of removed domains, as [Domains](#domains) says. For a change to the instance's domains, and to renew a certificate.
+
+Variables:
+
+| Variable | Meaning |
+|---|---|
+| `zill_instance_id`, `zill_http_port`, `zill_gevent_port`, `zill_hostname`, `zill_tls`, `zill_tls_email` | As for `instance_deploy`, with the instance's current values |
+| `zill_domains` | Optional, as for `instance_deploy`. Without it, `zill_hostname` alone |
+| `zill_renew` | Optional: the domains whose certificate to renew now |
+
+What it does:
+
+1. Checks every variable, then fails before anything changes with "Instance … was never deployed on this server; deploy it first." when the instance has no `instance.env`.
+2. Reads the `workers` line of the instance's `odoo.conf`, so the site sends `/websocket` where the running Odoo serves it.
+3. Applies the domains: the certificates, the site, checked with `nginx -t` and loaded when it or a certificate changed, then the removed domains' certificates.
+
+It never restarts Odoo, and never touches `odoo.conf`, the packages, the repositories or the database. Running it again changes nothing (`changed=0`), even with a domain whose certificate keeps failing, which each run tries again.
+
+Result:
+
+| Field | Example |
+|---|---|
+| `domains` | Each domain's certificate, in the order of `zill_domains`. See [Domains](#domains) |
 
 ### The instance's settings
 
@@ -218,6 +249,45 @@ How it is written: `odoo.conf` holds Zillsh's lines, then `; From the instance's
 - **Recorded** as the text, with a final line feed, in the instance's `extra-requirements.txt` after pip succeeds.
 - **Removed packages are uninstalled:** names in the previous `extra-requirements.txt` but not in the new text, compared as PEP 503 normalises them (case-insensitive; `-`, `_` and `.` alike). A name Odoo's or a repository's `requirements.txt` lists, or `setuptools` on 16.0 and 17.0, stays installed. The packages a removed one pulled in stay installed. After uninstalling, pip installs everything again, so a removed package that another still needs comes back.
 
+### Domains
+
+`instance_deploy`, `instance_configure` and `instance_domains` take the instance's domains, check them before anything changes, and fail with a message that names each problem (the first 10, then how many more), for example `zill_domains item 2 (www.acme.test): its name is the name of item 1`. The rules are in `roles/odoo_instance/filter_plugins/odoo_instance.py`, `domain_problems` and `renew_problems`.
+
+**`zill_domains`:** a list of at most 20 objects:
+
+| Field | Example | Meaning |
+|---|---|---|
+| `name` | `"www.acme.test"` | A lowercase host name, by `zill_hostname`'s rule, so no wildcard. Once in the list |
+| `redirect` | `false` | `false`: the domain serves Odoo. `true`: it sends a 301 to the main domain, with the same path |
+
+The list holds `zill_hostname`, the main domain, with `redirect: false`. Its order is the order of the result. Without `zill_domains`, the list is `zill_hostname` alone, serving: what a caller from before domains gets.
+
+**`zill_renew`** (`instance_deploy` and `instance_domains`): a list, which may be empty, of names in `zill_domains`. Each gets `certbot renew --cert-name=<name> --force-renewal`, or its first certificate when it has none. Let's Encrypt allows about 5 certificates for the same name a week; its refusal becomes the domain's `error`. Ignored without `letsencrypt`.
+
+**The site,** `zill-<id>.conf`, holds for each domain ([server-layout.md](server-layout.md#the-instances-site)):
+
+- **On port 80:** `/.well-known/zillsh-check` answers the instance's id, `text/plain`, without a line feed, before any redirect. certbot's challenge gets through. Then, with a certificate, a 301 to `https://<domain>` with the same path; without one, Odoo, or for a redirecting domain a 301 to the main domain.
+- **On port 443,** only with a certificate: Odoo, or a 301 to the main domain.
+- **The main domain as a redirect target** is `https://<main domain>` when it has a certificate, `http://<main domain>` otherwise.
+
+**Certificates,** with `zill_tls` `letsencrypt`: one per domain, certbot's, named after it.
+
+- **A domain without one** gets one with the command a deploy has always used, `certbot certonly --nginx` with `--cert-name=<domain> --domains=<domain>` and `zill_tls_email`. The site serves the domain over HTTP first, for the challenge. Every run tries again for each domain that has none.
+- **A certbot failure never fails the run.** The domain stays on HTTP, and its result is `failed` with certbot's error.
+- **certbot renews** every certificate on its own timer.
+- **Without `letsencrypt`,** nothing is asked for or renewed, the site serves every domain over HTTP, and each reports `none`. Certificates already there stay, unused.
+
+**Removed domains:** `instance_deploy` and `instance_domains` record the instance's domains in its home, `domains.txt`. A name there that `zill_domains` no longer lists is a removed domain: once the site is loaded without it, its certificate is deleted (`certbot delete`), with or without `letsencrypt`. A domain that another Zillsh site on the server names has moved to that instance, so its certificate stays. A deletion that fails doesn't fail the run: the name stays in `domains.txt`, and the next run tries again.
+
+**The result's `domains`:** one object per domain, in the order of `zill_domains`:
+
+| Field | Example | Meaning |
+|---|---|---|
+| `name` | `"www.acme.test"` | |
+| `certificate` | `"issued"`, `"failed"` or `"none"` | `issued`: the domain has a certificate and is served over HTTPS. `failed`: this run asked for one and certbot failed. `none`: no certificate, and none asked for: always without `letsencrypt`, and from `instance_configure` |
+| `expires_at` | `"2027-03-12T10:00:00Z"` | The certificate's expiry, ISO 8601 in UTC, read with `openssl x509 -enddate`. `null` without a certificate |
+| `error` | `"DNS problem: NXDOMAIN looking up A for shop.acme.test - check that a DNS record exists for this domain"` | certbot's first meaningful line when this run's certbot failed for the domain: the Certificate Authority's `Detail`, else why a renewal failed, else the first line that isn't certbot saying what it does. `null` otherwise. Also set beside `issued` when a renewal failed: the previous certificate stays |
+
 ### `instance_remove`
 
 Removes an instance without a trace, as "Removing an instance" in [server-layout.md](server-layout.md) lists. Removing an instance that does not exist succeeds.
@@ -227,7 +297,7 @@ Variables:
 | Variable | Example | Meaning |
 |---|---|---|
 | `zill_instance_id` | `k3x9m2pa` | The instance to remove |
-| `zill_hostname` | `main-addons.zill.test` | Its host name, to delete its certificate if it has one |
+| `zill_hostname` | `main-addons.zill.test` | Its host name. Its certificate is deleted if it has one, and so is every certificate of a domain in the instance's `domains.txt`, except a domain another Zillsh site names |
 
 Result: `{}`.
 
