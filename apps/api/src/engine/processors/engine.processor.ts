@@ -5,14 +5,17 @@ import { DataSource } from 'typeorm';
 import { ENGINE_QUEUE } from '../engine.module.js';
 import {
   BACKUP_SCHEDULE,
+  CERTIFICATES_PROBE,
   INSTANCE_BACKUP,
   INSTANCE_CONFIGURE,
+  INSTANCE_DOMAINS,
   INSTANCE_REMOVE,
   INSTANCE_RESTART,
   INSTANCE_RESTORE,
   INSTANCE_UPDATE,
   type InstanceBackupJob,
   type InstanceConfigureJob,
+  type InstanceDomainsJob,
   type InstanceRemoveJob,
   type InstanceRestartJob,
   type InstanceRestoreJob,
@@ -33,6 +36,7 @@ import {
   InstanceRestore,
 } from './backup-jobs.js';
 import { InstanceConfigure } from './instance-configure.js';
+import { InstanceDomains } from './instance-domains.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
 
@@ -53,6 +57,7 @@ export class EngineProcessor extends WorkerHost {
     private readonly instanceUpdate: InstanceUpdate,
     private readonly instanceRemove: InstanceRemove,
     private readonly instanceConfigure: InstanceConfigure,
+    private readonly instanceDomains: InstanceDomains,
     private readonly metrics: MetricsCollector,
     private readonly delivery: NotificationDelivery,
     private readonly instanceBackup: InstanceBackup,
@@ -103,6 +108,10 @@ export class EngineProcessor extends WorkerHost {
         return this.instanceConfigure.run(job.data as InstanceConfigureJob);
       case INSTANCE_RESTART:
         return this.instanceConfigure.restart(job.data as InstanceRestartJob);
+      case INSTANCE_DOMAINS:
+        return this.instanceDomains.run(job.data as InstanceDomainsJob);
+      case CERTIFICATES_PROBE:
+        return this.instanceDomains.probe();
       case INSTANCE_BACKUP:
         return this.instanceBackup.run(job.data as InstanceBackupJob);
       case INSTANCE_RESTORE:

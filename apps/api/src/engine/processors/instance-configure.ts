@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ActivityService } from '../../modules/activity/activity.service.js';
+import { domainsVars } from '../../modules/instances/domain-rules.js';
 import {
+  domainsOf,
+  recordCertificates,
+} from '../../modules/instances/domains-store.js';
+import {
+  type Domain,
   Instance,
   type SettingsKind,
   SettingsVersion,
@@ -82,14 +88,16 @@ export class InstanceConfigure {
         OTHER[version.kind],
       ),
     } as Record<SettingsKind, SettingsVersion | null>;
+    const domains = await domainsOf(db, instance.id);
     const outcome = await this.runs.execute(
       runId,
       server,
       'instance_configure',
-      () => this.vars(instance, team, versions),
+      () => this.vars(instance, team, versions, domains),
     );
     await this.runs.finish(runId, outcome);
     if (outcome.ok) {
+      await this.certificates(instance, outcome.result?.domains);
       const managed = outcome.result?.odoo_conf_managed;
       await this.end(
         instance,
@@ -144,13 +152,15 @@ export class InstanceConfigure {
       odoo_conf: await appliedVersion(db, instance.id, 'odoo_conf'),
       requirements: await appliedVersion(db, instance.id, 'requirements'),
     };
+    const domains = await domainsOf(db, instance.id);
     const outcome = await this.runs.execute(
       runId,
       server,
       'instance_configure',
-      () => this.vars(instance, team, versions),
+      () => this.vars(instance, team, versions, domains),
     );
     await this.runs.finish(runId, outcome);
+    if (outcome.ok) await this.certificates(instance, outcome.result?.domains);
     const managed = outcome.ok ? outcome.result?.odoo_conf_managed : null;
     await this.restarted(
       instance,
@@ -160,11 +170,26 @@ export class InstanceConfigure {
     );
   }
 
-  /** instance_configure's variables: the instance, and the two files' texts. */
+  /**
+   * The certificates a configure reports: only issued ones count, as it asks
+   * for none (T-083). Its site serves each domain that has one over HTTPS.
+   */
+  private async certificates(instance: Instance, reported: unknown) {
+    await recordCertificates(this.dataSource.manager, instance.id, reported, {
+      issuedOnly: true,
+    });
+    await this.activity.changed(instance.teamId, {
+      kind: 'domains',
+      id: instance.id,
+    });
+  }
+
+  /** instance_configure's variables: the instance, its domains, and the two files' texts. */
   private vars(
     instance: Instance,
     team: Team,
     versions: Record<SettingsKind, SettingsVersion | null>,
+    domains: Domain[],
   ) {
     const mailCatcher = !instance.production;
     return {
@@ -172,7 +197,8 @@ export class InstanceConfigure {
       zill_odoo_version: instance.odooVersion,
       zill_http_port: instance.httpPort,
       zill_gevent_port: instance.geventPort,
-      zill_hostname: instance.hostname,
+      // Every domain: without zill_domains its site would serve the main one alone.
+      ...domainsVars(instance.hostname, domains),
       zill_tls: team.tls,
       // Production sends real mail; every other instance's is caught.
       zill_mail_catcher: mailCatcher,

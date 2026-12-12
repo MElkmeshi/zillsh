@@ -50,6 +50,28 @@ export interface InstanceRestartJob {
   runId: string;
 }
 
+/**
+ * Apply an instance's domains with the instance_domains playbook (T-084): its
+ * Nginx site, a certificate for each domain without one, the renewals asked
+ * for, and the certificates of removed domains deleted. Never restarts Odoo.
+ * Each domain's certificate is recorded from the result.
+ */
+export const INSTANCE_DOMAINS = 'instance.domains';
+
+export interface InstanceDomainsJob {
+  instanceId: string;
+  /** The queued Run that records it, also the instance's domainsRunId. */
+  runId: string;
+  /** The domains whose certificate to renew now, by id: Renew certificate. */
+  renew: string[];
+}
+
+/**
+ * Scheduled daily: read the expiry of every issued certificate over TLS, and
+ * raise certificate_expiring when renewal is failing (T-084). No payload.
+ */
+export const CERTIFICATES_PROBE = 'certificates.probe';
+
 /** Remove an instance with the instance_remove playbook, then delete it with its repositories and updates. */
 export const INSTANCE_REMOVE = 'instance.remove';
 
