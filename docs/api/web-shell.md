@@ -4,7 +4,7 @@ All under `/teams/:teamId/instances/:instanceId`. The REST parts are in `openapi
 
 ## Shell
 
-1. `POST /shell` with `{ "cols": 120, "rows": 32 }` (both optional) returns `{ "sessionId" }`. Owners and admins may open one on any instance; developers on development and staging only (403 on production). 429 when too many shells are open on this Zillsh.
+1. `POST /shell` with `{ "cols": 120, "rows": 32 }` (both optional) returns `{ "sessionId" }`. Owners and admins may open one on any instance; developers on development and staging only (403 on production). 429 when too many shells are open on this Zillsh. 409 with `code` `stopped` ("Start the instance first") on a stopped instance (T-089).
 2. `GET /shell/:sessionId/output?offset=N` is a server-sent event stream (`text/event-stream`):
    - `event: output` with `data: {"data": "<base64 bytes>", "offset": <number>}`. `offset` is where the next byte starts: to reconnect without repeats or gaps, pass the last `offset` you saw.
    - `event: end` with `data: {"offset": <number>}` once the shell has ended; the stream then closes.
@@ -19,7 +19,21 @@ The browser's `EventSource` sends cookies on the same origin, so `new EventSourc
 
 ## Log
 
-`GET /log?lines=200` returns `{ "lines": [...] }`, the last lines (1 to 2000) of the instance's Odoo service journal, oldest first. Poll it to follow the log (open decision 22).
+The instance's Odoo service journal (`zill-odoo@<id>`), read with `journalctl` over SSH. Every role may read it.
+
+`GET /log` returns `{ "lines": [...], "cursor": "s=…" | null }`, oldest line first, as `journalctl -o short-iso` prints them; a multi-line entry keeps its indented lines after it. Poll it to follow the log (open decision 22). Its parameters, each optional (T-089):
+
+| Parameter | What |
+|---|---|
+| `lines` | 1 to 2000: how many entries. 200 when left out, 2000 with `before` |
+| `before` | A `cursor` this endpoint returned: the entries before it, for **Older lines**. Send it URL-encoded (it holds `;` and `=`). At most 256 characters, of the form journalctl prints (`s=…;i=…;b=…;m=…;t=…;x=…`, hex fields) |
+| `grep` | Only entries matching it, searched on the server: `journalctl --grep`, a PCRE2 regular expression, case-insensitive when it is all lowercase. 1 to 200 characters, no control characters. It reaches journalctl as one argument, never through a shell |
+
+- **`cursor`** is the oldest line's: pass it as `before` for the page before. It is null when the page has fewer entries than asked, so nothing older is left (with `grep`, nothing older matches). With `grep` and `before` together, Older lines pages through the matches.
+- **400:** a parameter outside its limits or an unknown one; `grep` that isn't a valid regular expression ("grep is not a valid regular expression: Bad pattern …", journalctl's own words); `before` journalctl can't seek to. No match is 200 with no lines.
+- **503:** the server could not be reached.
+
+`GET /log/download?range=1h|24h|7d` streams the log of the last hour, day or week as a file: `text/plain; charset=utf-8`, `Content-Disposition: attachment; filename="<instance name>-<range>.log"`, oldest line first (`journalctl --since=-1h`, and so on). It stops at 50 MB, oldest lines first, and then ends with the line "-- Zillsh: the download stopped at 50 MB. … --"; a server that stops sending ends it with "-- Zillsh: the download stopped: the server stopped sending the log --". A missing or other `range` is 400; 404 and 409 come before any byte, as JSON.
 
 ## Caught mail
 
