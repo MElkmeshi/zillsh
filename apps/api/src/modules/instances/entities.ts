@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -79,11 +80,11 @@ export class Instance {
   @Column({ name: 'odoo_version', type: 'varchar', length: 8 })
   odooVersion: OdooVersion;
 
-  /** Its own host name, or null for <name>.<team base domain>. */
+  /** The main domain when it isn't <name>.<team base domain>, else null. */
   @Column({ type: 'varchar', length: 253, nullable: true })
   domain: string | null;
 
-  /** The domain, or the default host name when the instance got it. Unique across Zillsh. */
+  /** The main domain's name (T-084), kept in step with it. Unique across Zillsh. */
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 253 })
   hostname: string;
@@ -132,6 +133,14 @@ export class Instance {
    */
   @Column({ name: 'restart_run_id', type: 'uuid', nullable: true })
   restartRunId: string | null;
+
+  /**
+   * The latest instance_domains run (T-084), so it counts as something
+   * running on the instance, and its outcome shows beside the domains. No
+   * foreign key, as above.
+   */
+  @Column({ name: 'domains_run_id', type: 'uuid', nullable: true })
+  domainsRunId: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
@@ -376,6 +385,92 @@ export class SettingsVersion {
   @ManyToOne(() => User, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'created_by' })
   creator: Relation<User> | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+}
+
+/** A domain's certificate, as the last deploy or domains run reported it (playbook-contract.md, Domains). */
+export const CERTIFICATE_STATES = ['none', 'issued', 'failed'] as const;
+export type CertificateState = (typeof CERTIFICATE_STATES)[number];
+
+/** What Check DNS found (decision 0009, point 9). */
+export const CHECK_RESULTS = [
+  'points_here',
+  'elsewhere',
+  'not_found',
+  'private',
+  'error',
+] as const;
+export type CheckResult = (typeof CHECK_RESULTS)[number];
+
+export interface DomainCheck {
+  result: CheckResult;
+  /** The addresses DNS gave; empty for `not_found` and `private`, and when DNS didn't answer. */
+  addresses: string[];
+  /** One plain line: what answered instead, or what went wrong. Null for `points_here` and `not_found`. */
+  message: string | null;
+}
+
+/**
+ * One of an instance's domains (T-084). Exactly one is the main domain, whose
+ * name is the instance's hostname. Each has its own certificate.
+ */
+@Entity('instance_domains')
+// One main domain per instance, enforced by Postgres.
+@Index('UQ_instance_domains_main', ['instanceId'], {
+  unique: true,
+  where: 'main',
+})
+@Check('CHK_instance_domains_main_serves', 'NOT (main AND redirect)')
+export class Domain {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'instance_id', type: 'varchar', length: 8 })
+  instanceId: string;
+
+  @ManyToOne(() => Instance, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'instance_id' })
+  instance: Relation<Instance>;
+
+  /** Lower-case, unique across Zillsh. */
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 253 })
+  name: string;
+
+  @Column({ default: false })
+  main: boolean;
+
+  /** True: a 301 to the main domain. The main domain always serves. */
+  @Column({ default: false })
+  redirect: boolean;
+
+  @Column({ type: 'varchar', length: 16, default: 'none' })
+  certificate: CertificateState;
+
+  /** From the last run, then from the daily probe: what the domain serves. */
+  @Column({
+    name: 'certificate_expires_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  certificateExpiresAt: Date | null;
+
+  /** certbot's first meaningful line: a failure, or a renewal that failed beside `issued`. */
+  @Column({ name: 'certificate_error', type: 'text', nullable: true })
+  certificateError: string | null;
+
+  /** The expiry `certificate_expiring` was last raised for: once per domain until it moves later. */
+  @Column({ name: 'expiry_warned_for', type: 'timestamptz', nullable: true })
+  expiryWarnedFor: Date | null;
+
+  /** The last Check DNS. */
+  @Column({ type: 'jsonb', nullable: true })
+  check: DomainCheck | null;
+
+  @Column({ name: 'checked_at', type: 'timestamptz', nullable: true })
+  checkedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

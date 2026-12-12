@@ -5,12 +5,20 @@ import type { Run } from '../servers/entities.js';
 import type { Team } from '../teams/entities.js';
 import { currentStepOf } from './current-step.js';
 import type {
+  DomainDto,
   InstanceDto,
   RepositoryDto,
   UpdateDto,
   UpdateRepositoryDto,
 } from './dto.js';
-import type { Instance, OdooVersion, Repository, Update } from './entities.js';
+import type {
+  CertificateState,
+  Domain,
+  Instance,
+  OdooVersion,
+  Repository,
+  Update,
+} from './entities.js';
 import { repositoryName } from './git.js';
 import { MEMORY_LIMIT, type Usage } from './usage.js';
 
@@ -25,8 +33,16 @@ export const PYTHON_VERSIONS: Record<OdooVersion, '3.10' | '3.12'> = {
   '19.0': '3.12',
 };
 
-export const instanceUrl = (hostname: string, tls: Team['tls']) =>
-  `${tls === 'letsencrypt' ? 'https' : 'http'}://${hostname}`;
+/**
+ * The main domain's URL: https once it has its certificate, with Let's
+ * Encrypt on. Until then the site serves it over HTTP (T-083).
+ */
+export const instanceUrl = (
+  hostname: string,
+  tls: Team['tls'],
+  mainCertificate: CertificateState | null | undefined,
+) =>
+  `${tls === 'letsencrypt' && mainCertificate === 'issued' ? 'https' : 'http'}://${hostname}`;
 
 /** The host of a storage endpoint, for "where the last backup is stored". */
 export function storageHost(endpoint: string | null | undefined) {
@@ -67,7 +83,7 @@ export function toInstanceDto(
     odooVersion: instance.odooVersion,
     domain: instance.domain,
     hostname: instance.hostname,
-    url: instanceUrl(instance.hostname, tls),
+    url: instanceUrl(instance.hostname, tls, usage?.mainCertificate),
     memoryUsed: usage?.memoryUsed ?? null,
     memoryLimit: MEMORY_LIMIT,
     cpuPercent: usage?.cpuPercent ?? null,
@@ -123,6 +139,22 @@ export function toRepositoryDto(
     target: repository.target,
     requirements: repository.requirements,
     createdAt: repository.createdAt,
+  };
+}
+
+export function toDomainDto(domain: Domain): Fields<DomainDto> {
+  return {
+    id: domain.id,
+    instanceId: domain.instanceId,
+    name: domain.name,
+    main: domain.main,
+    redirect: domain.redirect,
+    certificate: domain.certificate,
+    certificateExpiresAt: domain.certificateExpiresAt,
+    certificateError: domain.certificateError,
+    check: domain.check,
+    checkedAt: domain.checkedAt,
+    createdAt: domain.createdAt,
   };
 }
 

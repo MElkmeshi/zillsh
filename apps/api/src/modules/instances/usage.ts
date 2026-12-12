@@ -3,7 +3,7 @@
 // repository. Shared by the instances list, one instance and the team
 // overview: one query for any number of instances.
 import type { DataSource } from 'typeorm';
-import type { Instance } from './entities.js';
+import type { CertificateState, Instance } from './entities.js';
 
 /** Each instance's systemd MemoryMax, 2 GB (open decision 19). */
 export const MEMORY_LIMIT = 2147483648;
@@ -40,6 +40,8 @@ export interface Usage {
   lastBackupAt: Date | null;
   edition: 'community' | 'enterprise';
   firstRepository: { branch: string; deployedAt: Date | null } | null;
+  /** The main domain's certificate: its URL is https once it is issued. */
+  mainCertificate: CertificateState | null;
 }
 
 /** Usage by instance id. */
@@ -57,6 +59,7 @@ export async function instanceUsage(
     enterprise: boolean;
     branch: string | null;
     deployed_at: Date | null;
+    main_certificate: CertificateState | null;
   }[] = await dataSource.query(
     `SELECT i.id,
          (SELECT memory_used FROM metrics
@@ -73,6 +76,8 @@ export async function instanceUsage(
           WHERE instance_id = i.id AND status = 'success') AS last_backup_at,
          EXISTS (SELECT 1 FROM repositories
                  WHERE instance_id = i.id AND kind = 'enterprise') AS enterprise,
+         (SELECT certificate FROM instance_domains
+          WHERE instance_id = i.id AND main) AS main_certificate,
          r.branch, r.deployed_at
      FROM unnest($1::varchar[], $2::uuid[]) AS i (id, server_id)
      LEFT JOIN LATERAL (
@@ -96,6 +101,7 @@ export async function instanceUsage(
           r.branch === null
             ? null
             : { branch: r.branch, deployedAt: r.deployed_at },
+        mainCertificate: r.main_certificate,
       },
     ]),
   );
