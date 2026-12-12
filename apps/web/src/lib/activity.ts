@@ -6,6 +6,7 @@ export const kindGroups = [
   { value: "instance", label: "Instances" },
   { value: "repository", label: "Repositories" },
   { value: "settings", label: "Settings" },
+  { value: "domains", label: "Domains" },
   { value: "backup", label: "Backups" },
   { value: "restore", label: "Restores" },
   { value: "server", label: "Servers" },

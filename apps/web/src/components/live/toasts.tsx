@@ -20,6 +20,8 @@ const TOAST_KINDS = new Set<Activity["kind"]>([
   "instance.created",
   "settings.applied",
   "settings.failed",
+  "domains.applied",
+  "domains.failed",
   "backup.succeeded",
   "backup.failed",
   "restore.succeeded",
@@ -31,7 +33,7 @@ const TOAST_KINDS = new Set<Activity["kind"]>([
 const MAX_TOASTS = 3;
 
 /**
- * Toasts the current team's finished updates, new instances, settings runs, backups and restores and its alerts,
+ * Toasts the current team's finished updates, new instances, settings and domains runs, backups and restores and its alerts,
  * each with a link to it, for jobs started in this tab too. At most three: a new
  * one dismisses the oldest.
  */

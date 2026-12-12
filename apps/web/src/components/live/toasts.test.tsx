@@ -98,3 +98,16 @@ test("toasts a settings run's outcome, but not its queueing", async () => {
   expect(typeOf("Settings applied to shop")).toBe("success");
   expect(typeOf("Settings change for shop failed")).toBe("error");
 });
+
+test("toasts a domains run's outcome, but not its queueing", async () => {
+  render(<LiveToasts />);
+  const link = "/teams/t1/instances/k3x9m2pa/domains";
+  arrive({ id: "11", kind: "domains.queued", message: "Domain www.shop.test added to shop", link });
+  arrive({ id: "12", kind: "domains.applied", message: "Domains of shop applied, 1 certificate failed", link });
+  arrive({ id: "13", kind: "domains.failed", message: "Applying the domains of shop failed", link });
+
+  expect(await screen.findByText("Domains of shop applied, 1 certificate failed")).toBeDefined();
+  expect(await screen.findByText("Applying the domains of shop failed")).toBeDefined();
+  expect(screen.queryByText("Domain www.shop.test added to shop")).toBeNull();
+  expect(screen.getByRole("link", { name: "View Applying the domains of shop failed" }).getAttribute("href")).toBe(link);
+});

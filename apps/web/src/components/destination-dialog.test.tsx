@@ -62,6 +62,8 @@ test("Add: Slack first, with the line about Mattermost, Rocket.Chat and Discord;
     "Backup failed",
     "Restore failed",
     "Instance removal failed",
+    "Domain changes failed",
+    "Certificate expiring",
     "Server bootstrap failed",
     "Server problems",
   ]);
@@ -118,6 +120,8 @@ test("adds a Slack destination with its events in order and the switch, then clo
         "update_failed",
         "restore_failed",
         "removal_failed",
+        "domains_failed",
+        "certificate_expiring",
         "bootstrap_failed",
         "server_problems",
         "update_succeeded",

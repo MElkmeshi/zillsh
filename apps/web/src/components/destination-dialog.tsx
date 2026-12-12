@@ -44,6 +44,8 @@ export const EVENT_LABELS: Record<EventChoice, string> = {
   backup_failed: "Backup failed",
   restore_failed: "Restore failed",
   removal_failed: "Instance removal failed",
+  domains_failed: "Domain changes failed",
+  certificate_expiring: "Certificate expiring",
   bootstrap_failed: "Server bootstrap failed",
   server_problems: "Server problems",
   update_succeeded: "Update succeeded",
@@ -56,7 +58,16 @@ export const EVENT_LABELS: Record<EventChoice, string> = {
 export const EVENT_GROUPS: { title: "Problems" | "Successes"; events: EventChoice[] }[] = [
   {
     title: "Problems",
-    events: ["update_failed", "backup_failed", "restore_failed", "removal_failed", "bootstrap_failed", "server_problems"],
+    events: [
+      "update_failed",
+      "backup_failed",
+      "restore_failed",
+      "removal_failed",
+      "domains_failed",
+      "certificate_expiring",
+      "bootstrap_failed",
+      "server_problems",
+    ],
   },
   { title: "Successes", events: ["update_succeeded", "backup_succeeded", "restore_succeeded", "server_ready"] },
 ];
@@ -64,6 +75,8 @@ export const EVENT_GROUPS: { title: "Problems" | "Successes"; events: EventChoic
 export const DEFAULT_EVENTS: EventChoice[] = EVENT_GROUPS[0].events;
 
 const EVENT_HINTS: Partial<Record<EventChoice, string>> = {
+  domains_failed: "Applying an instance's domains to its server failed",
+  certificate_expiring: "Fewer than 14 days left: its automatic renewal is failing",
   server_problems: "Unreachable, disk or memory high, and their recoveries",
 };
 
