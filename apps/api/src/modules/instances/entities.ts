@@ -18,10 +18,15 @@ import { User } from '../users/user.entity.js';
 export const ODOO_VERSIONS = ['16.0', '17.0', '18.0', '19.0'] as const;
 export type OdooVersion = (typeof ODOO_VERSIONS)[number];
 
+/**
+ * `stopped` (T-089): Stop shut its Odoo down and disabled its unit, and its
+ * site answers Zillsh's 503 page, until Start.
+ */
 export const INSTANCE_STATUSES = [
   'creating',
   'updating',
   'running',
+  'stopped',
   'failed',
   'removing',
 ] as const;
@@ -128,8 +133,10 @@ export class Instance {
   removalRunId: string | null;
 
   /**
-   * The latest restart's instance_configure run (T-071), so a restart counts
-   * as something running on the instance. No foreign key, as above.
+   * The latest restart's instance_configure run (T-071), or since T-089 the
+   * latest Stop's instance_stop or Start's instance_start run: one at a time,
+   * so it counts as something running on the instance. No foreign key, as
+   * above.
    */
   @Column({ name: 'restart_run_id', type: 'uuid', nullable: true })
   restartRunId: string | null;
@@ -474,4 +481,33 @@ export class Domain {
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
+}
+
+/**
+ * One day's reading of an instance's sizes (T-089): its database's
+ * (`pg_database_size`) and its filestore's (`du -sb`), in bytes. Read once a
+ * day over SSH; one row per instance and UTC day, kept 90 days.
+ */
+@Entity('instance_sizes')
+export class InstanceSize {
+  @PrimaryColumn({ name: 'instance_id', type: 'varchar', length: 8 })
+  instanceId: string;
+
+  @ManyToOne(() => Instance, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'instance_id' })
+  instance: Relation<Instance>;
+
+  /** The reading's day, in UTC: `YYYY-MM-DD`. */
+  @PrimaryColumn({ type: 'date' })
+  day: string;
+
+  @Column({ name: 'database_bytes', type: 'bigint' })
+  databaseBytes: string;
+
+  @Column({ name: 'filestore_bytes', type: 'bigint' })
+  filestoreBytes: string;
+
+  /** When it was read: a second reading the same day replaces the first. */
+  @Column({ name: 'read_at', type: 'timestamptz' })
+  readAt: Date;
 }
