@@ -51,6 +51,8 @@ M18 as the owner sees it:
    - **The confirm button** names what will happen.
    - **After removal,** the toast and Activity show where kept parts went.
 
+5. **Retry on a failed domains run** calls T-086's `POST …/domains/apply`, in place of T-085's "Get certificate" workaround.
+
 ## Acceptance criteria
 
 1. **`tsc`, lint and unit tests pass,** including the log's level parsing and the error jumps.

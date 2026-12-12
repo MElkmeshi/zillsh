@@ -1,12 +1,12 @@
 ---
 id: T-086
-title: Existing destinations take M17's two new alerts
+title: Existing destinations take M17's two new alerts, and domains can be applied again
 area: api
 status: ready
 depends_on: [T-085]
 ---
 
-# T-086: Existing destinations take M17's two new alerts
+# T-086: Existing destinations take M17's two new alerts, and domains can be applied again
 
 ## Goal
 
@@ -24,12 +24,15 @@ Every destination that existed before M17 also takes `domains_failed` and `certi
    - **Only once each:** skip a kind a destination already has.
    - **The down migration** removes them again.
 2. **New destinations are unchanged:** whoever creates one still picks its events.
+3. **`POST …/instances/:id/domains/apply`** (T-085's follow-up): queues a domains run with no renewals, for the same roles and with the same 409s as other domain changes. The dashboard's Retry on a failed domains run uses it from T-090 on; today it reuses "Get certificate".
 
 ## Acceptance criteria
 
 1. **`tsc` and lint pass.**
 2. **Unit tests pass.**
-3. **`destinations.e2e-spec.ts` passes once,** with one new case: a destination stored before the migration has both kinds after it, each exactly once.
+3. **`destinations.e2e-spec.ts` and `domains.e2e-spec.ts` pass once:**
+   - a destination stored before the migration has both kinds after it, each exactly once
+   - `apply` queues a run, and is refused while one runs
 
 ## Out of scope
 

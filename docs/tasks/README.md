@@ -23,7 +23,7 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-083 Several domains per instance, each with its own certificate, in the playbooks](T-083-ansible-domains.md) | ansible | T-082 |
 | [T-084 Domains, domains runs, the DNS check and certificate expiry in the API and engine](T-084-api-engine-domains.md) | api, engine | T-083 |
 | [T-085 The instance's Domains tab](T-085-web-domains.md) | web | T-084 |
-| [T-086 Existing destinations take M17's two new alerts](T-086-api-new-alerts-for-destinations.md) | api | T-085 |
+| [T-086 Existing destinations take M17's two new alerts, and domains can be applied again](T-086-api-new-alerts-for-destinations.md) | api | T-085 |
 | [T-087 Nginx refuses HTTPS for names no site claims, and holds many domains](T-087-ansible-nginx-default-https.md) | ansible | T-085 |
 
 ## M18: instance tools ([decision 0010](../decisions/0010-instance-tools.md))
