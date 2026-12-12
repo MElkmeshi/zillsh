@@ -2,7 +2,7 @@
 id: T-085
 title: The instance's Domains tab
 area: web
-status: ready
+status: in_progress
 depends_on: [T-084]
 ---
 
