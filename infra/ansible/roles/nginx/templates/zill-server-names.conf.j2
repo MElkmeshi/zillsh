@@ -1,0 +1,5 @@
+# Written by Zillsh's bootstrap: server-name hashes big enough for up to 20 long
+# domains per Odoo instance. A size another file already sets is left to that file.
+{% for name, value in nginx_server_names_to_set.items() %}
+{{ name }} {{ value }};
+{% endfor %}
