@@ -2,7 +2,7 @@
 id: T-084
 title: Domains, domains runs, the DNS check and certificate expiry in the API and engine
 area: api, engine
-status: ready
+status: in_progress
 depends_on: [T-083]
 ---
 
