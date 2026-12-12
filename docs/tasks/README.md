@@ -26,6 +26,14 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-086 Existing destinations take M17's two new alerts](T-086-api-new-alerts-for-destinations.md) | api | T-085 |
 | [T-087 Nginx refuses HTTPS for names no site claims, and holds many domains](T-087-ansible-nginx-default-https.md) | ansible | T-085 |
 
+## M18: instance tools ([decision 0010](../decisions/0010-instance-tools.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-088 Stop and Start an instance, and removal that keeps what's asked](T-088-ansible-stop-start-removal-choices.md) | ansible | T-087 |
+| [T-089 Stop and Start, removal choices, database details and the log's history in the API and engine](T-089-api-engine-instance-tools.md) | api, engine | T-088 |
+| [T-090 The Database tab, the log viewer, Stop and Start, and the removal dialog](T-090-web-instance-tools.md) | web | T-089 |
+
 ## M15: a compact dashboard
 
 From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).

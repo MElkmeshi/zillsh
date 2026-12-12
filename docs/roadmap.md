@@ -21,7 +21,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M15 A compact dashboard** (done) | A left sidebar, a slim page bar, 13px text and 36px rows, hairline lists, a glyph and a word for each status, Instances as a list, and ⌘K with shortcuts, like Linear |
 | **M16 Fixes and quick wins** (done) | Add forms start empty after a delete. Servers can be edited. Attaching a repository offers its branches. A failed server or instance offers Retry |
 | **M17 Domains** | Several domains per instance, each unique across Zillsh, with certificate status, renewal and a DNS check |
-| **M18 Instance tools** | A Database tab, logging in to Odoo as any user, a log viewer with search, levels, wrapping and download, and removal that asks what to delete |
+| **M18 Instance tools** | A Database tab with sizes and connection details, a log viewer with search, levels, wrapping and download, Stop and Start, and removal that asks what to keep |
 | **M19 Several backup storages** | A team has several storages, and each instance backs up to the one it chooses |
 | **M13 Install without Docker** (done) | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
 
@@ -251,6 +251,10 @@ The owner rejected [decision 0003](decisions/0003-versions-and-updates.md)'s ima
   - **More events can be chosen,** beyond today's alerts: build succeeded, backup failed and restore finished.
   - **Same rules as today:** HTTPS only, no private addresses, retries on failure. New: URLs stored encrypted, since a Slack webhook URL is itself a secret.
   - **Areas:** api (destinations, delivery), web (a "Notifications" section in the team's Settings).
+
+## Later: log in to Odoo as any user
+
+The owner's item 9 of 2026-12-11, left for later on 2026-12-12 ([decision 0010](decisions/0010-instance-tools.md)). Two designs were considered: a server-wide Zillsh module, never installed in the database, that checks a signed one-time link (instant, nothing stored in the customer's data); or an Odoo session made over SSH with `odoo shell`, handed to the browser by a link that sets the cookie (no module, but 5 to 10 s, and the link carries a live session id).
 
 ## Later: cloud provider integrations (to be shaped)
 
