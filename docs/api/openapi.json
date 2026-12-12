@@ -3822,7 +3822,7 @@
         ],
         "responses": {
           "202": {
-            "description": "Start, for the roles of Restart: the instance_start run, which serves Odoo again, enables and starts its unit and waits for Odoo. The instance is running when the run ends, even a failed one (instance.started, or instance.start_failed), unless the server couldn't be reached. On an instance that isn't stopped, it makes sure Odoo runs, without restarting it",
+            "description": "Start, for the roles of Restart: the instance_start run, which serves Odoo again, enables and starts its unit and waits for Odoo. The instance is running once the run succeeds (instance.started); a stopped one is running after a failed run too (instance.start_failed), unless the server couldn't be reached. On an instance that isn't stopped, it makes sure Odoo runs, without restarting it; a failed run leaves its status",
             "content": {
               "application/json": {
                 "schema": {
