@@ -104,6 +104,8 @@ test("owners add, edit, test and delete destinations; admins see them read-only"
     await expect(dialog.getByRole("radio", { name: /^Slack/ })).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "Update failed" })).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "Server problems" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Domain changes failed" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Certificate expiring" })).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "Update succeeded" })).not.toBeChecked();
     await expect(dialog.getByRole("switch", { name: "Production instances only" })).not.toBeChecked();
     await dialog.getByRole("textbox", { name: "Name" }).fill("#prod-alerts");
@@ -112,7 +114,7 @@ test("owners add, edit, test and delete destinations; admins see them read-only"
     await expect(dialog).toHaveCount(0);
     await expect(row("#prod-alerts")).toContainText("https://hooks.slack.com/…/x9Qa");
     await expect(row("#prod-alerts")).toContainText("Slack");
-    await expect(row("#prod-alerts")).toContainText("6 events");
+    await expect(row("#prod-alerts")).toContainText("8 events");
     await expect(row("#prod-alerts")).toContainText("Nothing sent yet");
     await expect(page.getByRole("textbox", { name: "Webhook secret" })).toHaveCount(0);
   });
@@ -149,11 +151,11 @@ test("owners add, edit, test and delete destinations; admins see them read-only"
     await dialog.getByRole("switch", { name: "Production instances only" }).click();
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(row("#prod-alerts")).toContainText("8 events");
+    await expect(row("#prod-alerts")).toContainText("10 events");
     await expect(row("#prod-alerts")).toContainText("Production only");
     await expect(row("#prod-alerts")).toContainText("https://hooks.slack.com/…/x9Qa");
 
-    await page.getByRole("button", { name: "8 events of #prod-alerts" }).click();
+    await page.getByRole("button", { name: "10 events of #prod-alerts" }).click();
     const events = page.getByRole("dialog", { name: "Events of #prod-alerts" });
     await expect(events).toContainText("Update succeeded");
     await expect(events).toContainText("Server ready");

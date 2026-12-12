@@ -151,3 +151,35 @@ test("the server edit form, a repository's branch list and the failure banners, 
     });
   }
 });
+
+// T-085's: shop's Domains tab as e2e/domains.spec.ts leaves it (the main domain, one
+// serving, one redirecting, and one whose certificate failed), and its Add dialog, each
+// at 1440 and 768. Run on its own:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-085 e2e npx playwright test --project screenshots --no-deps -g "Domains tab"
+test("the Domains tab and its Add dialog, at 1440 and 768", async ({ page }) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  test.setTimeout(10 * 60_000);
+  const domains = `${sharedInstance("shop").path}/domains`;
+
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await test.step(`the Domains tab, at ${width}`, async () => {
+      await openPage(page, domains);
+      await expect(page.getByRole("row").filter({ hasText: "Redirects to the main domain" })).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: "DNS problem" })).toBeVisible();
+      await shootBoth(page, "domains", width);
+    });
+
+    await test.step(`Add domain, at ${width}`, async () => {
+      await page.getByRole("button", { name: "Add domain" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add a domain to shop" });
+      await dialog.getByRole("textbox", { name: "Domain" }).fill("shop.example.com");
+      await shootBoth(page, "domains-add", width);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    });
+  }
+});

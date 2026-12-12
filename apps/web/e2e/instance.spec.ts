@@ -67,7 +67,7 @@ test("each tab is its own URL and survives a reload", async ({ page }) => {
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect
     .poll(() => tabs.allTextContents())
-    .toEqual(["Overview", "Repositories", "Updates", "Logs", "Mail", "Shell", "Metrics", "Backups", "Settings"]);
+    .toEqual(["Overview", "Repositories", "Updates", "Logs", "Mail", "Shell", "Metrics", "Backups", "Domains", "Settings"]);
 
   // What each tab shows, to know the right page is open.
   const shows: [string, string, () => Locator][] = [
@@ -78,6 +78,7 @@ test("each tab is its own URL and survives a reload", async ({ page }) => {
     ["Shell", "/shell", () => page.getByRole("region", { name: "Shell" })],
     ["Metrics", "/metrics", () => page.getByRole("group", { name: "Time range" })],
     ["Backups", "/backups", () => page.getByText("No backups yet.").filter({ visible: true })],
+    ["Domains", "/domains", () => page.getByRole("row").filter({ hasText: "shop.zill.test" }).filter({ hasText: "Main" })],
     ["Settings", "/settings", () => page.getByRole("region", { name: "Danger zone" })],
     ["Overview", "", () => page.getByRole("region", { name: "Last update" })],
   ];
@@ -143,15 +144,20 @@ test('the "⋯" menu lists Restart, Copy database from… and Back up now, then 
   await dialog.getByRole("button", { name: "Cancel" }).click();
 });
 
-test("Settings shows the name, server and version read-only, the domain and Production", async ({ page }) => {
+test("Settings shows the name, server and version read-only, where the domains are, and Production", async ({ page }) => {
   await page.goto(`${instancePath}/settings`);
   const general = page.getByRole("region", { name: "General" });
   // Fixed at creation, so text rather than fields.
   await expect(general.getByRole("term")).toHaveText(["Name", "Server", "Odoo version"]);
   await expect(general.getByRole("definition")).toHaveText(["shop", "build-server", "17.0"]);
-  await expect(general.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
-  await expect(general.getByRole("textbox", { name: "Domain" })).toHaveAttribute("placeholder", "shop.zill.test");
+  await expect(general.getByRole("textbox")).toHaveCount(0);
+  // Domains are managed in their own tab (decision 0009).
+  await expect(general).toContainText("Its main domain is shop.zill.test.");
+  await general.getByRole("link", { name: "Domains tab" }).click();
+  await expect(page).toHaveURL(`${instancePath}/domains`);
+  await expect(page.getByRole("heading", { level: 2, name: "Domains" })).toBeVisible();
+  await page.goto(`${instancePath}/settings`);
   await expect(general.getByRole("switch", { name: "Production" })).toHaveAttribute("aria-checked", "false");
-  // Its footer shows once the form has changes.
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  // Nothing to save in General: Production asks on its own.
+  await expect(general.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
 });
