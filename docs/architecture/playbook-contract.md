@@ -63,6 +63,7 @@ Present in every run.
 
 Turns a fresh Ubuntu 24.04 or 26.04 server into a Zillsh-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
 It also installs rclone, which copies backups between the server and S3-compatible storage.
+Nginx gets two files of Zillsh's own: the default HTTPS site `zill-default.conf`, which refuses the handshake for a name no site claims, and `conf.d/zill-server-names.conf`, whose server-name hash sizes hold up to 20 domains per instance of up to 253 characters ([server-layout.md](server-layout.md#nginxs-own-files)).
 
 Variables: none beyond the common ones.
 
@@ -215,15 +216,71 @@ What it does:
 
 1. Checks every variable, then fails before anything changes with "Instance … was never deployed on this server; deploy it first." when the instance has no `instance.env`.
 2. Reads the `workers` line of the instance's `odoo.conf`, so the site sends `/websocket` where the running Odoo serves it.
-3. Applies the domains: the certificates, the site, checked with `nginx -t` and loaded when it or a certificate changed, then the removed domains' certificates.
+3. Reads whether the instance is stopped: its unit is disabled, as [`instance_stop`](#instance_stop) leaves it (`systemctl is-enabled` says `disabled`).
+4. Applies the domains: the certificates, the site, checked with `nginx -t` and loaded when it or a certificate changed, then the removed domains' certificates. **A stopped instance stays stopped:** its site answers every domain with Zillsh's page, as `instance_stop` writes it, and certificates are asked for, renewed and deleted as for a running one.
 
-It never restarts Odoo, and never touches `odoo.conf`, the packages, the repositories or the database. Running it again changes nothing (`changed=0`), even with a domain whose certificate keeps failing, which each run tries again.
+It never starts, stops or restarts Odoo, and never touches `odoo.conf`, the packages, the repositories or the database. Running it again changes nothing (`changed=0`), even with a domain whose certificate keeps failing, which each run tries again.
 
 Result:
 
 | Field | Example |
 |---|---|
 | `domains` | Each domain's certificate, in the order of `zill_domains`. See [Domains](#domains) |
+
+### `instance_stop`
+
+Stops a deployed instance's Odoo and keeps it stopped through a reboot. Its site answers every domain with Zillsh's page, status 503, until [`instance_start`](#instance_start). Nothing else changes: `odoo.conf`, the packages, the repositories, the database, the filestore and the certificates stay.
+
+Variables, those of `instance_domains` without the certificate ones:
+
+| Variable | Meaning |
+|---|---|
+| `zill_instance_id`, `zill_http_port`, `zill_gevent_port`, `zill_hostname`, `zill_tls` | As for `instance_deploy`, with the instance's current values |
+| `zill_domains` | Optional, as for `instance_deploy`: the site answers these domains. Pass the instance's current list, or the site loses the others |
+
+`zill_tls_email` and `zill_renew` aren't needed: neither playbook asks for, renews or deletes a certificate, nor writes `domains.txt`. Passed anyway, they change nothing; `zill_renew` is still checked.
+
+What it does:
+
+1. Checks every variable, then fails before anything changes with "Instance … was never deployed on this server; deploy it first." when the instance has no `instance.env`.
+2. Stops the unit `zill-odoo@<id>` and disables it, so a reboot doesn't start it. A disabled unit is how every playbook tells a stopped instance.
+3. Writes Zillsh's page, `/opt/zill/www/zillsh-stopped.html`, and the site: for each domain, every request gets the page with status 503, whatever its method or path, except:
+   - `/.well-known/zillsh-check`, on port 80, which still answers the instance's id;
+   - certbot's challenge, which still gets through;
+   - on port 80, a domain with a certificate, which still sends a 301 to `https://<domain>`. Its block on port 443 serves the certificate as before, and the page.
+
+   A redirecting domain answers the page too, instead of its 301 to the main domain. The site is checked with `nginx -t` and loaded.
+
+Running it again changes nothing (`changed=0`).
+
+Result:
+
+| Field | Example |
+|---|---|
+| `status` | `"stopped"` |
+
+**While stopped,** [`instance_domains`](#instance_domains) keeps the page, and [`instance_backup`](#instance_backup), [`instance_restore`](#instance_restore) and [`instance_remove`](#instance_remove) work; a restore leaves the instance stopped. `instance_deploy` and `instance_configure` would start Odoo, since both restart it: the engine doesn't run them on a stopped instance.
+
+### `instance_start`
+
+Starts a stopped instance: its site serves Odoo again, then its unit is enabled and started, and the run waits until Odoo answers, as a deploy does. Starting a running instance doesn't restart it.
+
+Variables: those of [`instance_stop`](#instance_stop).
+
+What it does:
+
+1. Checks every variable and that the instance was deployed, as `instance_stop` does.
+2. Reads the `workers` line of the instance's `odoo.conf`, for `/websocket`, as `instance_domains` does.
+3. Writes the site as a running instance's, with HTTPS for each domain that has a certificate, checks it with `nginx -t` and loads it.
+4. Enables and starts the unit, and waits until `/web/login` answers on the HTTP port (up to 3 minutes), and with `workers` above 0 until the gevent port listens. If it never does, the run fails with "Odoo did not answer on port …. Its last log lines:" and Odoo's last 40 log lines. The unit stays enabled and the site serves Odoo, as after a deploy whose Odoo doesn't start: the instance is no longer stopped.
+
+Running it again changes nothing (`changed=0`).
+
+Result:
+
+| Field | Example |
+|---|---|
+| `status` | `"running"` |
 
 ### The instance's settings
 
@@ -269,6 +326,7 @@ The list holds `zill_hostname`, the main domain, with `redirect: false`. Its ord
 - **On port 80:** `/.well-known/zillsh-check` answers the instance's id, `text/plain`, without a line feed, before any redirect. certbot's challenge gets through. Then, with a certificate, a 301 to `https://<domain>` with the same path; without one, Odoo, or for a redirecting domain a 301 to the main domain.
 - **On port 443,** only with a certificate: Odoo, or a 301 to the main domain.
 - **The main domain as a redirect target** is `https://<main domain>` when it has a certificate, `http://<main domain>` otherwise.
+- **While the instance is stopped,** Zillsh's page with status 503 takes the place of Odoo and of the 301 to the main domain, on both ports. See [`instance_stop`](#instance_stop).
 
 **Certificates,** with `zill_tls` `letsencrypt`: one per domain, certbot's, named after it.
 
@@ -290,7 +348,7 @@ The list holds `zill_hostname`, the main domain, with `redirect: false`. Its ord
 
 ### `instance_remove`
 
-Removes an instance without a trace, as "Removing an instance" in [server-layout.md](server-layout.md) lists. Removing an instance that does not exist succeeds.
+Removes an instance without a trace, as "Removing an instance" in [server-layout.md](server-layout.md) lists, except the database or the filestore when asked to keep them. Removing an instance that does not exist succeeds, and so does removing a stopped one.
 
 Variables:
 
@@ -298,12 +356,28 @@ Variables:
 |---|---|---|
 | `zill_instance_id` | `k3x9m2pa` | The instance to remove |
 | `zill_hostname` | `main-addons.zill.test` | Its host name. Its certificate is deleted if it has one, and so is every certificate of a domain in the instance's `domains.txt`, except a domain another Zillsh site names |
+| `zill_keep_database` | `false` | Optional, `false` without it: `true` keeps the database, see below |
+| `zill_keep_filestore` | `false` | Optional, `false` without it: `true` keeps the filestore, see below |
 
-Result: `{}`.
+Without either, a removal does what it always did. What it keeps, it keeps under a name no instance can take, and nothing else of the instance stays:
+
+- **`zill_keep_database`:** the database is renamed `zill_<id>_removed_<yyyymmdd>`, the removal's date in UTC, or `…-2`, `…-3` and so on when that name is taken. The database and everything in it are handed to `postgres`, `CONNECT` stays revoked from `PUBLIC`, and the instance's role is dropped as before, so no instance can connect to it. An instance without a database keeps none.
+- **`zill_keep_filestore`:** the instance's `data/filestore/` (which holds `zill_<id>/`) moves to `/opt/zill/removed/<id>-<yyyymmdd>/filestore/`, or `<id>-<yyyymmdd>-2/` and so on when that folder is taken, before the home is deleted. Everything in it is handed to `root`, and both folders, like `/opt/zill/removed/`, are mode 0700. An instance without a filestore keeps none. When the filestore isn't a folder of the instance's own home, because a link leads elsewhere, the run fails before the user and home are deleted, with "… is not a folder of the instance's own home: a link leads elsewhere, so Zillsh does not move it."
+
+The run's log names each kept part: "The database of instance … is kept as …, owned by postgres." and "The filestore of instance … is kept in …, owned by root."
+
+Result:
+
+| Field | Example |
+|---|---|
+| `kept_database` | `"zill_k3x9m2pa_removed_20261213"`: the name this run gave the database. `null` when it kept none |
+| `kept_filestore` | `"/opt/zill/removed/k3x9m2pa-20261213/filestore"`: where this run moved the filestore. `null` when it kept none |
+
+A removal that fails after keeping a part, and runs again, reports `null` for that part: it stays where the first run put it, which that run's log names.
 
 ### `instance_backup`
 
-Copies an instance's database and filestore from its server straight to the team's S3-compatible storage, as "Backups" in [server-layout.md](server-layout.md) describes. The instance keeps running.
+Copies an instance's database and filestore from its server straight to the team's S3-compatible storage, as "Backups" in [server-layout.md](server-layout.md) describes. The instance keeps running, or stays stopped.
 
 Variables, the same for `instance_restore`:
 
@@ -336,7 +410,7 @@ Wrong credentials, a wrong endpoint or an unreachable storage fail at "Report a 
 
 ### `instance_restore`
 
-Replaces an instance's database and filestore with a backup's, and starts it again. The instance may be another than the one backed up, if it runs the same Odoo version. Its configuration, repositories and venv stay. Its modules are not upgraded: after restoring a backup taken at other commits, deploy with `keep` and `zill_upgrade: all` to upgrade them.
+Replaces an instance's database and filestore with a backup's, and starts it again, unless it is stopped. The instance may be another than the one backed up, if it runs the same Odoo version. Its configuration, repositories and venv stay. Its modules are not upgraded: after restoring a backup taken at other commits, deploy with `keep` and `zill_upgrade: all` to upgrade them.
 
 Variables: those of `instance_backup`. `zill_instance_id` is the instance to restore into.
 
@@ -346,7 +420,7 @@ What it does:
    - Then checks the server's Postgres can restore the backup: the same Postgres version as the backup's or a newer one, read from the header of `database.dump`. A backup from a newer Postgres, such as one taken on Ubuntu 26.04 (Postgres 18) restored onto 24.04 (Postgres 16), fails here too ("Check this server's Postgres can restore the backup"), with a message naming both versions.
 2. Unpacks the backup beside the instance's own database and filestore while the instance keeps running: `pg_restore` as the instance's role, `tar` as its user. The server needs free disk for a second copy of both.
 3. Checks the restored database is of the instance's Odoo version ("Check the backup is of Odoo …").
-4. Stops the instance, swaps in the backup's database (both renames in one transaction) and filestore, and starts the instance. It waits until `/web/login` answers (up to 3 minutes), or fails with Odoo's last 40 log lines.
+4. Stops the instance, swaps in the backup's database (both renames in one transaction) and filestore, and starts the instance. It waits until `/web/login` answers (up to 3 minutes), or fails with Odoo's last 40 log lines. **A stopped instance** ([`instance_stop`](#instance_stop): its unit is disabled) **stays stopped:** the backup is swapped in, Odoo isn't started or waited for, and the log says "Instance … is stopped, so it stays stopped. Start it to run Odoo on the restored backup."
 5. Removes the replaced database and filestore.
 
 Any failure before step 4 leaves the instance running on its own data, and removes what the restore unpacked.
