@@ -1,0 +1,9 @@
+# Zillsh's own Nginx files, besides the instances' zill-<id>.conf sites.
+nginx_default_site: zill-default.conf
+nginx_server_names_file: /etc/nginx/conf.d/zill-server-names.conf
+
+# Big enough for up to 20 long domains per instance on a busy server. Each is set
+# only where no other file sets it: Nginx refuses a duplicate.
+nginx_server_names_hash:
+  server_names_hash_bucket_size: 128
+  server_names_hash_max_size: 4096

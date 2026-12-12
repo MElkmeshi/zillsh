@@ -1,4 +1,6 @@
-# Zillsh adds its own zill-* vhosts later and leaves every other site alone.
+# Zillsh adds only its own zill-* files: the instances' sites later, and here a
+# default HTTPS site and the server-name hash sizes. It never edits another file,
+# and adds nothing another file already sets.
 - name: Install Nginx
   ansible.builtin.apt:
     name: nginx
@@ -8,3 +10,80 @@
     name: nginx
     state: started
     enabled: true
+
+# Every file Nginx loads, includes expanded. Other sites' files may hold
+# credentials, so the dump stays out of the log.
+- name: Read the Nginx configuration
+  ansible.builtin.command: nginx -T
+  register: nginx_config
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Check Nginx accepts its configuration
+  ansible.builtin.assert:
+    that: nginx_config.rc == 0
+    fail_msg: >-
+      Nginx refuses its configuration, so Zillsh changes nothing in it. Fix it, then
+      run the bootstrap again. {{ nginx_config.stderr }}
+    quiet: true
+
+# Zillsh's own files are left out, so a second run reads what the first one did.
+- name: Note what the other Nginx files already set
+  ansible.builtin.set_fact:
+    nginx_other_defaults: "{{ nginx_config.stdout | nginx_default_servers(443, nginx_own_files) }}"
+    nginx_server_names_to_set: >-
+      {{ nginx_server_names_hash | dict2items
+         | rejectattr('key', 'in', nginx_config.stdout | nginx_directives_set(nginx_own_files))
+         | items2dict }}
+  vars:
+    nginx_own_files:
+      - /etc/nginx/sites-enabled/{{ nginx_default_site }}
+      - "{{ nginx_server_names_file }}"
+
+- name: Leave port 443's default server to the site that claims it
+  ansible.builtin.debug:
+    msg: >-
+      {{ nginx_other_defaults | join(' and ') }} already claims port 443's default server.
+      Zillsh leaves it alone and adds no default HTTPS site of its own, so a domain without
+      a certificate, opened over https://, reaches that site instead of failing the handshake.
+  when: nginx_other_defaults | length > 0
+
+- name: Remove Zillsh's default HTTPS site, since another site claims port 443's default
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/nginx/sites-enabled/{{ nginx_default_site }}
+    - /etc/nginx/sites-available/{{ nginx_default_site }}
+  when: nginx_other_defaults | length > 0
+  notify: Reload Nginx
+
+- name: Refuse HTTPS for names no site claims
+  when: nginx_other_defaults | length == 0
+  block:
+    - name: Write Zillsh's default HTTPS site, which fails the handshake for names no site claims
+      ansible.builtin.copy:
+        src: "{{ nginx_default_site }}"
+        dest: /etc/nginx/sites-available/{{ nginx_default_site }}
+        mode: "0644"
+      notify: Reload Nginx
+
+    - name: Enable Zillsh's default HTTPS site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/{{ nginx_default_site }}
+        dest: /etc/nginx/sites-enabled/{{ nginx_default_site }}
+        state: link
+      notify: Reload Nginx
+
+# Holds only its comment when other files set both sizes.
+- name: Size the server-name hashes for many domains
+  ansible.builtin.template:
+    src: zill-server-names.conf.j2
+    dest: "{{ nginx_server_names_file }}"
+    mode: "0644"
+  notify: Reload Nginx
+
+- name: Load Zillsh's Nginx files
+  ansible.builtin.meta: flush_handlers
