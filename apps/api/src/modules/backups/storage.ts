@@ -70,24 +70,32 @@ export async function downloadLinks(s: StorageAccess, key: string) {
   }
 }
 
-/** Deletes backups' files from the storage. */
+/**
+ * Deletes backups' files from the storage, 1000 objects a request, S3's
+ * limit. Throws when the storage refused any of them.
+ */
 export async function deleteBackups(
   s: StorageAccess,
   keys: string[],
 ): Promise<void> {
-  if (!keys.length) return;
+  const objects = keys.flatMap((key) =>
+    BACKUP_FILES.map((file) => ({ Key: `${key}/${file}` })),
+  );
+  if (!objects.length) return;
   const s3 = client(s);
   try {
-    await s3.send(
-      new DeleteObjectsCommand({
-        Bucket: s.bucket,
-        Delete: {
-          Objects: keys.flatMap((key) =>
-            BACKUP_FILES.map((file) => ({ Key: `${key}/${file}` })),
-          ),
-        },
-      }),
-    );
+    for (let i = 0; i < objects.length; i += 1000) {
+      const { Errors } = await s3.send(
+        new DeleteObjectsCommand({
+          Bucket: s.bucket,
+          Delete: { Objects: objects.slice(i, i + 1000) },
+        }),
+      );
+      if (Errors?.length)
+        throw new Error(
+          `The storage did not delete ${Errors.length} file(s): ${Errors[0].Code ?? 'error'} on ${Errors[0].Key ?? '?'}`,
+        );
+    }
   } finally {
     s3.destroy();
   }

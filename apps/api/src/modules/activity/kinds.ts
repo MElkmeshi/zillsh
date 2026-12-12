@@ -7,10 +7,15 @@ export const ACTIVITY_KINDS = [
   'update.started',
   'update.succeeded',
   'update.failed',
+  'update.skipped',
   'instance.created',
   'instance.production_changed',
   'instance.restarted',
   'instance.restart_failed',
+  'instance.stopped',
+  'instance.stop_failed',
+  'instance.started',
+  'instance.start_failed',
   'instance.removal_queued',
   'instance.removed',
   'instance.removal_failed',
@@ -45,6 +50,7 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
  * The outcomes the dashboard announces with a toast. Queued kinds and the
  * echoes of a click (attached, detached, production changed) never toast. A
  * successful update that created the database is recorded as instance.created.
+ * A push skipped on a stopped instance (update.skipped) is only recorded.
  */
 export const TOAST_KINDS: ActivityKind[] = [
   'update.succeeded',
@@ -52,6 +58,10 @@ export const TOAST_KINDS: ActivityKind[] = [
   'instance.created',
   'instance.restarted',
   'instance.restart_failed',
+  'instance.stopped',
+  'instance.stop_failed',
+  'instance.started',
+  'instance.start_failed',
   'settings.applied',
   'settings.failed',
   'domains.applied',

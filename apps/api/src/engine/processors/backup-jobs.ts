@@ -176,6 +176,30 @@ export class InstanceBackup {
     await db.delete(Backup, { id: In(ids) });
   }
 
+  /**
+   * Deletes every backup of an instance, for a removal that asks (T-089):
+   * files first, then rows, so a storage that refuses keeps both, and says
+   * why. Returns how many went.
+   */
+  async deleteOf(instanceId: string, teamId: string): Promise<number> {
+    const db = this.dataSource.manager;
+    const storage = await db.findOneBy(BackupStorage, { teamId });
+    const backups = await db.find(Backup, {
+      where: { instanceId },
+      select: { id: true, key: true },
+    });
+    if (!backups.length) return 0;
+    if (!storage) throw new Error("the team's backup storage is gone");
+    await deleteBackups(
+      this.access(storage),
+      backups.map((b) => b.key),
+    );
+    await db.delete(Backup, { id: In(backups.map((b) => b.id)) });
+    for (const { id } of backups)
+      await this.activity.changed(teamId, { kind: 'backup', id });
+    return backups.length;
+  }
+
   private access(storage: BackupStorage): StorageAccess {
     return {
       endpoint: storage.endpoint,
@@ -237,8 +261,16 @@ export class InstanceRestore {
       }),
     );
     await this.runs.finish(runId, outcome);
-    // A failed restore may leave the database half replaced.
-    await this.setStatus(instance, outcome.ok ? 'running' : 'failed');
+    // A failed restore may leave the database half replaced. A stopped
+    // instance stays stopped: instance_restore doesn't start it (T-089).
+    await this.setStatus(
+      instance,
+      !outcome.ok
+        ? 'failed'
+        : instance.status === 'stopped'
+          ? 'stopped'
+          : 'running',
+    );
     // A restore's run has no link to its instance: the instance goes with it.
     if (!outcome.ok) await this.alerts.runFailed(runId, instance);
     await this.record(
@@ -292,7 +324,7 @@ export class InstanceRestore {
   }
 }
 
-/** Every hour: a backup for each running production instance without a scheduled one in 24 hours. */
+/** Every hour: a backup for each running or stopped production instance without a scheduled one in 24 hours. */
 @Injectable()
 export class BackupSchedule implements OnModuleInit {
   private readonly logger = new Logger(BackupSchedule.name);
@@ -318,7 +350,7 @@ export class BackupSchedule implements OnModuleInit {
         `SELECT i.id AS instance_id, i.team_id
          FROM instances i
          JOIN backup_storages s ON s.team_id = i.team_id
-         WHERE i.production AND i.status = 'running'
+         WHERE i.production AND i.status IN ('running', 'stopped')
            AND NOT EXISTS (
              SELECT 1 FROM backups b
              WHERE b.instance_id = i.id AND b.kind = 'scheduled'

@@ -79,6 +79,11 @@ export class InstanceConfigure {
     }
     if (instance.status === 'removing')
       return skip('the instance is being removed, so this change did not run.');
+    // instance_configure would start it (T-089).
+    if (instance.status === 'stopped')
+      return skip(
+        'the instance is stopped, so this change did not run. Start it first.',
+      );
 
     const versions = {
       [version.kind]: version,
@@ -147,6 +152,8 @@ export class InstanceConfigure {
       );
     if (instance.status === 'removing')
       return skip('the instance is being removed, so it was not restarted.');
+    if (instance.status === 'stopped')
+      return skip('the instance is stopped, so it was not restarted.');
 
     const versions: Record<SettingsKind, SettingsVersion | null> = {
       odoo_conf: await appliedVersion(db, instance.id, 'odoo_conf'),

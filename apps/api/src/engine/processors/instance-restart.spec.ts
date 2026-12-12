@@ -214,6 +214,17 @@ describe('InstanceConfigure.restart', () => {
     );
   });
 
+  it('does not start a stopped instance', async () => {
+    instance.status = 'stopped';
+    await job.restart({ instanceId: 'shop0001', runId: 'run-1' });
+
+    expect(runs.execute).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledWith(
+      'UPDATE runs SET log = log || $2 WHERE id = $1',
+      ['run-1', 'Zillsh: the instance is stopped, so it was not restarted.\n'],
+    );
+  });
+
   it('runs nothing for a run that is not the instance’s latest restart', async () => {
     await job.restart({ instanceId: 'shop0001', runId: 'run-0' });
 
