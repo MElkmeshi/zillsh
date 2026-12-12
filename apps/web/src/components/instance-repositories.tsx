@@ -3,8 +3,9 @@
 import { Check, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useState, useTransition, type FormEvent } from "react";
 import { AttachRepositoryDialog, RepositoryAccess } from "@/components/attach-repository-dialog";
+import { BranchField, useBranchListing } from "@/components/branch-field";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { RepositoryKindPill } from "@/components/kit/instance-pills";
 import { ListHeading } from "@/components/kit/list-heading";
@@ -20,8 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
@@ -275,7 +275,12 @@ export function InstanceRepositories({
   );
 }
 
-/** A repository's branch (locked for Enterprise, which follows the version) and Update on push. */
+/**
+ * A repository's branch (locked for Enterprise, which follows the version) and
+ * Update on push. The branch is a list of the repository's branches once Zillsh
+ * reads them (over HTTPS, or SSH with its deploy key), or a text field when it
+ * can't, under why.
+ */
 function EditRepositoryDialog({
   teamId,
   instance,
@@ -321,6 +326,19 @@ function EditForm({
   const [errors, setErrors] = useState<ReturnType<typeof fieldErrors<"branch" | "updateOnPush">>>();
   const [pending, startTransition] = useTransition();
   const branchChanged = !enterprise && branch.trim() !== repository.branch;
+  // Before its first deploy, a new branch queues nothing (as attaching doesn't).
+  const deployed = repository.deployedCommit !== null;
+  const branches = useBranchListing();
+  const { load } = branches;
+
+  useEffect(() => {
+    if (enterprise) return;
+    const path = { teamId, instanceId: instance.id, repositoryId: repository.id };
+    const started = setTimeout(() =>
+      load(() => api.GET("/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}/branches", { params: { path } })),
+    );
+    return () => clearTimeout(started);
+  }, [enterprise, load, teamId, instance.id, repository.id]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -352,27 +370,22 @@ function EditForm({
         <DialogTitle>Edit {repository.name}</DialogTitle>
         <DialogDescription className="font-mono text-xs">{repository.url}</DialogDescription>
       </DialogHeader>
-      <Field data-invalid={errors?.byField.branch ? true : undefined}>
-        <FieldLabel htmlFor={`${id}-branch`}>Branch</FieldLabel>
-        <Input
-          id={`${id}-branch`}
-          required
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono"
-          value={branch}
-          readOnly={enterprise}
-          onChange={(event) => setBranch(event.target.value)}
-          aria-invalid={errors?.byField.branch ? true : undefined}
-          aria-describedby={`${id}-branch-hint${errors?.byField.branch ? ` ${id}-branch-error` : ""}`}
-        />
-        <FieldDescription id={`${id}-branch-hint`}>
-          {enterprise
+      <BranchField
+        id={`${id}-branch`}
+        listing={branches.listing}
+        value={branch}
+        readOnly={enterprise}
+        onChange={setBranch}
+        onTypeInstead={branches.typeInstead}
+        error={errors?.byField.branch?.join(" ")}
+        help={
+          enterprise
             ? `Locked to the instance's Odoo version, ${instance.odooVersion}.`
-            : "Changing it queues an update to the new branch's latest commit, which restarts Odoo."}
-        </FieldDescription>
-        {errors?.byField.branch && <FieldError id={`${id}-branch-error`}>{errors.byField.branch.join(" ")}</FieldError>}
-      </Field>
+            : deployed
+              ? "Changing it queues an update to the new branch's latest commit, which restarts Odoo."
+              : "Nothing is deployed yet: changing it queues nothing."
+        }
+      />
       <Field orientation="horizontal">
         <Switch
           id={`${id}-push`}
@@ -397,7 +410,7 @@ function EditForm({
           Cancel
         </DialogClose>
         <Button type="submit" disabled={!hydrated || pending}>
-          {pending ? "Saving…" : branchChanged ? "Save and update" : "Save"}
+          {pending ? "Saving…" : branchChanged && deployed ? "Save and update" : "Save"}
         </Button>
       </DialogFooter>
     </form>

@@ -5,13 +5,14 @@ import { duplicateWords, InstanceRepositories } from "./instance-repositories";
 
 type Repository = components["schemas"]["RepositoryDto"];
 
-const { put, del, patch, refresh } = vi.hoisted(() => ({
+const { get, put, del, patch, refresh } = vi.hoisted(() => ({
+  get: vi.fn(),
   put: vi.fn(),
   del: vi.fn(),
   patch: vi.fn(),
   refresh: vi.fn(),
 }));
-vi.mock("@/lib/api/client", () => ({ api: { PUT: put, DELETE: del, PATCH: patch, POST: vi.fn() } }));
+vi.mock("@/lib/api/client", () => ({ api: { GET: get, PUT: put, DELETE: del, PATCH: patch, POST: vi.fn() } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh }) }));
 
 afterEach(() => {
@@ -157,12 +158,20 @@ test("a row's menu: Edit, Show deploy key and webhook, then Detach in red", asyn
   expect(within(shown).getByRole("textbox", { name: "Webhook secret" })).toHaveProperty("value", "whsec");
 });
 
+const unreadable = {
+  error: { statusCode: 422, message: "Zillsh can't read this repository. Add the deploy key to it, then try again." },
+  response: { ok: false, status: 422 },
+};
+
 test("Edit saves the branch and Update on push; a new branch queues an update", async () => {
+  get.mockResolvedValue(unreadable);
   patch.mockResolvedValue({ data: { repository: rows[0], update: { id: "u6" } }, response: { ok: true, status: 200 } });
   renderTab(true);
   await openRowMenu("acme/addons");
   await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Edit…" })));
   const dialog = screen.getByRole("dialog", { name: "Edit acme/addons" });
+  // The listing failed: a text field, under its message.
+  await vi.waitFor(() => expect(dialog.textContent).toContain("Add the deploy key to it, then try again."));
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Branch" }), { target: { value: "17.0" } });
   fireEvent.click(within(dialog).getByRole("switch", { name: "Update on push" }));
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Save and update" })));
@@ -173,12 +182,54 @@ test("Edit saves the branch and Update on push; a new branch queues an update", 
   expect(screen.getByRole("status").textContent).toContain("An update brings the new branch in.");
 });
 
-test("Enterprise's branch can't be edited", async () => {
+test("Edit lists the repository's branches, the current one picked; a branch picked is saved", async () => {
+  get.mockResolvedValue({
+    data: { branches: ["17.0", "main", "staging"], defaultBranch: "17.0", truncated: false },
+    response: { ok: true, status: 200 },
+  });
+  patch.mockResolvedValue({ data: { repository: rows[0], update: { id: "u6" } }, response: { ok: true, status: 200 } });
+  renderTab(true);
+  await openRowMenu("acme/addons");
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Edit…" })));
+  const dialog = screen.getByRole("dialog", { name: "Edit acme/addons" });
+  const list = (await within(dialog).findByRole("combobox", { name: "Branch" })) as HTMLSelectElement;
+  expect(get).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}/branches", {
+    params: { path: { teamId: "t1", instanceId: "k3x9m2pa", repositoryId: "r1" } },
+  });
+  expect(Array.from(list.options).map((option) => option.value)).toEqual(["17.0", "main", "staging"]);
+  expect(list.value).toBe("main");
+  fireEvent.change(list, { target: { value: "staging" } });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Save and update" })));
+  expect(patch).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}", {
+    params: { path: { teamId: "t1", instanceId: "k3x9m2pa", repositoryId: "r1" } },
+    body: { branch: "staging", updateOnPush: true },
+  });
+});
+
+test("before its first deploy, a new branch queues nothing, and Save says so", async () => {
+  get.mockResolvedValue({
+    data: { branches: ["main", "staging"], defaultBranch: "main", truncated: true },
+    response: { ok: true, status: 200 },
+  });
+  renderTab(true);
+  await openRowMenu("acme/theme");
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Edit…" })));
+  const dialog = screen.getByRole("dialog", { name: "Edit acme/theme" });
+  const list = await within(dialog).findByRole("combobox", { name: "Branch" });
+  expect(dialog.textContent).toContain("The repository's first 500 branches, by name.");
+  expect(dialog.textContent).toContain("Nothing is deployed yet: changing it queues nothing.");
+  fireEvent.change(list, { target: { value: "staging" } });
+  expect(within(dialog).getByRole("button", { name: "Save" })).toBeDefined();
+});
+
+test("Enterprise's branch can't be edited, and isn't listed", async () => {
   renderTab(true);
   await openRowMenu("odoo/enterprise");
   await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Edit…" })));
   const branch = within(screen.getByRole("dialog")).getByRole("textbox", { name: "Branch" }) as HTMLInputElement;
   expect(branch.readOnly).toBe(true);
+  await act(async () => {});
+  expect(get).not.toHaveBeenCalled();
 });
 
 test("Detach asks first and says the modules stay installed", async () => {

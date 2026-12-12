@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { sharedInstance } from "./helpers";
-import { fileNameOf, openPage, pagesToWalk } from "./pages";
-import { admin } from "./test-user";
+import { fileNameOf, firstRowLink, openPage, pagesToWalk, teamPath } from "./pages";
+import { admin, firstTeam } from "./test-user";
 
 // Screenshots of every page e2e/layout.spec.ts walks, in light and dark at 1440×900,
 // the Instances list at 768 and at 390, the command menu and the shortcuts dialog
@@ -13,6 +13,17 @@ import { admin } from "./test-user";
 //   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-076 e2e npx playwright test --project screenshots --no-deps
 
 const folder = process.env.ZILL_E2E_SCREENSHOTS;
+
+/** Shoots the page in light and dark at `width`, into test-results/<folder>/<name>-<width>-<scheme>.png. */
+async function shootBoth(page: Page, name: string, width: number) {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${scheme}\\b`));
+    await page.mouse.move(width - 1, 899);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `test-results/${folder}/${name}-${width}-${scheme}.png`, animations: "disabled" });
+  }
+}
 
 test("every page, light and dark", async ({ page }) => {
   test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
@@ -88,4 +99,55 @@ test("every page, light and dark", async ({ page }) => {
     await openPage(page, instances);
     await shoot("instances-as-a-list", 390);
   });
+});
+
+// T-082's: the server edit form with a new host's warnings, on web-1 in Ops; an attached
+// repository's branch list, on shop's sample_addons; the failure banners with Retry, on
+// watch (e2e/monitoring.spec.ts), whose last update failed, and pulse-server
+// (e2e/live.spec.ts), whose bootstrap failed. Each at 1440 and 768. Run on its own:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-082 e2e npx playwright test --project screenshots --no-deps -g "edit form"
+test("the server edit form, a repository's branch list and the failure banners, at 1440 and 768", async ({ page }) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  test.setTimeout(10 * 60_000);
+  const ops = await teamPath(page, firstTeam);
+  const server = await firstRowLink(page, `${ops}/servers`);
+  const watch = await firstRowLink(page, `${await teamPath(page, "Watch")}/instances`);
+  const pulse = await firstRowLink(page, `${await teamPath(page, "Pulse")}/servers`);
+
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await test.step(`the server edit form, at ${width}`, async () => {
+      await openPage(page, server);
+      await page.locator("[data-page-actions]:visible").getByRole("button", { name: "Edit" }).click();
+      const dialog = page.getByRole("dialog", { name: /^Edit / });
+      await dialog.getByRole("textbox", { name: "Host" }).fill("203.0.113.10");
+      await expect(dialog.getByRole("status")).toBeVisible();
+      await shootBoth(page, "server-edit", width);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    });
+
+    await test.step(`a repository's branch list, at ${width}`, async () => {
+      await openPage(page, `${sharedInstance("shop").path}/repositories`);
+      await page.getByRole("button", { name: /^Actions for .*sample_addons/ }).click();
+      await page.getByRole("menuitem", { name: "Edit…" }).click();
+      const dialog = page.getByRole("dialog", { name: /^Edit / });
+      await expect(dialog.getByRole("combobox", { name: "Branch" })).toBeVisible();
+      await shootBoth(page, "branch-list", width);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    });
+
+    await test.step(`the failure banners, at ${width}`, async () => {
+      await openPage(page, watch);
+      await expect(page.getByRole("region", { name: "The last update failed" })).toBeVisible();
+      await shootBoth(page, "retry-banner-instance", width);
+      await openPage(page, pulse);
+      await expect(page.getByRole("region", { name: "The last bootstrap failed" })).toBeVisible();
+      await shootBoth(page, "retry-banner-server", width);
+    });
+  }
 });

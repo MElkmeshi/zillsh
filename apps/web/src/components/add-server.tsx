@@ -31,6 +31,21 @@ export function AddServer({
   breadcrumb: Crumb[];
   thisServer?: components["schemas"]["ThisServerDto"];
 }) {
+  return (
+    <FormPage bar={{ breadcrumb }} title="Add server" description="An Ubuntu server that Zillsh reaches over SSH.">
+      <AddServerSteps teamId={teamId} thisServer={thisServer} />
+    </FormPage>
+  );
+}
+
+/** The choice, then the chosen form; below FormPage, so each visit starts it anew. */
+function AddServerSteps({
+  teamId,
+  thisServer,
+}: {
+  teamId: string;
+  thisServer?: components["schemas"]["ThisServerDto"];
+}) {
   const id = useId();
   const offered = thisServer?.available ?? false;
   const taken = thisServer?.taken ?? false;
@@ -39,44 +54,42 @@ export function AddServer({
   const [created, setCreated] = useState(false);
 
   return (
-    <FormPage bar={{ breadcrumb }} title="Add server" description="An Ubuntu server that Zillsh reaches over SSH.">
-      <div className="flex flex-col">
-        {offered && !created && (
-          <FormSection title="Which server">
-            <RadioGroup aria-label="Which server" value={choice} onValueChange={(value) => setChoice(value as Choice)}>
-              <FieldLabel htmlFor={`${id}-this`}>
-                <Field orientation="horizontal" data-disabled={taken || undefined}>
-                  <FieldContent>
-                    <FieldTitle>This server (where Zillsh runs)</FieldTitle>
-                    <FieldDescription>
-                      {taken
-                        ? "Managed by another team. Only one team at a time can manage it."
-                        : "Zillsh's installer prepared it: there's no address to type and no key to copy."}
-                    </FieldDescription>
-                  </FieldContent>
-                  <RadioGroupItem id={`${id}-this`} value="this" disabled={taken} />
-                </Field>
-              </FieldLabel>
-              <FieldLabel htmlFor={`${id}-other`}>
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldTitle>Another server</FieldTitle>
-                    <FieldDescription>Any Ubuntu server that Zillsh reaches over SSH.</FieldDescription>
-                  </FieldContent>
-                  <RadioGroupItem id={`${id}-other`} value="other" />
-                </Field>
-              </FieldLabel>
-            </RadioGroup>
-          </FormSection>
-        )}
+    <div className="flex flex-col">
+      {offered && !created && (
+        <FormSection title="Which server">
+          <RadioGroup aria-label="Which server" value={choice} onValueChange={(value) => setChoice(value as Choice)}>
+            <FieldLabel htmlFor={`${id}-this`}>
+              <Field orientation="horizontal" data-disabled={taken || undefined}>
+                <FieldContent>
+                  <FieldTitle>This server (where Zillsh runs)</FieldTitle>
+                  <FieldDescription>
+                    {taken
+                      ? "Managed by another team. Only one team at a time can manage it."
+                      : "Zillsh's installer prepared it: there's no address to type and no key to copy."}
+                  </FieldDescription>
+                </FieldContent>
+                <RadioGroupItem id={`${id}-this`} value="this" disabled={taken} />
+              </Field>
+            </FieldLabel>
+            <FieldLabel htmlFor={`${id}-other`}>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle>Another server</FieldTitle>
+                  <FieldDescription>Any Ubuntu server that Zillsh reaches over SSH.</FieldDescription>
+                </FieldContent>
+                <RadioGroupItem id={`${id}-other`} value="other" />
+              </Field>
+            </FieldLabel>
+          </RadioGroup>
+        </FormSection>
+      )}
 
-        {choice === "this" ? (
-          <AddThisServer teamId={teamId} />
-        ) : (
-          <AddAnotherServer teamId={teamId} onCreated={() => setCreated(true)} />
-        )}
-      </div>
-    </FormPage>
+      {choice === "this" ? (
+        <AddThisServer teamId={teamId} />
+      ) : (
+        <AddAnotherServer teamId={teamId} onCreated={() => setCreated(true)} />
+      )}
+    </div>
   );
 }
 

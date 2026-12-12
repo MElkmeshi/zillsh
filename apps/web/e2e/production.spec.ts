@@ -152,7 +152,7 @@ test("an update started in another browser moves this page's status live, with a
   expect(await page.evaluate(() => (window as unknown as { zillMark?: boolean }).zillMark)).toBe(true);
 });
 
-test("removing shop-test is only in the ⋯ menu and the danger zone, and opens the Instances list", async ({
+test("removing shop-test is only in the ⋯ menu and the danger zone, opens the Instances list, and New instance starts empty after it", async ({
   page,
 }) => {
   test.setTimeout(10 * 60_000);
@@ -164,6 +164,25 @@ test("removing shop-test is only in the ⋯ menu and the danger zone, and opens 
   const dangerZone = page.getByRole("region", { name: "Danger zone" });
   await expect(dangerZone.getByRole("button", { name: "Remove instance…" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Remove instance/ })).toHaveCount(1);
+
+  // Next.js keeps the last pages visited with what was typed in them (three of them:
+  // this path visits no more), and shows them again: New instance must start empty.
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  await test.step("half fill New instance, then leave it for shop-test", async () => {
+    await breadcrumb.getByRole("link", { name: "Instances" }).click();
+    await page.getByRole("link", { name: "New instance" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
+    // Until the form is hydrated, React puts back the empty name: type until the host name follows.
+    await expect(async () => {
+      await page.getByRole("textbox", { name: "Name", exact: true }).fill("draft-copy");
+      await expect(page.getByText("Host name: draft-copy.zill.test").filter({ visible: true })).toBeVisible({
+        timeout: 1_000,
+      });
+    }).toPass({ timeout: 60_000 });
+    await breadcrumb.getByRole("link", { name: "Instances" }).click();
+    await page.getByRole("link", { name: "shop-test", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "shop-test" })).toBeVisible();
+  });
 
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(page.getByRole("menuitem").last()).toHaveText("Remove instance…");
@@ -178,6 +197,13 @@ test("removing shop-test is only in the ⋯ menu and the danger zone, and opens 
     page.getByRole("row").filter({ has: page.getByRole("link", { name: new RegExp(`^${name}( Production)?$`) }) });
   await expect(row("shop-test")).toHaveCount(0, { timeout: 5 * 60_000 });
   await expect(row("shop")).toBeVisible();
+
+  await test.step("New instance starts empty", async () => {
+    await page.getByRole("link", { name: "New instance" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("");
+    await expect(page.getByText("Host name: <name>.zill.test").filter({ visible: true })).toBeVisible();
+  });
 });
 
 test("removing a production instance asks for its name, typed", async ({ page }) => {

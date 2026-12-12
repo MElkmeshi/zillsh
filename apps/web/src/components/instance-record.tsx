@@ -8,17 +8,21 @@ import { CopyDatabaseDialog } from "@/components/copy-database-dialog";
 import type { MenuItem } from "@/components/kit/actions-menu";
 import { usePageActions } from "@/components/kit/commands";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
+import { FailureBanner } from "@/components/kit/failure-banner";
 import { EditionPill, ProductionPill } from "@/components/kit/instance-pills";
 import { RecordPage } from "@/components/kit/record-page";
 import type { RecordTab } from "@/components/kit/record-tabs";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { RemoveInstanceDialog } from "@/components/remove-instance-dialog";
-import { UpdateNowDialog } from "@/components/update-now";
+import { UpdateNowDialog, useUpdateNow } from "@/components/update-now";
+import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useApiCall } from "@/hooks/use-api-call";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 import { orThrow } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema";
+import type { RunFailure } from "@/lib/run-failure";
 import { canBackUp, canManageInstances, canOpenShell, canRemoveInstance, type Role } from "@/lib/roles";
 
 type Instance = components["schemas"]["InstanceDetailDto"];
@@ -47,16 +51,24 @@ export function instanceTabs(base: string, production: boolean, role: Role): Rec
  * its record header (Production, edition and status; its URL, server and
  * version), its tabs, and the open tab below them. Rendered by the record's
  * layout, so the bar, header and tabs stay while the tabs change.
+ *
+ * When its last update failed (`failure`), a banner under the tabs says where
+ * and why, with Retry for those who may Update now: it queues an Update now with
+ * the failed update's module upgrade, and after a failed creation shows the new
+ * database's admin login first, as Update now does.
  */
 export function InstanceRecord({
   teamId,
   role,
   instance,
+  failure = null,
   children,
 }: {
   teamId: string;
   role: Role;
   instance: Instance;
+  /** Where and why its latest update failed, when it did. */
+  failure?: RunFailure | null;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -74,6 +86,9 @@ export function InstanceRecord({
   const base = `/teams/${teamId}/instances/${instance.id}`;
   const removing = instance.status === "removing";
   const manage = canManageInstances(role);
+  const hydrated = useHydrated();
+  const retry = useUpdateNow(teamId, instance);
+  const failed = instance.latestUpdate?.status === "failed" ? instance.latestUpdate : null;
 
   function startBackup() {
     setNoticeOn(undefined);
@@ -174,9 +189,28 @@ export function InstanceRecord({
       }}
       tabs={instanceTabs(base, instance.production, role)}
     >
-      {(backUp.error ?? restart.error) && (
+      {failed && failure && !removing && (
+        <FailureBanner
+          title={failed.trigger === "create" ? "The creation failed" : "The last update failed"}
+          step={failure.step}
+          error={failure.error}
+          action={
+            manage && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!hydrated || retry.pending}
+                onClick={() => retry.start(failed.upgrade)}
+              >
+                {retry.pending ? "Retrying…" : "Retry"}
+              </Button>
+            )
+          }
+        />
+      )}
+      {(retry.error ?? backUp.error ?? restart.error) && (
         <Alert variant="destructive" className="mt-4">
-          <AlertDescription>{backUp.error ?? restart.error}</AlertDescription>
+          <AlertDescription>{retry.error ?? backUp.error ?? restart.error}</AlertDescription>
         </Alert>
       )}
       {notice?.on === pathname && (
@@ -186,6 +220,7 @@ export function InstanceRecord({
       )}
       {children}
       {manage && <UpdateNowDialog teamId={teamId} instance={instance} {...dialog("update")} />}
+      {manage && retry.dialog}
       {manage && instance.production && (
         <ConfirmDialog
           title={`Restart ${instance.name}?`}

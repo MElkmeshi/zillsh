@@ -465,7 +465,7 @@ export interface paths {
         delete: operations["ServersController_remove"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["ServersController_edit"];
         trace?: never;
     };
     "/teams/{teamId}/servers/{serverId}/host-key/scan": {
@@ -590,6 +590,38 @@ export interface paths {
         get: operations["InstancesController_repositoriesOf"];
         put?: never;
         post: operations["InstancesController_attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/repositories/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InstancesController_branchesOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InstancesController_branches"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1153,7 +1185,7 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             /** @description Short, built from names every member sees */
             message: string;
             /** @description A dashboard path */
@@ -1314,6 +1346,15 @@ export interface components {
             hostKeyFingerprint: string | null;
             facts: components["schemas"]["FactsDto"] | null;
             latestRun: components["schemas"]["RunSummaryDto"] | null;
+        };
+        EditServerDto: {
+            name?: string;
+            /** @description Host name or IP address */
+            host?: string;
+            /** @default 22 */
+            port: number;
+            /** @description The Linux user Zillsh logs in as */
+            user?: string;
         };
         ScannedHostKeyDto: {
             /** @example SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU */
@@ -1705,6 +1746,23 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        BranchesDto: {
+            /**
+             * @description Branch names (refs/heads), sorted, at most 500. Names Zillsh couldn't deploy are left out
+             * @example [
+             *       "17.0",
+             *       "main"
+             *     ]
+             */
+            branches: string[];
+            /**
+             * @description The branch the repository's HEAD points to
+             * @example main
+             */
+            defaultBranch: string | null;
+            /** @description True when the repository has more branches than the 500 listed */
+            truncated: boolean;
+        };
         RepositoryOrderDto: {
             /**
              * @description Every Addons repository's id, in the new order
@@ -1721,7 +1779,7 @@ export interface components {
             update: components["schemas"]["UpdateDto"] | null;
         };
         ChangeRepositoryDto: {
-            /** @description Not for enterprise. Queues an update that brings the repository to the new branch's head */
+            /** @description Not for enterprise. Once the repository was deployed, queues an update that brings it to the new branch's head. Before, it queues nothing, as attaching doesn't */
             branch?: string;
             updateOnPush?: boolean;
         };
@@ -1813,10 +1871,10 @@ export interface components {
             /** @example Something is running on this instance: save once it finishes */
             message: string;
             /**
-             * @description conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed
+             * @description conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed
              * @enum {string}
              */
-            code: "conflict" | "no_database" | "busy" | "removing";
+            code: "conflict" | "no_database" | "busy" | "removing" | "server_not_ready";
         };
         CopyDto: {
             /**
@@ -3006,7 +3064,7 @@ export interface operations {
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
                 /** @description One kind (`update.failed`) or a group, the part before the dot (`update`) */
-                kind?: "update" | "instance" | "repository" | "settings" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+                kind?: "update" | "instance" | "repository" | "settings" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
@@ -3505,6 +3563,60 @@ export interface operations {
                 content?: never;
             };
             /** @description A run is queued or running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ServersController_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditServerDto"];
+            };
+        };
+        responses: {
+            /** @description The server. A new host, port or user clears its trusted host key and makes it `new`: scan, confirm the fingerprint and bootstrap it again. Until then nothing runs on it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerDto"];
+                };
+            };
+            /** @description A field breaks the rules of adding a server, or "This server" was given anything but a name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A run is queued or running, or another server of the team has that name */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4047,6 +4159,98 @@ export interface operations {
             };
             /** @description A second Enterprise repository, or the instance is being removed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_branchesOf: {
+        parameters: {
+            query: {
+                /** @description A public HTTPS repository, not attached yet */
+                url: string;
+            };
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A public HTTPS repository's branches, before it is attached, read from git's smart HTTP ref advertisement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchesDto"];
+                };
+            };
+            /** @description url is not an HTTPS repository URL */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The branches couldn't be read: the message says what to do (not found, private, no answer in 10 seconds, unreachable) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_branches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                repositoryId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An attached repository's branches: over SSH with its deploy key, or over HTTPS */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchesDto"];
+                };
+            };
+            /** @description The Enterprise repository: its branch is the instance's Odoo version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The branches couldn't be read: the message says what to do (add the deploy key, not found, no answer in 10 seconds, unreachable) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

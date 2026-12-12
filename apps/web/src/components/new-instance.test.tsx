@@ -83,6 +83,13 @@ test("Create instance sends the form, then shows the admin login once; Continue 
   expect(router.push).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(router.push).toHaveBeenCalledWith("/teams/t1/instances/k3x9m2pa");
+
+  // Back must show neither the password, shown once, nor a form for shop, which exists.
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.getByRole("textbox", { name: "Name" })).toHaveProperty("value", "");
+  expect(screen.getByRole("combobox", { name: "Country" })).toHaveProperty("value", "");
+  expect(screen.getByRole("switch", { name: "Production" }).getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByRole("checkbox", { name: "Demo data" }).getAttribute("aria-checked")).toBe("false");
 });
 
 test("a 400 puts each message under its field; a 409 about the name goes under Name", async () => {

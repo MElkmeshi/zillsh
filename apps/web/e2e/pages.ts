@@ -123,7 +123,7 @@ async function openHistory(page: Page) {
 }
 
 /** The path of the user's team named `name`, from the teams list. */
-async function teamPath(page: Page, name: string) {
+export async function teamPath(page: Page, name: string) {
   await page.goto("/teams");
   await page.getByRole("link", { name, exact: true }).click();
   await expect(page.getByRole("button", { name: `Team ${name}` })).toBeVisible();
@@ -147,7 +147,7 @@ async function untouchedTeam(page: Page) {
 }
 
 /** The href of the first row of the list at `path`: the record it opens. */
-async function firstRowLink(page: Page, path: string) {
+export async function firstRowLink(page: Page, path: string) {
   await page.goto(path);
   const rows = page.locator('[data-list="primary"] tbody tr');
   await expect(rows.first()).toBeVisible();
