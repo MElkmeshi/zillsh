@@ -168,11 +168,13 @@ describe('destinations', () => {
   });
 
   it('moves an existing team webhook into the list, with its secret, and it still delivers', async () => {
-    const migrations = ctx.dataSource.migrations;
-    expect(migrations[migrations.length - 1].name).toBe(
+    const migrations = ctx.dataSource.migrations.map((m) => m.name);
+    expect(migrations.slice(-2)).toEqual([
       'Destinations1796970712176',
-    );
+      'Domains1797096299326',
+    ]);
     // Back to before M14: a team with a webhook, as T-038 stored it.
+    await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.undoLastMigration();
     const secret = 'a'.repeat(64);
     const stored = ctx.app.get(SecretBox).encrypt(secret);
