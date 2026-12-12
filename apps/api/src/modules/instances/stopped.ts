@@ -18,19 +18,23 @@ export function refuseWhileStopped(instance: { status: InstanceStatus }) {
 export type StopStart = 'stop' | 'start';
 
 /**
- * The status a Stop or Start run leaves, or null to leave it as it is.
+ * The status a Stop or Start run leaves, from the status it found, or null
+ * to leave it as it is.
  * - **Stop:** `stopped` once it succeeded. A failed stop leaves the status,
  *   and Stop can be tried again.
- * - **Start:** `running`, even when it failed: instance_start serves Odoo
- *   again and enables the unit before it waits for Odoo, so the instance is
- *   no longer stopped, and an update or a settings change may fix what keeps
- *   Odoo from answering. Only a server that could not be reached changed
- *   nothing, and the instance stays `stopped`.
+ * - **Start:** `running` once it succeeded. A failed start of a stopped
+ *   instance makes it `running` too: instance_start serves Odoo again and
+ *   enables the unit before it waits for Odoo, so it is no longer stopped,
+ *   and an update or a settings change may fix what keeps Odoo from
+ *   answering. A server that could not be reached changed nothing, and a
+ *   failed start of an instance that wasn't stopped leaves its status.
  */
 export function statusAfter(
   action: StopStart,
   outcome: { ok: boolean; unreachable: boolean },
+  found: InstanceStatus,
 ): 'stopped' | 'running' | null {
   if (action === 'stop') return outcome.ok ? 'stopped' : null;
-  return outcome.ok || !outcome.unreachable ? 'running' : null;
+  if (outcome.ok) return 'running';
+  return found === 'stopped' && !outcome.unreachable ? 'running' : null;
 }

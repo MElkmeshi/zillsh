@@ -155,6 +155,13 @@ describe('InstanceStopStart', () => {
     );
   });
 
+  it('leaves a running instance as it was after a failed start', async () => {
+    outcome = { ok: false, unreachable: false };
+    await job.start({ instanceId: 'shop0001', runId: 'run-1' });
+
+    expect(statusSet()).toBeUndefined();
+  });
+
   it('stays stopped when the server could not be reached', async () => {
     instance.status = 'stopped';
     outcome = { ok: false, unreachable: true };

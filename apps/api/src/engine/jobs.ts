@@ -59,8 +59,8 @@ export const INSTANCE_STOP = 'instance.stop';
 
 /**
  * Start a stopped instance with the instance_start playbook (T-089): its site
- * serves Odoo again, its unit is enabled and started. The instance becomes
- * `running` when the run ends, unless the server could not be reached.
+ * serves Odoo again, its unit is enabled and started. The status follows
+ * statusAfter in modules/instances/stopped.ts.
  */
 export const INSTANCE_START = 'instance.start';
 

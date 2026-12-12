@@ -96,7 +96,7 @@ export class InstanceStopStart {
       }),
     );
     await this.runs.finish(runId, outcome);
-    const status = statusAfter(action, outcome);
+    const status = statusAfter(action, outcome, instance.status);
     // Not over a removal queued since: it owns the status now.
     if (status)
       await this.dataSource.query(

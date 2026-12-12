@@ -33,15 +33,21 @@ describe('statusAfter', () => {
   const unreachable = { ok: false, unreachable: true };
 
   it('stops only on a successful stop', () => {
-    expect(statusAfter('stop', ok)).toBe('stopped');
-    expect(statusAfter('stop', failed)).toBeNull();
-    expect(statusAfter('stop', unreachable)).toBeNull();
+    expect(statusAfter('stop', ok, 'running')).toBe('stopped');
+    expect(statusAfter('stop', failed, 'running')).toBeNull();
+    expect(statusAfter('stop', unreachable, 'running')).toBeNull();
   });
 
-  it('runs after any start the server heard, failed included', () => {
-    expect(statusAfter('start', ok)).toBe('running');
+  it('runs after any start of a stopped instance the server heard, failed included', () => {
+    expect(statusAfter('start', ok, 'stopped')).toBe('running');
     // instance_start served Odoo and enabled the unit before it waited.
-    expect(statusAfter('start', failed)).toBe('running');
-    expect(statusAfter('start', unreachable)).toBeNull();
+    expect(statusAfter('start', failed, 'stopped')).toBe('running');
+    expect(statusAfter('start', unreachable, 'stopped')).toBeNull();
+  });
+
+  it('leaves an instance that was not stopped as it was after a failed start', () => {
+    expect(statusAfter('start', ok, 'failed')).toBe('running');
+    expect(statusAfter('start', failed, 'failed')).toBeNull();
+    expect(statusAfter('start', failed, 'running')).toBeNull();
   });
 });
