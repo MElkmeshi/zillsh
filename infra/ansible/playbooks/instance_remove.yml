@@ -1,4 +1,5 @@
-# Removes an Odoo instance without a trace. Removing one that does not exist succeeds.
+# Removes an Odoo instance without a trace, except its database or its filestore when
+# asked to keep them. Removing one that does not exist succeeds.
 # Contract: docs/architecture/playbook-contract.md, section instance_remove.
 - name: Remove an Odoo instance
   hosts: target
@@ -23,6 +24,10 @@
             {{ zill_instance_id | default('') is match('^[a-z0-9]{8}$') }}
           zill_hostname must be a lowercase host name: >-
             {{ zill_hostname | default('') is match('^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') }}
+          zill_keep_database must be true or false: >-
+            {{ zill_keep_database | default(false) is boolean }}
+          zill_keep_filestore must be true or false: >-
+            {{ zill_keep_filestore | default(false) is boolean }}
         instance_remove_problems: "{{ instance_remove_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
 
   tasks:
@@ -31,12 +36,14 @@
         name: odoo_instance
         tasks_from: remove
 
+  # What this run kept, null for each part it didn't.
   post_tasks:
     - name: Write the result for the engine
       ansible.builtin.copy:
         dest: "{{ zill_result_file }}"
         mode: "0600"
-        content: "{}\n"
+        content: "{{ {'kept_database': odoo_instance_kept_database.stdout | default(none),
+          'kept_filestore': odoo_instance_kept_filestore.stdout | default(none)} | to_nice_json }}\n"
       delegate_to: localhost
       become: false
       changed_when: false # reports to the engine; changes nothing on the server

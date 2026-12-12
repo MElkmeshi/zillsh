@@ -1,5 +1,12 @@
 # Removes one instance without a trace (docs/architecture/server-layout.md,
 # Removing an instance). Every step also succeeds when there is nothing to remove.
+# With zill_keep_database or zill_keep_filestore, that part is kept out of any new
+# instance's way, under a name no other takes; nothing else of the instance stays.
+
+# One date for both kept parts, in UTC.
+- name: Note the removal's date
+  ansible.builtin.set_fact:
+    odoo_instance_removed_on: "{{ now(utc=true, fmt='%Y%m%d') }}"
 
 - name: Stop and disable the instance
   ansible.builtin.systemd_service:
@@ -46,13 +53,82 @@
       - psql
       - -tAc
       - >-
-        SELECT (SELECT count(*) FROM pg_database WHERE datname = '{{ odoo_instance_database }}')
-        + (SELECT count(*) FROM pg_roles WHERE rolname = '{{ odoo_instance_database }}')
+        SELECT EXISTS (SELECT FROM pg_database WHERE datname = '{{ odoo_instance_database }}'),
+        EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ odoo_instance_database }}')
   register: odoo_instance_database_found
   changed_when: false
 
+- name: Note what the removal does with the database
+  ansible.builtin.set_fact:
+    odoo_instance_has_database: "{{ odoo_instance_database_found.stdout.split('|')[0] == 't' }}"
+    odoo_instance_has_role: "{{ odoo_instance_database_found.stdout.split('|')[1] == 't' }}"
+    odoo_instance_keeps_database: >-
+      {{ zill_keep_database | default(false) and odoo_instance_database_found.stdout.split('|')[0] == 't' }}
+
+# Renamed zill_<id>_removed_<yyyymmdd>, or with -2, -3 when that name is taken, and
+# owned by postgres: no instance's role can connect to it, nor take its name.
+- name: Keep the instance's database
+  when: odoo_instance_keeps_database
+  become: true
+  become_user: postgres
+  block:
+    # From inside the database: a role that owns objects in one cannot be dropped.
+    - name: Hand the database and everything in it to postgres
+      when: odoo_instance_has_role
+      ansible.builtin.command:
+        argv:
+          - psql
+          - --dbname={{ odoo_instance_database }}
+          - -v
+          - ON_ERROR_STOP=1
+          - -c
+          - REASSIGN OWNED BY {{ odoo_instance_database }} TO postgres
+          - -c
+          - DROP OWNED BY {{ odoo_instance_database }}
+      changed_when: true
+
+    - name: Choose the kept database's name
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -tAc
+          - >-
+            SELECT name FROM (SELECT 1 AS n, '{{ odoo_instance_kept_base }}' AS name
+            UNION ALL SELECT n, '{{ odoo_instance_kept_base }}-' || n FROM generate_series(2, 999) AS n) AS candidates
+            WHERE name NOT IN (SELECT datname FROM pg_database) ORDER BY n LIMIT 1
+      vars:
+        odoo_instance_kept_base: "{{ odoo_instance_database }}_removed_{{ odoo_instance_removed_on }}"
+      register: odoo_instance_kept_database
+      changed_when: false
+      failed_when: odoo_instance_kept_database.rc != 0 or odoo_instance_kept_database.stdout | length == 0
+
+    # Sessions still open (a web shell's psql) end first: a database in use cannot be renamed.
+    - name: Rename the database and drop the instance's role
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -v
+          - ON_ERROR_STOP=1
+          - -c
+          - >-
+            SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity
+            WHERE datname = '{{ odoo_instance_database }}' AND pid <> pg_backend_pid()
+          - -c
+          - >-
+            BEGIN;
+            ALTER DATABASE {{ odoo_instance_database }} RENAME TO "{{ odoo_instance_kept_database.stdout }}";
+            ALTER DATABASE "{{ odoo_instance_kept_database.stdout }}" OWNER TO postgres;
+            REVOKE ALL ON DATABASE "{{ odoo_instance_kept_database.stdout }}" FROM PUBLIC;
+            DROP ROLE IF EXISTS {{ odoo_instance_database }};
+            COMMIT
+      changed_when: true
+
+    - name: Tell where the database is kept
+      ansible.builtin.debug:
+        msg: The database of instance {{ zill_instance_id }} is kept as {{ odoo_instance_kept_database.stdout }}, owned by postgres.
+
 - name: Drop the instance's database and role
-  when: odoo_instance_database_found.stdout != '0'
+  when: not odoo_instance_keeps_database and (odoo_instance_has_database or odoo_instance_has_role)
   become: true
   become_user: postgres
   ansible.builtin.command:
@@ -90,6 +166,62 @@
   register: odoo_instance_leftovers
   changed_when: odoo_instance_leftovers.stdout | length > 0
   failed_when: false
+
+# Now that nothing of the instance runs. Not followed if it is a link.
+- name: Look for the instance's filestore
+  when: zill_keep_filestore | default(false)
+  ansible.builtin.stat:
+    path: "{{ odoo_instance_home }}/data/filestore"
+  register: odoo_instance_filestore
+
+# Moved to /opt/zill/removed/<id>-<yyyymmdd>/filestore, or with -2, -3 when that folder
+# is taken, and owned by root. Only the instance's own folder moves: when a link leads
+# elsewhere, the removal stops here, before the home is deleted.
+- name: Keep the instance's filestore
+  when: odoo_instance_filestore.stat.exists | default(false)
+  block:
+    - name: Create the folder of what removals keep
+      ansible.builtin.file:
+        path: /opt/zill/removed
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Move the filestore out of the instance's home
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -euc
+          - |
+            src=$1 base=$2
+            if [ "$(realpath -e -- "$src")" != "$src" ] || [ ! -d "$src" ]; then
+              echo "$src is not a folder of the instance's own home: a link leads elsewhere, so Zillsh does not move it." >&2
+              exit 1
+            fi
+            dir=$base
+            n=1
+            until mkdir -m 0700 -- "$dir" 2>/dev/null; do
+              n=$((n + 1))
+              dir=$base-$n
+              if [ "$n" -gt 999 ]; then
+                echo "Found no free folder for $base." >&2
+                exit 1
+              fi
+            done
+            mv -T -- "$src" "$dir/filestore"
+            chown -R -h root:root -- "$dir/filestore"
+            chmod 0700 -- "$dir/filestore"
+            echo "$dir/filestore"
+          - sh
+          - "{{ odoo_instance_home }}/data/filestore"
+          - /opt/zill/removed/{{ zill_instance_id }}-{{ odoo_instance_removed_on }}
+      register: odoo_instance_kept_filestore
+      changed_when: true
+
+    - name: Tell where the filestore is kept
+      ansible.builtin.debug:
+        msg: The filestore of instance {{ zill_instance_id }} is kept in {{ odoo_instance_kept_filestore.stdout }}, owned by root.
 
 - name: Delete the instance's user and home
   ansible.builtin.user:
