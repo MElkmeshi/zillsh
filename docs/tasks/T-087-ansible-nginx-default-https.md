@@ -2,7 +2,7 @@
 id: T-087
 title: Nginx refuses HTTPS for names no site claims, and holds many domains
 area: ansible
-status: ready
+status: in_progress
 depends_on: [T-085]
 ---
 
