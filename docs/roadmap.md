@@ -19,7 +19,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M12 Instances first** (done) | Create an Odoo instance, then attach repositories to it, Enterprise included, as on CloudPepper. Edit `odoo.conf` and `requirements.txt` as files with a diff. Every page uses the full width, and the Overview is a dashboard |
 | **M14 Slack and webhook alerts** (done) | Send notifications to several destinations, Slack or signed JSON, each choosing its events and optionally only Production instances. Successes too, without filling the bell |
 | **M15 A compact dashboard** (done) | A left sidebar, a slim page bar, 13px text and 36px rows, hairline lists, a glyph and a word for each status, Instances as a list, and ⌘K with shortcuts, like Linear |
-| **M16 Fixes and quick wins** | Add forms start empty after a delete. Servers can be edited. Attaching a repository offers its branches. A failed server or instance offers Retry |
+| **M16 Fixes and quick wins** (done) | Add forms start empty after a delete. Servers can be edited. Attaching a repository offers its branches. A failed server or instance offers Retry |
 | **M17 Domains** | Several domains per instance, each unique across Zillsh, with certificate status, renewal and a DNS check |
 | **M18 Instance tools** | A Database tab, logging in to Odoo as any user, a log viewer with search, levels, wrapping and download, and removal that asks what to delete |
 | **M19 Several backup storages** | A team has several storages, and each instance backs up to the one it chooses |
@@ -134,7 +134,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
 4. ~~A compact dashboard, like Linear (M15; owner, 2026-12-11).~~ Done.
-5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): M16 fixes and quick wins (**next**), M17 domains, M18 instance tools, M19 several backup storages.
+5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), M17 domains (**next**), M18 instance tools, M19 several backup storages.
 6. Cloud provider integrations, after a brainstorm.
 7. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
 8. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
@@ -268,6 +268,11 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
+- **A failed run's step and error aren't in the API.** The dashboard's Retry banner reads them from the end of the run's log. `failedStep` and `error` on `UpdateDto` and `RunDto` would replace that; the engine already works them out for notifications (T-082).
+- **No stream event when a server is added or deleted,** so the sidebar reloads its counts on each navigation (T-082).
+- **A clone's error starts with ssh's "Permanently added … to the list of known hosts" warning,** in the Retry banner and in notifications. `LogLevel=ERROR` in the fetch's `GIT_SSH_COMMAND` would leave the error alone. Ansible area (T-082).
+- **Server names are checked for uniqueness only when a server is edited,** not when one is added, since existing teams may have duplicates (T-081).
+- **The bootstrap's downloads don't retry** on a timeout (wkhtmltopdf, uv, Mailpit, rclone); one failed a deploy spec run (T-080).
 - **A team's base domain can't be cleared once set,** so `instances.spec.ts` can't rerun on a stack where it already ran (T-076).
 - **An Odoo clone from GitHub sometimes fails on the network,** and the update fails with no retry. An engine or ansible task (T-076).
 - **The sidebar's counts take four list calls.** One counts endpoint in the API would replace them (T-076).
