@@ -22,6 +22,10 @@ From the owner's batch ([decision 0008](0008-owner-batch-2026-12-11.md)), items 
 
 **The owner asked for no pause:** they were away when M17 was designed and said "keep working and dont pause". Every call below is the coordinator's, for the owner to review. Each one can change before or after it's built.
 
+**The owner kept every call as built** (2026-12-12, after T-084). They also decided:
+- **The two new alerts reach existing destinations:** a migration ticks `domains_failed` and `certificate_expiring` on every existing destination (T-086).
+- **The Nginx follow-up comes right after M17** (T-087): a default HTTPS server refuses names no site claims, and the server-names hash grows for many domains.
+
 ## Decision
 
 1. **An instance has a list of domains, one of them the main domain.**
