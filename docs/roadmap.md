@@ -274,6 +274,11 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 
 - **Instances migrated to domains have no certificate expiry** until their next run or the first daily probe (T-084).
 - **Real certbot isn't exercised with several server blocks per site:** tests use a fake one, since `zill.test` resolves nowhere. One Let's Encrypt staging run on a public server would confirm it (T-083).
+- **A new instance's Database tab has no sizes until the daily reading** (T-089), up to a day. A reading after the first deploy would fill it at once.
+- **A log download from an unreachable server** answers 200 with a file holding only a "stopped" line, since the headers go out before SSH connects (T-089).
+- **A log search on a very large journal** can pass the 30 s SSH timeout and answer 503 (T-089).
+- **The migration-order e2e specs** (destinations, domains) undo migrations from the end, so every new migration means editing them (T-089).
+- **Cloudflare-proxied domains** (the owner's 525 on 2026-12-13): with the proxy on and SSL mode Full, Cloudflare reaches the server over HTTPS, so a domain without a certificate fails the handshake (T-087), and "Always Use HTTPS" turns Let's Encrypt's HTTP check into HTTPS too. Workaround: DNS only until the certificate is issued. Options: Check DNS spotting Cloudflare's addresses and explaining the steps, or certificates through Cloudflare's API (DNS-01), which also works for renewals.
 - **A failed run's step and error aren't in the API.** The dashboard's Retry banner reads them from the end of the run's log. `failedStep` and `error` on `UpdateDto`, `RunDto` and the domains run (T-085) would replace that; the engine already works them out for notifications (T-082).
 - **No stream event when a server is added or deleted,** so the sidebar reloads its counts on each navigation (T-082).
 - **A clone's error starts with ssh's "Permanently added … to the list of known hosts" warning,** in the Retry banner and in notifications. `LogLevel=ERROR` in the fetch's `GIT_SSH_COMMAND` would leave the error alone. Ansible area (T-082).
