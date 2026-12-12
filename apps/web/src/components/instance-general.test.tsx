@@ -11,61 +11,43 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const shop = { id: "k3x9m2pa", name: "shop", serverName: "web-1", odooVersion: "17.0" as const, domain: null, production: false };
+const shop = {
+  id: "k3x9m2pa",
+  name: "shop",
+  serverName: "web-1",
+  odooVersion: "17.0" as const,
+  hostname: "shop.zill.test",
+  production: false,
+};
 
-function renderGeneral(rights: { canEdit: boolean; canSwitchProduction: boolean }, instance = shop) {
-  render(<InstanceGeneral teamId="t1" instance={instance} baseDomain="zill.test" letsEncrypt={false} {...rights} />);
+function renderGeneral(canSwitchProduction: boolean, instance = shop) {
+  render(<InstanceGeneral teamId="t1" instance={instance} canSwitchProduction={canSwitchProduction} />);
 }
 
-const box = (name: string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
-
-test("name, server and version as text, not fields; the domain editable, empty for <name>.<base domain>", () => {
-  renderGeneral({ canEdit: true, canSwitchProduction: true });
+test("name, server and version as text, not fields; no domain field, a line to the Domains tab instead", () => {
+  renderGeneral(true);
   const facts = screen.getAllByRole("term").map((term) => [term.textContent, term.nextElementSibling?.textContent]);
   expect(facts).toEqual([
     ["Name", "shop"],
     ["Server", "web-1"],
     ["Odoo version", "17.0"],
   ]);
-  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
-  expect(screen.queryByRole("textbox", { name: "Server" })).toBeNull();
-  expect(screen.queryByRole("textbox", { name: "Odoo version" })).toBeNull();
-  expect(box("Domain").readOnly).toBe(false);
-  expect(box("Domain").placeholder).toBe("shop.zill.test");
-  expect(screen.getByText(/Leave empty for shop.zill.test/)).toBeDefined();
-  expect(screen.getByRole("switch", { name: "Production" }).hasAttribute("data-disabled")).toBe(false);
-});
-
-test("Save sends the domain and links to the update it queued", async () => {
-  patch.mockResolvedValue({ data: { instance: shop, update: { id: "u4" } }, response: { ok: true, status: 200 } });
-  renderGeneral({ canEdit: true, canSwitchProduction: false });
-  // The footer shows once the form has changes.
-  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-  fireEvent.change(box("Domain"), { target: { value: "Shop.Example.com" } });
-  expect(screen.getByRole("button", { name: "Save" })).toBeDefined();
-  await act(async () => fireEvent.submit(box("Domain").form!));
-  expect(patch).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}", {
-    params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
-    body: { domain: "shop.example.com" },
-  });
-  const status = await screen.findByRole("status");
-  expect(within(status).getByRole("link", { name: "View the update" }).getAttribute("href")).toBe(
-    "/teams/t1/instances/k3x9m2pa/updates/u4",
+  expect(screen.queryAllByRole("textbox")).toEqual([]);
+  const line = document.querySelector<HTMLElement>("[data-domains-line]")!;
+  expect(line.textContent).toBe(
+    "Its main domain is shop.zill.test. Add domains, choose the main one and renew certificates in the Domains tab.",
   );
-});
-
-test("a taken host name shows under Domain", async () => {
-  patch.mockResolvedValue({ error: { statusCode: 409, message: "That host name is taken" }, response: { ok: false, status: 409 } });
-  renderGeneral({ canEdit: true, canSwitchProduction: false });
-  fireEvent.change(box("Domain"), { target: { value: "taken.example.com" } });
-  await act(async () => fireEvent.submit(box("Domain").form!));
-  expect(box("Domain").getAttribute("aria-invalid")).toBe("true");
-  expect(screen.getByText("That host name is taken")).toBeDefined();
+  expect(within(line).getByRole("link", { name: "Domains tab" }).getAttribute("href")).toBe(
+    "/teams/t1/instances/k3x9m2pa/domains",
+  );
+  // Nothing to save: Production asks on its own.
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(screen.getByRole("switch", { name: "Production" }).hasAttribute("data-disabled")).toBe(false);
 });
 
 test("an owner switches production after a confirm that names what changes", async () => {
   patch.mockResolvedValue({ data: { instance: shop, update: { id: "u9" } }, response: { ok: true, status: 200 } });
-  renderGeneral({ canEdit: true, canSwitchProduction: true });
+  renderGeneral(true);
   await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Production" })));
   const confirm = screen.getByRole("alertdialog", { name: "Make shop production?" });
   expect(confirm.textContent).toContain(productionChange("shop", true).description);
@@ -75,7 +57,11 @@ test("an owner switches production after a confirm that names what changes", asy
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
     body: { production: true },
   });
-  expect((await screen.findByRole("status")).textContent).toContain("shop is production now.");
+  const status = await screen.findByRole("status");
+  expect(status.textContent).toContain("shop is production now.");
+  expect(within(status).getByRole("link", { name: "View the update" }).getAttribute("href")).toBe(
+    "/teams/t1/instances/k3x9m2pa/updates/u9",
+  );
 });
 
 test("off production, the confirm says what goes back", () => {
@@ -85,13 +71,8 @@ test("off production, the confirm says what goes back", () => {
   });
 });
 
-test("an admin can't switch production; a developer sees it all read-only", () => {
-  renderGeneral({ canEdit: true, canSwitchProduction: false });
+test("an admin or a developer can't switch production", () => {
+  renderGeneral(false);
   expect(screen.getByRole("switch", { name: "Production" }).hasAttribute("data-disabled")).toBe(true);
   expect(screen.getByText(/Only owners switch it/)).toBeDefined();
-  cleanup();
-  renderGeneral({ canEdit: false, canSwitchProduction: false });
-  expect(box("Domain")).toHaveProperty("disabled", true);
-  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-  expect(screen.getByText("Only owners and admins can change this instance's settings.")).toBeDefined();
 });

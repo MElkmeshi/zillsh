@@ -6,13 +6,13 @@ import { SettingsFile, type SettingsKind } from "@/components/settings-file";
 import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
 import { getInstance } from "@/lib/instance";
-import { canChangeSettings, canManageInstances, canRemoveInstance, canSwitchProduction } from "@/lib/roles";
+import { canChangeSettings, canRemoveInstance, canSwitchProduction } from "@/lib/roles";
 
 /**
  * An instance's Settings tab, in sections: General (its name, server and
- * version; its domain; Production), Odoo configuration (odoo.conf), Python
- * requirements (requirements.txt, beside the repositories' own), then the
- * danger zone. Each section is a form of its own.
+ * version; where its domains are; Production), Odoo configuration (odoo.conf),
+ * Python requirements (requirements.txt, beside the repositories' own), then
+ * the danger zone. The files' sections are forms of their own.
  */
 export async function InstanceSettings({ teamId, instanceId }: { teamId: string; instanceId: string }) {
   const [team, instance] = await Promise.all([getTeam(teamId), getInstance(teamId, instanceId)]);
@@ -34,14 +34,7 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
 
   return (
     <div className="flex flex-col">
-      <InstanceGeneral
-        teamId={teamId}
-        instance={instance}
-        baseDomain={team.baseDomain}
-        letsEncrypt={team.tls === "letsencrypt"}
-        canEdit={canManageInstances(team.role)}
-        canSwitchProduction={canSwitchProduction(team.role)}
-      />
+      <InstanceGeneral teamId={teamId} instance={instance} canSwitchProduction={canSwitchProduction(team.role)} />
       <SettingsFile
         {...file}
         kind="odoo-conf"
