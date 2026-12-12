@@ -21,7 +21,7 @@ No user on the server may be named `zill`: that user's private group would be th
 | Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/`: a shallow clone of that branch of `github.com/odoo/odoo`, made by the first deploy of the version on the server |
 | Shared group | `zill`. Every instance user is a member |
 | Postgres | One native cluster from the Ubuntu package, the version that release ships (see [By Ubuntu release](#by-ubuntu-release)): `main`, on port 5432, run by its own unit `postgresql@<version>-main`. The postgres role creates `main` when the package didn't, beside the Zillsh installer's own cluster on 5433 ("This server" without Docker). See [Postgres's cluster is checked](#postgress-cluster-is-checked) |
-| Nginx | From the Ubuntu package. Zillsh's vhosts are named `zill-*` and Zillsh touches no others |
+| Nginx | From the Ubuntu package. Zillsh's vhosts are named `zill-*` and Zillsh touches no others. Besides the instances' sites, Zillsh adds a default HTTPS site and the server-name hash sizes, see [Nginx's own files](#nginxs-own-files) |
 | uv | `/opt/zill/uv/<version>/`, linked from `/usr/local/bin/uv` and `/usr/local/bin/uvx` |
 | Python for Odoo | `/opt/zill/python/`, installed by `uv` as root: one interpreter per Python version the supported Odoo versions need (3.10 for 16.0 and 17.0, 3.12 for 18.0 and 19.0). Readable by everyone, writable by root only. No system Python is used for Odoo |
 | Build packages | From Ubuntu: a compiler and the headers Odoo's Python requirements build against (libpq, LDAP, SASL, XML and image libraries), `git`, `acl`, and fonts for PDF reports |
@@ -34,6 +34,18 @@ No user on the server may be named `zill`: that user's private group would be th
 The shared source belongs to root and is readable by the `zill` group. No instance can write to it. Odoo Enterprise is not shared: it is one of an instance's attached repositories, checked out in that instance's home.
 
 **Updating the shared source changes the code under every instance of that version on the server, production included.** It is therefore its own explicit action and never part of an update.
+
+### Nginx's own files
+
+The bootstrap adds two files of Zillsh's own, never edits another file, and adds nothing another file already sets. It first reads every file Nginx loads (`nginx -T`, kept out of the run's log), leaving these two out, and fails with Nginx's own error if Nginx refuses its configuration. After writing them, it checks `nginx -t` before it reloads Nginx.
+
+| File | What |
+|---|---|
+| `/etc/nginx/sites-available/zill-default.conf`, linked into `sites-enabled` | Port 443's default server, IPv4 and IPv6 (`listen 443 ssl default_server`, `listen [::]:443 ssl default_server`), with `ssl_reject_handshake on`. A name no site claims over HTTPS, such as a domain still waiting for its certificate, fails the TLS handshake instead of landing on another instance's site behind a certificate warning. A client that sends no name (SNI) is refused too |
+| `/etc/nginx/conf.d/zill-server-names.conf` | `server_names_hash_bucket_size 128` and `server_names_hash_max_size 4096`, so Nginx holds up to 20 long domains per instance on a busy server. A bucket of 128 fits names up to 110 characters |
+
+- **When another site already claims 443's default server,** a `listen` on port 443, at any address, with `default_server` (or `default`, its old name), Zillsh leaves that site alone and has no `zill-default.conf`: the bootstrap removes its own, if any, and says so in the run's log, naming the site. A domain without a certificate, opened over `https://`, then reaches that site. The installer's own site `zillsh` ("This server") claims no default.
+- **A hash size another file already sets** (in `nginx.conf`, say) is left to that file and not written in `zill-server-names.conf`, since Nginx refuses a directive set twice. When other files set both, the file holds only its comment.
 
 ### Postgres's cluster is checked
 
@@ -100,7 +112,7 @@ An instance has a list of domains, at most 20, each unique across Zillsh. One is
   - **certbot's challenge** gets through: the block uses locations only, never a server-wide `return`, and certbot adds its challenge as a location of its own.
   - **With a certificate:** everything else gets a 301 to `https://<domain>`, with the same path.
   - **Without one:** the domain serves Odoo over HTTP, or a redirecting domain sends a 301 to the main domain.
-- **A server block on port 443,** only for a domain with a certificate: `ssl_certificate` and `ssl_certificate_key` from `/etc/letsencrypt/live/<domain>/` (`fullchain.pem`, `privkey.pem`). It serves Odoo, or sends a 301 to the main domain.
+- **A server block on port 443,** only for a domain with a certificate: `ssl_certificate` and `ssl_certificate_key` from `/etc/letsencrypt/live/<domain>/` (`fullchain.pem`, `privkey.pem`). It serves Odoo, or sends a 301 to the main domain. A domain without one, opened over `https://`, fails the handshake at the [default HTTPS site](#nginxs-own-files).
 
 A redirect to the main domain keeps the path and goes to `https://<main domain>` when the main domain has its certificate, else to `http://<main domain>`.
 

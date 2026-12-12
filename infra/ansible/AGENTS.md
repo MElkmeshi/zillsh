@@ -45,7 +45,8 @@ infra/ansible/
 ├─ roles/
 │  ├─ common/            supported release, zill group, /opt/zill
 │  ├─ postgres/
-│  ├─ nginx/
+│  ├─ nginx/             Nginx, its default HTTPS site and server-name hash sizes; what other files
+│  │                     already set, read from nginx -T, in filter_plugins/nginx.py
 │  ├─ uv/
 │  ├─ odoo_deps/         what every Odoo version needs: packages, wkhtmltopdf, certbot, Python, the unit template
 │  ├─ mailcatcher/       Mailpit on 127.0.0.1, tagging mail with the SMTP user
