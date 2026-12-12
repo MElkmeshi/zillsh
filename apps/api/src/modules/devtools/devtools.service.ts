@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -7,6 +8,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { DataSource } from 'typeorm';
 import type { Target } from '../../engine/ansible/ansible-runner.js';
 import { serverTarget } from '../../engine/ssh/server-target.js';
@@ -15,11 +17,22 @@ import {
   ShellSessions,
 } from '../../engine/ssh/shell-sessions.js';
 import { SshExec } from '../../engine/ssh/ssh-exec.js';
-import { Instance } from '../instances/entities.js';
+import { Instance, type InstanceStatus } from '../instances/entities.js';
 import { allowed } from '../instances/permissions.js';
+import { refuseWhileStopped } from '../instances/stopped.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Server } from '../servers/entities.js';
 import type { Role } from '../teams/roles.js';
+import {
+  cutLine,
+  DOWNLOAD_MAX_BYTES,
+  downloadCommand,
+  LINES_MAX,
+  type LogRange,
+  logCommand,
+  logFailure,
+  parseLog,
+} from './journal.js';
 
 const INSTANCE_ID = /^[a-z0-9]{8}$/;
 const MESSAGE_ID = /^[A-Za-z0-9]{8,64}$/;
@@ -28,6 +41,8 @@ const MAILPIT = 'http://127.0.0.1:8025/api/v1';
 interface Located {
   target: Target;
   production: boolean;
+  status: InstanceStatus;
+  name: string;
   tag: string;
 }
 
@@ -44,34 +59,69 @@ export class DevtoolsService {
     private readonly shells: ShellSessions,
   ) {}
 
+  /**
+   * A page of the instance's log, oldest line first, with the oldest line's
+   * cursor for the page before it (T-089): the newest 200 lines, or with
+   * `before` the 2000 before that cursor; `lines` sets either. With `grep`,
+   * only matching lines, searched on the server.
+   */
   async log(
     teamId: string,
     instanceId: string,
-    lines: number,
-  ): Promise<{ lines: string[] }> {
+    query: { lines?: number; before?: string; grep?: string },
+  ): Promise<{ lines: string[]; cursor: string | null }> {
     const { target } = await this.locate(teamId, instanceId);
-    const n = Math.min(Math.max(Math.trunc(lines) || 200, 1), 2000);
-    const result = await this.ssh.run(target, [
-      'sudo',
-      '-n',
-      'journalctl',
-      '-u',
-      `zill-odoo@${instanceId}.service`,
-      '-n',
-      String(n),
-      '--no-pager',
-      '-o',
-      'short-iso',
-    ]);
-    if (result.exitCode !== 0)
-      throw new ServiceUnavailableException(
-        'Could not read the log from the server',
+    const lines = query.lines ?? (query.before ? LINES_MAX : 200);
+    const result = await this.ssh.run(
+      target,
+      logCommand(instanceId, { ...query, lines }),
+    );
+    if (result.exitCode === 0) return parseLog(result.stdout, lines);
+    const failure = logFailure(result);
+    if (failure === 'empty') return { lines: [], cursor: null };
+    if (failure !== 'unavailable')
+      throw new BadRequestException(failure.badRequest);
+    throw new ServiceUnavailableException(
+      'Could not read the log from the server',
+    );
+  }
+
+  /**
+   * Streams the log of the last hour, day or week to `out` as text, oldest
+   * line first, up to 50 MB: past them it stops with a line saying so. The
+   * instance is found before the headers go out, so 404 and 409 are JSON
+   * answers; a server that fails later ends the file with a line saying so.
+   */
+  async download(
+    teamId: string,
+    instanceId: string,
+    range: LogRange,
+    out: Response,
+  ): Promise<void> {
+    const { target, name } = await this.locate(teamId, instanceId);
+    out.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${name}-${range}.log"`,
+      'Cache-Control': 'no-store',
+      'X-Accel-Buffering': 'no',
+    });
+    let result: { exitCode: number | null; cut: boolean };
+    try {
+      result = await this.ssh.stream(
+        target,
+        downloadCommand(instanceId, range),
+        out,
+        { maxBytes: DOWNLOAD_MAX_BYTES },
       );
-    return {
-      lines: result.stdout
-        .split('\n')
-        .filter((line) => line && line !== '-- No entries --'),
-    };
+    } catch {
+      result = { exitCode: null, cut: false };
+    }
+    if (result.cut) out.write(cutLine(range));
+    else if (result.exitCode !== 0)
+      out.write(
+        '\n-- Zillsh: the download stopped: the server stopped sending the log --\n',
+      );
+    out.end();
   }
 
   async mails(teamId: string, instanceId: string) {
@@ -132,11 +182,15 @@ export class DevtoolsService {
     role: Role,
     size?: { cols?: number; rows?: number },
   ) {
-    const { target, production } = await this.locate(teamId, instanceId);
+    const { target, production, status } = await this.locate(
+      teamId,
+      instanceId,
+    );
     if (!allowed(role, 'shell', { production }))
       throw new ForbiddenException(
         'Developers cannot open a shell on production',
       );
+    refuseWhileStopped({ status });
     try {
       const sessionId = await this.shells.open(target, instanceId, owner, {
         cols: size?.cols ?? 120,
@@ -201,6 +255,8 @@ export class DevtoolsService {
     return {
       target: serverTarget(server, this.secrets),
       production: instance.production,
+      status: instance.status,
+      name: instance.name,
       tag: `zill_${instance.id}`,
     };
   }

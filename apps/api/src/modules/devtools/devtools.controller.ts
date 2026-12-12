@@ -14,6 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -30,11 +31,15 @@ import {
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsBase64,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
+  Length,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -49,13 +54,73 @@ import type { Membership } from '../teams/entities.js';
 import { CurrentMembership, TeamGuard } from '../teams/team.guard.js';
 import type { User } from '../users/user.entity.js';
 import { DevtoolsService } from './devtools.service.js';
+import {
+  CURSOR,
+  CURSOR_MAX,
+  GREP_MAX,
+  GREP_TEXT,
+  LINES_MAX,
+  LOG_RANGES,
+  type LogRange,
+} from './journal.js';
 
 class LogDto {
   @ApiProperty({
     type: [String],
-    description: 'Oldest first, as journalctl prints them',
+    description: 'Oldest first, as journalctl prints them (short-iso)',
   })
   lines: string[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "The oldest line's journal cursor: send it as before for the lines before them. Null when nothing older is left (or, with grep, nothing older matches)",
+  })
+  cursor: string | null;
+}
+
+class LogQuery {
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: LINES_MAX,
+    description: '200 when left out, or 2000 with before',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(LINES_MAX)
+  lines?: number;
+
+  @ApiPropertyOptional({
+    maxLength: CURSOR_MAX,
+    description:
+      "The lines before this cursor, a previous answer's cursor, URL-encoded",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(CURSOR_MAX)
+  @Matches(CURSOR, { message: 'before must be a cursor this log returned' })
+  before?: string;
+
+  @ApiPropertyOptional({
+    minLength: 1,
+    maxLength: GREP_MAX,
+    description:
+      'Only lines matching it, searched on the server (journalctl --grep): a regular expression, case-insensitive when all lowercase. 400 when it is not a valid one',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, GREP_MAX)
+  @Matches(GREP_TEXT, { message: 'grep must be printable text' })
+  grep?: string;
+}
+
+class LogDownloadQuery {
+  @ApiProperty({ enum: Object.keys(LOG_RANGES) })
+  @IsIn(Object.keys(LOG_RANGES))
+  range: LogRange;
 }
 
 class MailSummaryDto {
@@ -144,22 +209,40 @@ export class DevtoolsController {
   ) {}
 
   @Get('log')
-  @ApiQuery({
-    name: 'lines',
-    type: Number,
-    required: false,
-    description: '1 to 2000, 200 when left out',
+  @ApiOkResponse({
+    type: LogDto,
+    description:
+      'The newest lines, or with before the ones before them. Every role',
   })
-  @ApiOkResponse({ type: LogDto })
+  @ApiBadRequestResponse({
+    description:
+      "A parameter out of its limits; grep not a valid regular expression; before not a cursor of this instance's log",
+  })
   @ApiServiceUnavailableResponse({
     description: 'The server could not be reached',
   })
   log(
     @CurrentMembership() me: Membership,
     @Param('instanceId') instanceId: string,
-    @Query('lines') lines?: string,
+    @Query() query: LogQuery,
   ): Promise<LogDto> {
-    return this.devtools.log(me.teamId, instanceId, Number(lines ?? 200));
+    return this.devtools.log(me.teamId, instanceId, query);
+  }
+
+  @Get('log/download')
+  @ApiProduces('text/plain')
+  @ApiOkResponse({
+    description:
+      'The log of the last hour, day or week as a file (Content-Disposition: attachment; filename="<name>-<range>.log"), oldest line first. At most 50 MB: a longer one ends with a line saying it stopped there. Every role',
+  })
+  @ApiBadRequestResponse({ description: 'range is not 1h, 24h or 7d' })
+  async downloadLog(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+    @Query() query: LogDownloadQuery,
+    @Res() res: Response,
+  ): Promise<void> {
+    await this.devtools.download(me.teamId, instanceId, query.range, res);
   }
 
   @Get('mail')
@@ -196,6 +279,10 @@ export class DevtoolsController {
     description: 'Developers cannot open a shell on production',
   })
   @ApiTooManyRequestsResponse({ description: 'Too many shells are open' })
+  @ApiConflictResponse({
+    description:
+      'code stopped: the instance is stopped, start it first. Without a code: its server has no trusted host key yet',
+  })
   openShell(
     @CurrentMembership() me: Membership,
     @CurrentUser() user: User,
