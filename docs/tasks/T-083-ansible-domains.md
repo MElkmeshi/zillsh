@@ -2,7 +2,7 @@
 id: T-083
 title: Several domains per instance, each with its own certificate, in the playbooks
 area: ansible
-status: ready
+status: in_progress
 depends_on: [T-082]
 ---
 
