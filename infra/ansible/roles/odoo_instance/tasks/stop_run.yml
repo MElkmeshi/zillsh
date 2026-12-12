@@ -1,0 +1,22 @@
+# Stops a deployed instance, for instance_stop: Odoo stops, and its unit is disabled so a
+# reboot doesn't start it. Then its site answers every domain with Zillsh's page, status
+# 503, while the check and certbot's challenge still get through. Nothing else changes.
+
+- name: Check the instance was deployed
+  ansible.builtin.import_tasks: deployed.yml
+
+- name: Stop the instance, and keep it stopped after a reboot
+  ansible.builtin.systemd_service:
+    name: "{{ odoo_instance_unit }}"
+    state: stopped
+    enabled: false
+
+- name: Note the instance is stopped
+  ansible.builtin.set_fact:
+    odoo_instance_stopped: true
+
+- name: Write Zillsh's page for stopped instances
+  ansible.builtin.import_tasks: stopped_page.yml
+
+- name: Serve the page on every domain
+  ansible.builtin.import_tasks: site.yml

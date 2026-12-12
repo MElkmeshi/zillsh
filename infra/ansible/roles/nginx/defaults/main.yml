@@ -3,7 +3,9 @@ nginx_default_site: zill-default.conf
 nginx_server_names_file: /etc/nginx/conf.d/zill-server-names.conf
 
 # Big enough for up to 20 long domains per instance on a busy server. Each is set
-# only where no other file sets it: Nginx refuses a duplicate.
+# only where no other file sets it: Nginx refuses a duplicate. A name takes 8 bytes
+# plus its length and 2, rounded up to 8, and a bucket keeps 8 more: 320 holds a name
+# of 253 characters, the longest a host name can be (128 held 110).
 nginx_server_names_hash:
-  server_names_hash_bucket_size: 128
+  server_names_hash_bucket_size: 320
   server_names_hash_max_size: 4096

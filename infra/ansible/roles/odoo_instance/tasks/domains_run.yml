@@ -1,35 +1,25 @@
 # Applies a deployed instance's domains without restarting Odoo, for instance_domains:
 # its certificates and Nginx site (domains.yml). Odoo, its odoo.conf and its packages
-# stay as they are.
-
-- name: Look for instance {{ zill_instance_id }}
-  ansible.builtin.stat:
-    path: "{{ odoo_instance_home }}/instance.env"
-  register: odoo_instance_env
+# stay as they are. A stopped instance stays stopped: its site keeps Zillsh's page.
 
 - name: Check the instance was deployed
-  ansible.builtin.assert:
-    that: odoo_instance_env.stat.exists
-    fail_msg: Instance {{ zill_instance_id }} was never deployed on this server; deploy it first.
-    quiet: true
+  ansible.builtin.import_tasks: deployed.yml
 
-# The site sends websockets where Odoo serves them, by the workers line of the odoo.conf
-# Odoo runs with. Read as the instance user, so a link in its place reaches nothing the
-# instance cannot read anyway.
-- name: Read the instance's Odoo configuration
-  become: true
-  become_user: "{{ odoo_instance_user }}"
-  ansible.builtin.slurp:
-    src: "{{ odoo_instance_home }}/odoo.conf"
-  register: odoo_instance_last_conf
+# instance_stop disables the unit; every playbook that runs Odoo enables it.
+- name: Check whether the instance is stopped
+  ansible.builtin.command:
+    argv: [systemctl, is-enabled, "{{ odoo_instance_unit }}"]
+  register: odoo_instance_unit_enabled
+  changed_when: false
   failed_when: false
-  no_log: true
 
-- name: Note where Odoo serves websockets
+- name: Note whether the instance is stopped
   ansible.builtin.set_fact:
-    odoo_instance_prefork: >-
-      {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^workers = (\S+)$')
-          | first | default('0') | int) > 0 }}
+    odoo_instance_stopped: "{{ odoo_instance_unit_enabled.stdout | trim == 'disabled' }}"
+
+- name: Write Zillsh's page for stopped instances
+  when: odoo_instance_stopped
+  ansible.builtin.import_tasks: stopped_page.yml
 
 - name: Apply the instance's domains
   ansible.builtin.import_tasks: domains.yml

@@ -1,0 +1,26 @@
+# Starts a deployed instance, for instance_start: its site serves Odoo again, then its
+# unit is enabled and started, and the run waits for Odoo to answer, as a deploy does.
+# Odoo is not restarted when it already runs.
+
+- name: Check the instance was deployed
+  ansible.builtin.import_tasks: deployed.yml
+
+- name: Serve Odoo on every domain
+  ansible.builtin.import_tasks: site.yml
+
+- name: Start Odoo
+  block:
+    - name: Start the instance and wait for its login page
+      ansible.builtin.import_tasks: start.yml
+      vars:
+        odoo_instance_start_state: started
+  rescue:
+    - name: Read Odoo's last log lines
+      ansible.builtin.command:
+        argv: [journalctl, "--unit={{ odoo_instance_unit }}", --lines=40, --no-pager, --output=cat]
+      register: odoo_instance_journal
+      changed_when: false
+
+    - name: Report that Odoo did not start
+      ansible.builtin.fail:
+        msg: "{{ ['Odoo did not answer on port ' ~ zill_http_port ~ '. Its last log lines:'] + odoo_instance_journal.stdout_lines }}"

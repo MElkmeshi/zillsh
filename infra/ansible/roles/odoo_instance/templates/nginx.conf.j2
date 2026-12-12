@@ -5,6 +5,8 @@
 # which certbot adds as a location of its own, gets through.
 # Threaded Odoo (workers = 0) serves pages and websockets on the HTTP port; prefork
 # Odoo serves websockets on the gevent port (open decision 19).
+# While the instance is stopped, every domain answers Zillsh's page with status 503
+# instead, and the check and certbot's challenge still get through.
 {% macro proxy() %}
     client_max_body_size 128m; # Odoo's own upload limit
     proxy_read_timeout 720s;
@@ -38,6 +40,20 @@
         return 301 {{ target }}$request_uri;
     }
 {% endmacro %}
+{% macro stopped() %}
+    # The instance is stopped. The page keeps the status 503; every method gets it.
+    error_page 503 /{{ odoo_instance_stopped_page }};
+
+    location = /{{ odoo_instance_stopped_page }} {
+        internal;
+        root {{ odoo_instance_stopped_page_dir }};
+        try_files $uri =503;
+    }
+
+    location / {
+        return 503;
+    }
+{% endmacro %}
 {% set https_domains = odoo_instance_certificates.keys() | list if zill_tls == 'letsencrypt' else [] %}
 {% set main_url = ('https://' if zill_hostname in https_domains else 'http://') ~ zill_hostname %}
 {% for domain in odoo_instance_domains %}
@@ -64,5 +80,5 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/{{ domain.name }}/privkey.pem;
 
 {% endif %}
-{{ redirect(main_url) if domain.redirect else proxy() }}}
+{{ stopped() if odoo_instance_stopped else redirect(main_url) if domain.redirect else proxy() }}}
 {% endfor %}

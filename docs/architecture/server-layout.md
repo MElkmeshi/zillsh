@@ -30,6 +30,8 @@ No user on the server may be named `zill`: that user's private group would be th
 | rclone | Package `rclone` 1.76.0, the official build from rclone's GitHub releases: `/usr/bin/rclone`. See [Backups](#backups) |
 | Instance unit template | `/etc/systemd/system/zill-odoo@.service`, see [The unit template](#the-unit-template) |
 | Mail catcher | Mailpit, `/opt/zill/mailpit/<version>/mailpit`, run by `zill-mailpit.service` as a dynamic user (open decision 11). SMTP on 127.0.0.1:1025, its API and web UI on 127.0.0.1:8025. Any SMTP user name is accepted and becomes the message's tag. Messages in `/var/lib/zill-mailpit/`, the newest 500 kept |
+| Zillsh's page for stopped instances | `/opt/zill/www/zillsh-stopped.html`, root's, mode 0644 in a 0755 folder: "This instance is stopped.", served with status 503 by a [stopped instance's site](#a-stopped-instance). Written by the first `instance_stop` on the server, and by a domains run of a stopped instance |
+| What removals kept | `/opt/zill/removed/`, root's, mode 0700: the filestores removals were asked to keep, see [Removing an instance](#removing-an-instance). Created by the first such removal. Kept databases are in Postgres, named `zill_<id>_removed_<yyyymmdd>` |
 
 The shared source belongs to root and is readable by the `zill` group. No instance can write to it. Odoo Enterprise is not shared: it is one of an instance's attached repositories, checked out in that instance's home.
 
@@ -42,7 +44,7 @@ The bootstrap adds two files of Zillsh's own, never edits another file, and adds
 | File | What |
 |---|---|
 | `/etc/nginx/sites-available/zill-default.conf`, linked into `sites-enabled` | Port 443's default server, IPv4 and IPv6 (`listen 443 ssl default_server`, `listen [::]:443 ssl default_server`), with `ssl_reject_handshake on`. A name no site claims over HTTPS, such as a domain still waiting for its certificate, fails the TLS handshake instead of landing on another instance's site behind a certificate warning. A client that sends no name (SNI) is refused too |
-| `/etc/nginx/conf.d/zill-server-names.conf` | `server_names_hash_bucket_size 128` and `server_names_hash_max_size 4096`, so Nginx holds up to 20 long domains per instance on a busy server. A bucket of 128 fits names up to 110 characters |
+| `/etc/nginx/conf.d/zill-server-names.conf` | `server_names_hash_bucket_size 320` and `server_names_hash_max_size 4096`, so Nginx holds up to 20 domains per instance on a busy server. A name takes 8 bytes plus its length and 2, rounded up to 8, and a bucket keeps 8 more: a bucket of 320 fits names of 253 characters, the longest a host name can be |
 
 - **When another site already claims 443's default server,** a `listen` on port 443, at any address, with `default_server` (or `default`, its old name), Zillsh leaves that site alone and has no `zill-default.conf`: the bootstrap removes its own, if any, and says so in the run's log, naming the site. A domain without a certificate, opened over `https://`, then reaches that site. The installer's own site `zillsh` ("This server") claims no default.
 - **A hash size another file already sets** (in `nginx.conf`, say) is left to that file and not written in `zill-server-names.conf`, since Nginx refuses a directive set twice. When other files set both, the file holds only its comment.
@@ -84,7 +86,7 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 | Build constraints | `/opt/zill/instances/<id>/build-constraints.txt`, owned by root: build dependencies pip must use for the instance's Odoo version when it builds a package that has no wheel |
 | The instance's Python requirements | `/opt/zill/instances/<id>/extra-requirements.txt`, owned by root, mode 0644: the instance's own requirements text, comments included, as the last update or `instance_configure` installed it. The next run uninstalls the packages it no longer lists. Empty when there are none |
 | Unit environment | `/opt/zill/instances/<id>/instance.env`, owned by root: `ZILL_ODOO_SOURCE`, the instance's shared Odoo source, for example `/opt/zill/src/17.0/odoo` |
-| systemd unit | `zill-odoo@<id>.service`, from the one template unit |
+| systemd unit | `zill-odoo@<id>.service`, from the one template unit. Enabled while the instance runs, disabled while it is [stopped](#a-stopped-instance) |
 | Postgres role | `zill_<id>` |
 | Database | `zill_<id>`. Created with only `base` installed, see [The database](#the-database) |
 | Nginx vhost | `/etc/nginx/sites-available/zill-<id>.conf`, linked into `sites-enabled`: server blocks for each of the instance's domains, see [The instance's site](#the-instances-site) |
@@ -117,6 +119,18 @@ An instance has a list of domains, at most 20, each unique across Zillsh. One is
 A redirect to the main domain keeps the path and goes to `https://<main domain>` when the main domain has its certificate, else to `http://<main domain>`.
 
 **Certificates,** with the team's Let's Encrypt setting, are one per domain, so a domain whose DNS doesn't point here yet never blocks the others. A deploy or a domains run asks for each missing one, serving the domain over HTTP first for the challenge. A certificate that fails never fails the run: the domain stays on HTTP until a later run gets it. When a domain leaves the list, its certificate is deleted once the site no longer names it, unless another Zillsh site on the server names that domain: it moved to that instance, which keeps the certificate.
+
+### A stopped instance
+
+`instance_stop` stops the unit and disables it, so a reboot doesn't start it: a disabled unit is what makes an instance stopped, for every playbook. Its home, `odoo.conf`, database, filestore and certificates stay as they are. `instance_start` enables and starts it again.
+
+While it is stopped, its site keeps the same server blocks, but in each, where Odoo or the 301 to the main domain would be, every request gets Zillsh's page, `/opt/zill/www/zillsh-stopped.html`, with status 503, whatever its method or path:
+
+- **`/.well-known/zillsh-check`** still answers the instance's id on port 80, and **certbot's challenge** still gets through.
+- **A domain with a certificate** still redirects port 80 to HTTPS, and its block on port 443 serves its certificate and the page.
+- **The page** is served through an internal location, `/zillsh-stopped.html`, that `error_page 503` points to; requested directly, that path answers 404.
+
+A domains run keeps the page, asking for, renewing and deleting certificates as for a running instance. A restore swaps in the backup and leaves the instance stopped. Deploys and settings changes would start it, so the engine doesn't run them on a stopped instance.
 
 ## The database
 
@@ -167,4 +181,13 @@ A backup goes from the server straight to the team's S3-compatible storage, copi
 
 ## Removing an instance
 
-Stop and disable the unit and remove its drop-ins, remove the vhost and the certificates of its domains (the host name's, and those in `domains.txt` that no other Zillsh site names), drop the database and role, stop the user's remaining processes, delete the Linux user, its group and its home. Nothing of the instance is left on the server except its lines in the journal.
+Stop and disable the unit and remove its drop-ins, remove the vhost and the certificates of its domains (the host name's, and those in `domains.txt` that no other Zillsh site names), drop the database and role, stop the user's remaining processes, delete the Linux user, its group and its home. Nothing of the instance is left on the server except its lines in the journal, and what the removal was asked to keep.
+
+A removal can keep two parts, each under a name no other removal and no instance can take. `<yyyymmdd>` is the removal's date in UTC, and when the name is taken, `-2`, `-3` and so on follow it:
+
+| Kept part | Where | Owned by |
+|---|---|---|
+| The database | Renamed `zill_<id>_removed_<yyyymmdd>`, for example `zill_k3x9m2pa_removed_20261213`, or `zill_k3x9m2pa_removed_20261213-2` | `postgres`, the database and everything in it. `CONNECT` stays revoked from `PUBLIC`, and the instance's role is dropped, so no instance can connect to it. No instance's database can take the name: theirs are `zill_<id>` |
+| The filestore | `data/filestore/` moved, before the home is deleted, to `/opt/zill/removed/<id>-<yyyymmdd>/filestore/`, for example `/opt/zill/removed/k3x9m2pa-20261213/filestore/zill_k3x9m2pa/` | `root`, everything in it. `/opt/zill/removed/`, `<id>-<yyyymmdd>/` and `filestore/` are mode 0700 |
+
+Only the instance's own filestore moves: if a link in its home leads elsewhere, the removal stops before it deletes the user and the home. Zillsh tells where each kept part went (in the removal's log and its result), but doesn't track them: deleting one is the server's owner's to do, as root (`DROP DATABASE`, `rm -r`).
