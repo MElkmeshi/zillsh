@@ -2,7 +2,7 @@
 id: T-089
 title: Stop and Start, removal choices, database details and the log's history in the API and engine
 area: api, engine
-status: ready
+status: in_progress
 depends_on: [T-088]
 ---
 
