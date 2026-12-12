@@ -589,13 +589,16 @@ describe('domains', () => {
   });
 
   it('migrates every instance: its host name becomes its main domain', async () => {
-    const migrations = ctx.dataSource.migrations;
-    expect(migrations[migrations.length - 1].name).toBe('Domains1797096299326');
+    expect(ctx.dataSource.migrations.slice(-2).map((m) => m.name)).toEqual([
+      'Domains1797096299326',
+      'DomainAlerts1797106988950',
+    ]);
     await request(ctx.http)
       .patch(`/teams/${teamId}`)
       .set('Cookie', owner)
       .send({ tls: 'letsencrypt' })
       .expect(200);
+    await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.runMigrations();
     const rows = await ctx.dataSource.query(
