@@ -117,8 +117,9 @@ export class UpdatesService {
 
   /**
    * Whether anything runs on the instance: an update, a settings change, a
-   * restart or a backup queued or running, or a restore or removal running
-   * (its status). Settings changes and restarts wait for none of them.
+   * restart, a domains run or a backup queued or running, or a restore or
+   * removal running (its status). Settings changes, restarts and domain
+   * changes wait for none of them.
    */
   async active(manager: EntityManager, instance: Instance): Promise<boolean> {
     if (['creating', 'updating', 'removing'].includes(instance.status))
@@ -128,7 +129,8 @@ export class UpdatesService {
          SELECT run_id FROM updates WHERE instance_id = $1
          UNION ALL SELECT run_id FROM settings_versions WHERE instance_id = $1
          UNION ALL SELECT run_id FROM backups WHERE instance_id = $1
-         UNION ALL SELECT restart_run_id FROM instances WHERE id = $1)
+         UNION ALL SELECT restart_run_id FROM instances WHERE id = $1
+         UNION ALL SELECT domains_run_id FROM instances WHERE id = $1)
        LIMIT 1`,
       [instance.id],
     )) as unknown[];
