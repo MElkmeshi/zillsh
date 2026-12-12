@@ -38,6 +38,7 @@ const FAILED: Record<string, string> = {
   instance_remove: 'removal_failed',
   instance_backup: 'backup_failed',
   instance_restore: 'restore_failed',
+  instance_domains: 'domains_failed',
 };
 
 /**
@@ -80,9 +81,9 @@ export class AlertsService {
   ) {}
 
   /**
-   * A run ended failed: an update, a bootstrap, a removal, a backup, a restore.
-   * `instance` is the instance no row links to its run: a removal passes its
-   * name, a restore the instance itself.
+   * A run ended failed: an update, a bootstrap, a removal, a backup, a
+   * restore, a domains run. `instance` is the instance no row links to its
+   * run: a removal passes its name, a restore and a domains run the instance.
    */
   async runFailed(
     runId: string,
@@ -132,6 +133,7 @@ export class AlertsService {
       instance_restore: name
         ? `Restore into ${name} failed`
         : `Restore on server ${row.server} failed`,
+      instance_domains: `Applying the domains of ${name ?? 'an instance'} failed`,
     };
     const onInstance = (path: string) =>
       instanceId ? `${instanceLink(row.team_id, instanceId)}${path}` : null;
@@ -143,7 +145,9 @@ export class AlertsService {
         ? onInstance('/backups')
         : row.playbook === 'instance_remove'
           ? onInstance('')
-          : null) ??
+          : row.playbook === 'instance_domains'
+            ? onInstance('/domains')
+            : null) ??
       `/teams/${row.team_id}/servers/${row.server_id}`;
     await this.notify(
       row.team_id,
@@ -176,6 +180,32 @@ export class AlertsService {
         `Could not raise ${event.kind}: ${(error as Error).message}`,
       );
     }
+  }
+
+  /**
+   * The daily probe found a certificate with fewer than 14 days left:
+   * automatic renewal is failing. The probe raises it once per expiry.
+   */
+  async certificateExpiring(event: {
+    teamId: string;
+    instanceId: string;
+    instanceName: string;
+    domain: string;
+    expiresAt: Date;
+    now: Date;
+  }): Promise<void> {
+    const day = event.expiresAt.toISOString().slice(0, 10);
+    const subject = `Certificate of ${event.domain} (${event.instanceName})`;
+    await this.notify(
+      event.teamId,
+      'certificate_expiring',
+      'warning',
+      event.expiresAt.getTime() <= event.now.getTime()
+        ? `${subject} expired on ${day}: automatic renewal failed`
+        : `${subject} expires on ${day}: automatic renewal is failing`,
+      `${instanceLink(event.teamId, event.instanceId)}/domains`,
+      event.instanceId,
+    );
   }
 
   /** A server stopped answering, or answers again. */
