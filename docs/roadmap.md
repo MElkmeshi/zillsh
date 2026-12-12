@@ -268,6 +268,9 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
+- **A domain without a certificate, reached over HTTPS, lands on the first 443 site Nginx loaded,** which can be another instance's site behind a certificate error. A default HTTPS server with `ssl_reject_handshake on` in the nginx role would refuse it, if no other site on the server claims 443's default (T-083).
+- **Up to 20 long domains per instance** can outgrow Nginx's `server_names_hash_bucket_size` on a busy server, failing `nginx -t`. Raise it and `server_names_hash_max_size` in the nginx role (T-083).
+- **Real certbot isn't exercised with several server blocks per site:** tests use a fake one, since `zill.test` resolves nowhere. One Let's Encrypt staging run on a public server would confirm it (T-083).
 - **A failed run's step and error aren't in the API.** The dashboard's Retry banner reads them from the end of the run's log. `failedStep` and `error` on `UpdateDto` and `RunDto` would replace that; the engine already works them out for notifications (T-082).
 - **No stream event when a server is added or deleted,** so the sidebar reloads its counts on each navigation (T-082).
 - **A clone's error starts with ssh's "Permanently added … to the list of known hosts" warning,** in the Retry banner and in notifications. `LogLevel=ERROR` in the fetch's `GIT_SSH_COMMAND` would leave the error alone. Ansible area (T-082).
