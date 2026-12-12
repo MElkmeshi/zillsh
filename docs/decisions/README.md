@@ -10,6 +10,7 @@ Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 - [0006-alert-destinations.md](0006-alert-destinations.md): notifications go to destinations, Slack-format or signed JSON, each choosing its events and optionally only Production instances; successes skip the bell; URLs encrypted (M14).
 - [0007-compact-dashboard.md](0007-compact-dashboard.md): a compact dashboard like Linear: a left sidebar, a page bar, 13px text and 36px rows, hairline lists, status glyphs, Instances as a list, and ⌘K (M15).
 - [0008-owner-batch-2026-12-11.md](0008-owner-batch-2026-12-11.md): the owner's nine features and two bugs of 2026-12-11 as M16 to M19, in that order, with the answers for the later ones, and M16's design: fresh add forms, server edit, a branch list and Retry.
+- [0009-domains.md](0009-domains.md): several domains per instance, each unique, serving or redirecting, each with its own certificate that never fails a run; a domains run without restarting Odoo; Check DNS through the instance's own check path; a daily expiry probe (M17, the coordinator's calls while the owner was away).
 - [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
 
 ## Who decides

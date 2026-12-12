@@ -134,7 +134,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
 4. ~~A compact dashboard, like Linear (M15; owner, 2026-12-11).~~ Done.
-5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), M17 domains (**next**), M18 instance tools, M19 several backup storages.
+5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), M17 domains (**running**, [decision 0009](decisions/0009-domains.md)), M18 instance tools, M19 several backup storages.
 6. Cloud provider integrations, after a brainstorm.
 7. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
 8. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.

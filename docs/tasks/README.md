@@ -16,6 +16,14 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-081 Server edit and a repository's branches in the API](T-081-api-server-edit-branches.md) | api | T-080 |
 | [T-082 Fresh add forms, server edit, a branch list and Retry in the dashboard](T-082-web-fixes-edit-branches-retry.md) | web | T-081 |
 
+## M17: domains ([decision 0009](../decisions/0009-domains.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-083 Several domains per instance, each with its own certificate, in the playbooks](T-083-ansible-domains.md) | ansible | T-082 |
+| [T-084 Domains, domains runs, the DNS check and certificate expiry in the API and engine](T-084-api-engine-domains.md) | api, engine | T-083 |
+| [T-085 The instance's Domains tab](T-085-web-domains.md) | web | T-084 |
+
 ## M15: a compact dashboard
 
 From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).
