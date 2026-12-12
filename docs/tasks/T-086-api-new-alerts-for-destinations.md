@@ -2,7 +2,7 @@
 id: T-086
 title: Existing destinations take M17's two new alerts, and domains can be applied again
 area: api
-status: ready
+status: in_progress
 depends_on: [T-085]
 ---
 
