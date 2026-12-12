@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { sharedInstance } from "./helpers";
 import { fileNameOf, firstRowLink, openPage, pagesToWalk, teamPath } from "./pages";
-import { admin, teamPathOf } from "./test-user";
+import { admin, firstTeam } from "./test-user";
 
 // Screenshots of every page e2e/layout.spec.ts walks, in light and dark at 1440×900,
 // the Instances list at 768 and at 390, the command menu and the shortcuts dialog
@@ -110,8 +110,7 @@ test("every page, light and dark", async ({ page }) => {
 test("the server edit form, a repository's branch list and the failure banners, at 1440 and 768", async ({ page }) => {
   test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
   test.setTimeout(10 * 60_000);
-  await page.goto("/");
-  const ops = teamPathOf(page.url());
+  const ops = await teamPath(page, firstTeam);
   const server = await firstRowLink(page, `${ops}/servers`);
   const watch = await firstRowLink(page, `${await teamPath(page, "Watch")}/instances`);
   const pulse = await firstRowLink(page, `${await teamPath(page, "Pulse")}/servers`);
