@@ -18,6 +18,7 @@ function dotOf(kind: Activity["kind"]) {
     kind.endsWith("succeeded") ||
     kind === "instance.restarted" ||
     kind === "settings.applied" ||
+    kind === "domains.applied" ||
     kind === "server.recovered" ||
     kind === "alert.resolved"
   )

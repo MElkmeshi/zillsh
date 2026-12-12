@@ -756,6 +756,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/instances/{instanceId}/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DomainsController_list"];
+        put?: never;
+        post: operations["DomainsController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/domains/{domainId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DomainsController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["DomainsController_change"];
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/domains/{domainId}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DomainsController_renew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/domains/{domainId}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DomainsController_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/repositories/{repositoryId}": {
         parameters: {
             query?: never;
@@ -958,7 +1022,7 @@ export interface components {
              * @example https://hooks.slack.com/…/x9Qa
              */
             urlHint: string;
-            events: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "bootstrap_failed" | "server_ready" | "server_problems")[];
+            events: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "domains_failed" | "certificate_expiring" | "bootstrap_failed" | "server_ready" | "server_problems")[];
             productionOnly: boolean;
             /**
              * Format: date-time
@@ -992,7 +1056,7 @@ export interface components {
              */
             url: string;
             /** @description The kinds it takes; `server_problems` takes the three server problems and their recoveries. Not empty */
-            events: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "bootstrap_failed" | "server_ready" | "server_problems")[];
+            events: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "domains_failed" | "certificate_expiring" | "bootstrap_failed" | "server_ready" | "server_problems")[];
             /**
              * @description Events about an instance pass only if it has Production on. Server events always pass
              * @default false
@@ -1010,7 +1074,7 @@ export interface components {
              * @example https://hooks.slack.com/…/x9Qa
              */
             urlHint: string;
-            events: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "bootstrap_failed" | "server_ready" | "server_problems")[];
+            events: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "domains_failed" | "certificate_expiring" | "bootstrap_failed" | "server_ready" | "server_problems")[];
             productionOnly: boolean;
             /**
              * Format: date-time
@@ -1041,7 +1105,7 @@ export interface components {
              */
             url?: string;
             /** @description The kinds it takes; `server_problems` takes the three server problems and their recoveries. Not empty */
-            events?: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "bootstrap_failed" | "server_ready" | "server_problems")[];
+            events?: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "domains_failed" | "certificate_expiring" | "bootstrap_failed" | "server_ready" | "server_problems")[];
             /**
              * @description Events about an instance pass only if it has Production on. Server events always pass
              * @default false
@@ -1185,7 +1249,7 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             /** @description Short, built from names every member sees */
             message: string;
             /** @description A dashboard path */
@@ -1430,11 +1494,17 @@ export interface components {
             serverName: string;
             /** @enum {string} */
             odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
-            /** @description Its own host name, null for the default */
+            /** @description The main domain when it isn't <name>.<the team's base domain>, else null */
             domain: string | null;
-            /** @example shop.zill.test */
+            /**
+             * @description The main domain
+             * @example shop.zill.test
+             */
             hostname: string;
-            /** @example https://shop.zill.test */
+            /**
+             * @description The main domain's URL: https once its certificate is issued, with Let's Encrypt on; http before
+             * @example https://shop.zill.test
+             */
             url: string;
             /** @description Memory in use, in bytes: the latest reading of the last 5 minutes */
             memoryUsed: number | null;
@@ -1472,7 +1542,7 @@ export interface components {
              */
             odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
             /**
-             * @description Its own host name, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have
+             * @description Its main domain, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have. Later, domains are managed under /domains
              * @example shop.example.com
              */
             domain?: string | null;
@@ -1579,11 +1649,17 @@ export interface components {
             serverName: string;
             /** @enum {string} */
             odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
-            /** @description Its own host name, null for the default */
+            /** @description The main domain when it isn't <name>.<the team's base domain>, else null */
             domain: string | null;
-            /** @example shop.zill.test */
+            /**
+             * @description The main domain
+             * @example shop.zill.test
+             */
             hostname: string;
-            /** @example https://shop.zill.test */
+            /**
+             * @description The main domain's URL: https once its certificate is issued, with Let's Encrypt on; http before
+             * @example https://shop.zill.test
+             */
             url: string;
             /** @description Memory in use, in bytes: the latest reading of the last 5 minutes */
             memoryUsed: number | null;
@@ -1630,8 +1706,6 @@ export interface components {
             adminPassword: string;
         };
         UpdateInstanceDto: {
-            /** @description Owners and admins. Its own host name, or null for <name>.<the team's base domain>. Queues an update */
-            domain?: string | null;
             /** @description Owners only. Queues an update */
             production?: boolean;
         };
@@ -2017,6 +2091,112 @@ export interface components {
             message: string[];
             /** @description The first 100 problems, then one telling how many more */
             errors: components["schemas"]["SettingsProblemDto"][];
+        };
+        DomainCheckDto: {
+            /**
+             * @description points_here: the domain answers with this instance's id. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message
+             * @enum {string}
+             */
+            result: "points_here" | "elsewhere" | "not_found" | "private" | "error";
+            /**
+             * @description The addresses DNS gave. Empty for not_found and private, and when DNS did not answer
+             * @example [
+             *       "203.0.113.5"
+             *     ]
+             */
+            addresses: string[];
+            /**
+             * @description One plain sentence: what answered instead, or what went wrong. Null for points_here and not_found
+             * @example Another site answers at this domain (HTTP 404).
+             */
+            message: string | null;
+        };
+        DomainDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example k3x9m2pa */
+            instanceId: string;
+            /** @example www.shop.example.com */
+            name: string;
+            /** @description The main domain: the instance's host name and URL. Exactly one per instance */
+            main: boolean;
+            /** @description A 301 to the main domain with the same path; otherwise it serves Odoo. Always false for the main domain */
+            redirect: boolean;
+            /**
+             * @description As the last update or domains run reported it. issued: served over HTTPS. failed: the last attempt failed, see certificateError; served over HTTP. none: no certificate (always without Let's Encrypt)
+             * @enum {string}
+             */
+            certificate: "none" | "issued" | "failed";
+            /**
+             * Format: date-time
+             * @description The certificate's expiry: from the last run, then as the daily probe reads it from the domain
+             */
+            certificateExpiresAt: string | null;
+            /**
+             * @description certbot's error, as text. With failed: why there is no certificate. With issued: a renewal failed, and the previous certificate stays
+             * @example DNS problem: NXDOMAIN looking up A for shop.acme.test - check that a DNS record exists for this domain
+             */
+            certificateError: string | null;
+            /** @description The last Check DNS; null before the first */
+            check: components["schemas"]["DomainCheckDto"] | null;
+            /** Format: date-time */
+            checkedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DomainsRunDto: {
+            /**
+             * Format: uuid
+             * @description The run's id: its log is the server's run
+             */
+            id: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "success" | "failed";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @description Why it failed, as the playbook said, for a failed run; otherwise null. A certificate that fails doesn't fail the run */
+            error: string | null;
+        };
+        DomainsDto: {
+            /** @description Main first, then in the order they were added. At most 20 */
+            domains: components["schemas"]["DomainDto"][];
+            /** @description The instance's latest domains run, whatever its status; null before the first */
+            run: components["schemas"]["DomainsRunDto"] | null;
+        };
+        NewDomainDto: {
+            /**
+             * @description A host name of two labels or more, stored lower-case. Unique across Zillsh. No wildcards
+             * @example www.shop.example.com
+             */
+            name: string;
+            /**
+             * @description true: a 301 to the main domain, with the same path. false: it serves Odoo
+             * @default false
+             */
+            redirect: boolean;
+        };
+        DomainChangeDto: {
+            domain: components["schemas"]["DomainDto"];
+            /**
+             * Format: uuid
+             * @description The queued domains run that applies it. Null when nothing changed, or before an update created the database: that update applies it
+             */
+            runId: string | null;
+        };
+        ChangeDomainDto: {
+            /** @description true makes it the main domain: the instance's host name, serving. The former main domain stays, serving. false is refused on the main domain */
+            main?: boolean;
+            /** @description true: a 301 to the main domain. Refused on the main domain, which always serves */
+            redirect?: boolean;
+        };
+        DomainRunDto: {
+            /**
+             * Format: uuid
+             * @description The queued domains run. Null for a removal before an update created the database
+             */
+            runId: string | null;
         };
         WebhookResultDto: {
             /**
@@ -3064,7 +3244,7 @@ export interface operations {
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
                 /** @description One kind (`update.failed`) or a group, the part before the dot (`update`) */
-                kind?: "update" | "instance" | "repository" | "settings" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+                kind?: "update" | "instance" | "repository" | "settings" | "domains" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
@@ -4049,7 +4229,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The instance, and the update a change queued. Before an update created the database, a change waits for the one that will */
+            /** @description The instance, and the update a change queued. Before an update created the database, a change waits for the one that will. Domains are changed under /domains */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4057,6 +4237,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InstanceChangeDto"];
                 };
+            };
+            /** @description An unknown field, domain included since T-084 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Developers; and admins, for Production */
             403: {
@@ -4072,7 +4259,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The host name is taken, there is no base domain for the default one, or the instance is being removed */
+            /** @description The instance is being removed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4733,6 +4920,290 @@ export interface operations {
                 };
             };
             /** @description Not in your team, or a kind other than odoo-conf and requirements */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DomainsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domains, main first, and the instance's latest domains run. Every role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainsDto"];
+                };
+            };
+            /** @description Not in your team, or not one of this instance's domains */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DomainsController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDomainDto"];
+            };
+        };
+        responses: {
+            /** @description Added, serving or redirecting, and the domains run that applies it: the site, then its certificate with Let’s Encrypt */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainChangeDto"];
+                };
+            };
+            /** @description name is not a host name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or not one of this instance's domains */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is a domain of an instance already, or the instance has 20 domains: a plain message, without code. code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+        };
+    };
+    DomainsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                domainId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, and the domains run that takes it off the site and deletes its certificate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainRunDto"];
+                };
+            };
+            /** @description The main domain: make another domain main first */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or not one of this instance's domains */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+        };
+    };
+    DomainsController_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                domainId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeDomainDto"];
+            };
+        };
+        responses: {
+            /** @description Changed, and the domains run that applies it. Making a domain main changes the instance's host name at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainChangeDto"];
+                };
+            };
+            /** @description redirect true for the main domain, or main false for it: make another domain main instead */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or not one of this instance's domains */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+        };
+    };
+    DomainsController_renew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                domainId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domains run that renews its certificate now, or gets a first one. Let's Encrypt allows about 5 a week for one name; its refusal becomes certificateError */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainRunDto"];
+                };
+            };
+            /** @description The team doesn't use Let's Encrypt */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or not one of this instance's domains */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap. no_database: no update has created its database yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+        };
+    };
+    DomainsController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                domainId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Check DNS, for every role: Zillsh fetches http://<domain>/.well-known/zillsh-check and compares the answer with the instance’s id. Answers in at most 10 s, with the check stored on the domain; queues nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainDto"];
+                };
+            };
+            /** @description Not in your team, or not one of this instance's domains */
             404: {
                 headers: {
                     [name: string]: unknown;

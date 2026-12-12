@@ -4,8 +4,8 @@ import { teamPathOf, teamUrl } from "./test-user";
 
 // Every page an owner reaches, as e2e/layout.spec.ts walks them and e2e/screenshots.spec.ts
 // photographs them. Run last, on what the projects before leave: web-1 and its runs,
-// shop, production, with its repository, updates, backups, settings versions and
-// activity. A team of its own, "Untouched", gives the empty lists.
+// shop, production, with its repository, updates, backups, settings versions, domains
+// and activity. A team of its own, "Untouched", gives the empty lists.
 
 /**
  * A page to check; `paginated` when its primary list must show a pager; `prepare`

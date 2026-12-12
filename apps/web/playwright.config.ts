@@ -17,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(instances|monitoring|devtools|instance|production|backups|settings|overview|layout|screenshots|command-menu)\.spec\.ts/,
+      testIgnore: /(instances|monitoring|devtools|instance|production|backups|settings|domains|overview|layout|screenshots|command-menu)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -85,14 +85,23 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["backups"],
     },
+    // After "settings": it puts Ops on Let's Encrypt, with the fake certbot on the test
+    // server, and adds, changes and removes shop's domains, while no other playbook runs
+    // on the test server. It leaves shop with four domains (e2e/domains.spec.ts).
+    {
+      name: "domains",
+      testMatch: /domains\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["settings"],
+    },
     // Last of all: walks every page, on the servers, instance, updates, backups,
-    // settings versions and activity the projects before it leave; and reads the
-    // team's Overview, its dashboard, on the same (e2e/overview.spec.ts).
+    // settings versions, domains and activity the projects before it leave; and reads
+    // the team's Overview, its dashboard, on the same (e2e/overview.spec.ts).
     {
       name: "layout",
       testMatch: /(layout|overview)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["settings"],
+      dependencies: ["domains"],
     },
     // Screenshots of every page for a design review, only when ZILL_E2E_SCREENSHOTS names
     // their folder (e2e/screenshots.spec.ts). After "layout", on the same data.

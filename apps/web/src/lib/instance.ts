@@ -35,3 +35,19 @@ export async function getUpdateFailure(teamId: string, instanceId: string, updat
   const { data } = await read(Math.max(0, end - FAILURE_TAIL));
   return runFailure(data?.log ?? "");
 }
+
+/**
+ * Where and why run `runId` on server `serverId` failed (an instance's domains
+ * run), from the end of its log, as getUpdateFailure reads an update's. For
+ * server components.
+ */
+export async function getRunFailure(teamId: string, serverId: string, runId: string): Promise<RunFailure> {
+  const client = serverApi((await cookies()).toString());
+  const read = (logOffset: number) =>
+    client.GET("/teams/{teamId}/servers/{serverId}/runs/{runId}", {
+      params: { path: { teamId, serverId, runId }, query: { logOffset } },
+    });
+  const end = (await read(2 ** 31)).data?.logLength ?? 0;
+  const { data } = await read(Math.max(0, end - FAILURE_TAIL));
+  return runFailure(data?.log ?? "");
+}

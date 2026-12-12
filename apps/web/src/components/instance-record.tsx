@@ -42,6 +42,7 @@ export function instanceTabs(base: string, production: boolean, role: Role): Rec
     canOpenShell(role, production) && { label: "Shell", href: `${base}/shell` },
     { label: "Metrics", href: `${base}/metrics` },
     { label: "Backups", href: `${base}/backups` },
+    { label: "Domains", href: `${base}/domains` },
     { label: "Settings", href: `${base}/settings` },
   ].filter((tab) => tab !== false);
 }

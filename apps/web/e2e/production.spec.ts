@@ -106,8 +106,9 @@ test("production has no Copy database from…; an admin can neither switch nor r
   await expect(adminPage.getByRole("switch", { name: "Production" })).toHaveAttribute("data-disabled");
   await expect(adminPage.getByText(/Only owners switch it/)).toBeVisible();
   await expect(adminPage.getByRole("region", { name: "Danger zone" })).toHaveCount(0);
-  // The domain is theirs to change.
-  await expect(adminPage.getByRole("textbox", { name: "Domain" })).toBeEditable();
+  // The domains are theirs to change, in the Domains tab.
+  await adminPage.getByRole("link", { name: "Domains tab" }).click();
+  await expect(adminPage.getByRole("button", { name: "Add domain" })).toBeEnabled();
   await other.close();
 
   const developer = await newDeveloper(page, browser, teamId, { name: "Devon Developer", email: "devon@example.com" });

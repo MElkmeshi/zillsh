@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { duration, formatBytes, formatMoment, timeAgo } from "./format";
+import { duration, formatBytes, formatDay, formatMoment, timeAgo } from "./format";
 
 const now = Date.parse("2026-12-08T12:00:00Z");
 
@@ -28,4 +28,9 @@ test("formatBytes uses binary units, with one decimal from gigabytes", () => {
 
 test("formatMoment is in UTC and says so", () => {
   expect(formatMoment("2026-12-08T14:14:00Z")).toBe("Dec 8, 2026, 2:14 PM UTC");
+});
+
+test("formatDay is the day in UTC", () => {
+  expect(formatDay("2027-03-12T23:30:00Z")).toBe("Mar 12, 2027");
+  expect(formatDay("2027-03-12T00:30:00+02:00")).toBe("Mar 11, 2027");
 });

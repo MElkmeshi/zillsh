@@ -55,7 +55,7 @@ const instance: components["schemas"]["InstanceDetailDto"] = {
 const labels = (production: boolean, role: "owner" | "admin" | "developer") =>
   instanceTabs(base, production, role).map((tab) => tab.label);
 
-const all = ["Overview", "Repositories", "Updates", "Logs", "Mail", "Shell", "Metrics", "Backups", "Settings"];
+const all = ["Overview", "Repositories", "Updates", "Logs", "Mail", "Shell", "Metrics", "Backups", "Domains", "Settings"];
 
 test.each([
   [false, "owner", all],
@@ -77,6 +77,7 @@ test("each tab is its own URL under the instance", () => {
     `${base}/shell`,
     `${base}/metrics`,
     `${base}/backups`,
+    `${base}/domains`,
     `${base}/settings`,
   ]);
 });
