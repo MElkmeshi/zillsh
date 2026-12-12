@@ -51,12 +51,14 @@ infra/ansible/
 │  ├─ mailcatcher/       Mailpit on 127.0.0.1, tagging mail with the SMTP user
 │  ├─ odoo_source/       the shared Odoo source of a version, cloned by its first deploy
 │  ├─ odoo_instance/     one instance: deploy (tasks/main.yml, its repositories in tasks/repositories.yml), configure
-│  │                     (tasks/configure.yml) and remove (tasks/remove.yml); the checks of the engine's lists and texts
-│  │                     in filter_plugins/odoo_instance.py
+│  │                     (tasks/configure.yml), domains (tasks/domains.yml, shared with the deploy; tasks/domains_run.yml)
+│  │                     and remove (tasks/remove.yml); the checks of the engine's lists and texts, and each domain's
+│  │                     result, in filter_plugins/odoo_instance.py
 │  └─ backup/            rclone (tasks/main.yml); back up and restore an instance (tasks/backup.yml, tasks/restore.yml)
 └─ tests/
    ├─ fixtures/sample_addons/   the test repository: one module, zill_sample
-   └─ sample-addons.sh          publishes it on the test server
+   ├─ sample-addons.sh          publishes it on the test server
+   └─ fake-certbot.sh           a fake certbot for the test server, whose names Let's Encrypt can't check
 ```
 
 Only `ansible.builtin` modules are used so far, so there is no `requirements.yml`. Add one, with pinned versions, when a role first needs a collection.
@@ -102,6 +104,27 @@ curl -s -X POST http://127.0.0.1:8025/api/v1/send -H 'Content-Type: application/
   -d '{"From": {"Email": "odoo@zill.test"}, "To": [{"Email": "a@zill.test"}], "Subject": "Hi", "Text": "Hi", "Tags": ["zill_k3x9m2pa"]}'
 curl -s 'http://127.0.0.1:8025/api/v1/search?query=tag:zill_k3x9m2pa'
 ```
+
+## Fake certbot
+
+The test server's `zill.test` names resolve nowhere, so Let's Encrypt can't check them, and a run with `zill_tls: letsencrypt` would fail every certificate. `tests/fake-certbot.sh` installs a fake certbot on the test server, as `/usr/local/bin/certbot`, ahead of the real one on `PATH`. Like `sample-addons.sh`, it runs in the `dev` and the `e2e` service, needs only `sh`, `ssh`, `base64` and `tr`, and exits non-zero on failure.
+
+| Call | Does |
+|---|---|
+| `fake-certbot.sh install [<name>...]` | Installs the fake, allowing only these names (none: every name fails) |
+| `fake-certbot.sh allow [<name>...]` | Replaces the allow list, `/etc/zillsh-test/certbot-allow`, with these names |
+| `fake-certbot.sh uninstall` | Removes the fake and its allow list: the real certbot is back. Certificates it issued stay |
+
+On the server, the fake does what the playbooks ask of certbot, for the name in `--cert-name` (or `--domains`), and ignores every other option:
+
+- **`certonly`, and `renew --force-renewal`:** for a name on the allow list, a self-signed certificate, 90 days, made with `openssl`, in certbot's layout: `/etc/letsencrypt/live/<name>/` (`cert.pem`, `chain.pem`, `fullchain.pem`, `privkey.pem`) and `/etc/letsencrypt/renewal/<name>.conf`. Any other name fails, exit 1, with certbot's own failure text, whose `Detail` line is `DNS problem: NXDOMAIN looking up A for <name> - check that a DNS record exists for this domain`. `certonly` for a name that has a certificate leaves it, and `renew` without `--force-renewal` does nothing, as certbot does when a certificate isn't due.
+- **`delete`:** removes the certificate's files.
+
+```sh
+dc run --rm dev infra/ansible/tests/fake-certbot.sh install main-t083.zill.test www-t083.zill.test
+```
+
+`curl -k` reaches a domain's HTTPS through the test server with `--connect-to`, which keeps the name for SNI: `curl -sk --connect-to www-t083.zill.test:443:testserver:443 https://www-t083.zill.test/`.
 
 The test server is a container only because developers run nothing natively. Real managed servers are never containers.
 
