@@ -1,7 +1,8 @@
 # Restores one instance from a backup (server-layout.md, Backups). The backup's
 # database and filestore are first unpacked beside the instance's own while it keeps
 # running. Only then is the instance stopped, the two swapped in, and the instance
-# started. A failure before the swap leaves the instance running on its own data.
+# started, unless instance_stop stopped it: then it stays stopped. A failure before the
+# swap leaves the instance running on its own data.
 - name: Prepare the restore
   ansible.builtin.import_tasks: prepare.yml
 
@@ -159,6 +160,14 @@
         chdir: /
       changed_when: true
 
+    # instance_stop disables the unit: a stopped instance stays stopped after a restore.
+    - name: Check whether the instance is stopped
+      ansible.builtin.command:
+        argv: [systemctl, is-enabled, "{{ odoo_instance_unit }}"]
+      register: backup_unit_enabled
+      changed_when: false
+      failed_when: false
+
     - name: Swap in the backup while the instance is stopped
       block:
         - name: Stop the instance
@@ -199,11 +208,18 @@
 
       always:
         - name: Start the instance
+          when: backup_unit_enabled.stdout | trim != 'disabled'
           ansible.builtin.systemd_service:
             name: "{{ odoo_instance_unit }}"
             state: started
 
+    - name: Leave the stopped instance stopped
+      when: backup_unit_enabled.stdout | trim == 'disabled'
+      ansible.builtin.debug:
+        msg: Instance {{ zill_instance_id }} is stopped, so it stays stopped. Start it to run Odoo on the restored backup.
+
     - name: Check Odoo answers
+      when: backup_unit_enabled.stdout | trim != 'disabled'
       block:
         - name: Wait for Odoo to listen
           ansible.builtin.wait_for:
