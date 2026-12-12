@@ -146,6 +146,42 @@ export class RemoveInstanceDto {
   @IsString()
   @MaxLength(32)
   confirmName?: string;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Keep the database: renamed zill_<id>_removed_<yyyymmdd>, owned by postgres, so no instance can use it. Its role is still dropped',
+  })
+  @IsOptional()
+  @IsBoolean()
+  keepDatabase?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      "Keep the filestore: moved to /opt/zill/removed/<id>-<yyyymmdd>/filestore, root's, mode 0700. The rest of the home is still deleted",
+  })
+  @IsOptional()
+  @IsBoolean()
+  keepFilestore?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      "Take a backup first, to the team's storage, and remove only once it succeeded: if it fails, the instance stays as it was. 400 when the team has no backup storage, or with deleteBackups; 409 no_database without a database. The dashboard defaults it on for Production; the API never does",
+  })
+  @IsOptional()
+  @IsBoolean()
+  finalBackup?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      "After a successful removal, delete the instance's backups from the team's storage, and their records. 400 with finalBackup",
+  })
+  @IsOptional()
+  @IsBoolean()
+  deleteBackups?: boolean;
 }
 
 export class InstancesQuery extends PageQuery {
@@ -528,6 +564,15 @@ export class QueuedUpdateDto {
 export class RemovalDto {
   @ApiProperty({ format: 'uuid', description: 'The run removing it' })
   runId: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'With finalBackup: the backup taken first, listed with the others while it runs. Null without one',
+  })
+  backupId: string | null;
 }
 
 export class RepositoryDto {
@@ -890,7 +935,8 @@ export class SavedSettingsDto {
  * since the editor loaded it (a stale basedOn); `no_database`, no update has
  * created the database yet; `busy`, a run is active on the instance;
  * `removing`, it is being removed; `server_not_ready`, its server is `new`
- * (its connection was edited, and it waits for a bootstrap).
+ * (its connection was edited, and it waits for a bootstrap); `stopped`
+ * (T-089), the instance is stopped: start it first.
  */
 export const CONFLICT_CODES = [
   'conflict',
@@ -898,6 +944,7 @@ export const CONFLICT_CODES = [
   'busy',
   'removing',
   'server_not_ready',
+  'stopped',
 ] as const;
 export type ConflictCode = (typeof CONFLICT_CODES)[number];
 
@@ -913,7 +960,7 @@ export class InstanceConflictDto {
   @ApiProperty({
     enum: CONFLICT_CODES,
     description:
-      'conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed',
+      'conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed. stopped: the instance is stopped, start it first',
   })
   code: ConflictCode;
 }
@@ -925,6 +972,79 @@ export class RestartDto {
       'The instance_configure run that restarts Odoo with its applied settings',
   })
   runId: string;
+}
+
+export class StopStartDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      "The instance_stop or instance_start run: its log is the server's run",
+  })
+  runId: string;
+}
+
+// ----- The database (T-089) -----
+
+export class InstanceSizeDto {
+  @ApiProperty({
+    format: 'date',
+    example: '2026-12-13',
+    description: "The reading's day, in UTC",
+  })
+  day: string;
+
+  @ApiProperty({
+    example: 2463918,
+    description: "The database's size in bytes (pg_database_size)",
+  })
+  databaseBytes: number;
+
+  @ApiProperty({
+    example: 5120731,
+    description: "The filestore's size in bytes (du -sb)",
+  })
+  filestoreBytes: number;
+}
+
+export class DatabaseDto {
+  @ApiProperty({ example: 'zill_k3x9m2pa' }) name: string;
+
+  @ApiProperty({
+    example: 'zill_k3x9m2pa',
+    description: "The Postgres role that owns it: the instance's Linux user",
+  })
+  role: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '16',
+    description:
+      "The server's Postgres major version, as its bootstrap reported it; null before one",
+  })
+  postgresVersion: string | null;
+
+  @ApiProperty({
+    example: 'local socket',
+    description: 'Postgres answers on the local socket only',
+  })
+  host: string;
+
+  @ApiProperty({ example: 5432 }) port: number;
+
+  @ApiProperty({
+    example: 'sudo -u zill_k3x9m2pa psql zill_k3x9m2pa',
+    description:
+      'Connects to it over SSH as the management user; in the web shell, `psql` alone does',
+  })
+  connectCommand: string;
+
+  @ApiProperty({
+    type: [InstanceSizeDto],
+    description:
+      'The daily readings of the last 30 days, today included, oldest first. The last one is the size now. Empty until the first reading',
+  })
+  sizes: InstanceSizeDto[];
 }
 
 // ----- Domains (T-084) -----

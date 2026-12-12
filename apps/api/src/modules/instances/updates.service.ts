@@ -38,6 +38,7 @@ import {
 import { repositoryName } from './git.js';
 import { newAdminPassword } from './rules.js';
 import { lockReadyServer } from './server-ready.js';
+import { refuseWhileStopped } from './stopped.js';
 import { toUpgrade } from './upgrade.js';
 import {
   instanceLink,
@@ -154,11 +155,16 @@ export class UpdatesService {
     return row !== undefined;
   }
 
+  /**
+   * Stores a queued update and its run. Every update starts Odoo, so none is
+   * stored for a stopped instance (409 `stopped`): a push is skipped before.
+   */
   async insert(
     manager: EntityManager,
     instance: Instance,
     request: UpdateRequest,
   ): Promise<Inserted> {
+    refuseWhileStopped(instance);
     await lockReadyServer(manager, instance.serverId);
     const run = await manager.save(
       manager.create(Run, {
@@ -408,47 +414,69 @@ export class UpdatesService {
     )
       return { updateId: null };
 
-    const queued = await this.dataSource.transaction(async (manager) => {
-      const instance = await manager.findOne(Instance, {
-        where: { id: repository.instanceId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      // Detached or branch changed since it was read: the push is not for it any more.
-      const current = await manager.findOneBy(Repository, {
-        id: repository.id,
-      });
-      if (
-        !instance ||
-        !current ||
-        instance.status === 'removing' ||
-        current.branch !== event.branch ||
-        !current.updateOnPush
-      )
-        return null;
-      await manager.update(
-        Repository,
-        { id: repository.id },
-        { target: event.commit },
-      );
-      if (!(await this.follows(manager, instance))) return null;
-      const [waiting] = (await manager.query(
-        `SELECT u.id FROM updates u JOIN runs r ON r.id = u.run_id
+    const queued = await this.dataSource.transaction(
+      async (
+        manager,
+      ): Promise<
+        Inserted | { joined: string } | { skipped: Instance } | null
+      > => {
+        const instance = await manager.findOne(Instance, {
+          where: { id: repository.instanceId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        // Detached or branch changed since it was read: the push is not for it any more.
+        const current = await manager.findOneBy(Repository, {
+          id: repository.id,
+        });
+        if (
+          !instance ||
+          !current ||
+          instance.status === 'removing' ||
+          current.branch !== event.branch ||
+          !current.updateOnPush
+        )
+          return null;
+        await manager.update(
+          Repository,
+          { id: repository.id },
+          { target: event.commit },
+        );
+        if (!(await this.follows(manager, instance))) return null;
+        // An update would start it: the push is only told, and its commit stays
+        // the repository's target for the next update.
+        if (instance.status === 'stopped') return { skipped: instance };
+        const [waiting] = (await manager.query(
+          `SELECT u.id FROM updates u JOIN runs r ON r.id = u.run_id
          WHERE u.instance_id = $1 AND u.trigger = 'push' AND r.status = 'queued'
          ORDER BY u.created_at DESC LIMIT 1`,
-        [instance.id],
-      )) as { id: string }[];
-      if (waiting) return { joined: waiting.id };
-      return this.insert(manager, instance, {
-        trigger: 'push',
-        upgrade: 'none',
-        database: 'keep',
-        userId: null,
-      });
-    });
+          [instance.id],
+        )) as { id: string }[];
+        if (waiting) return { joined: waiting.id };
+        return this.insert(manager, instance, {
+          trigger: 'push',
+          upgrade: 'none',
+          database: 'keep',
+          userId: null,
+        });
+      },
+    );
     if (!queued) return { updateId: null };
     if ('joined' in queued) return { updateId: queued.joined };
     const name = repositoryName(repository.url);
     const commit = event.commit.slice(0, 7);
+    if ('skipped' in queued) {
+      const { skipped } = queued;
+      await this.activity.record({
+        teamId: skipped.teamId,
+        kind: 'update.skipped',
+        message: `Push to ${name} (${commit}) skipped: ${skipped.name} is stopped`,
+        link: instanceLink(skipped.teamId, skipped.id),
+        instanceId: skipped.id,
+        serverId: skipped.serverId,
+        actorId: null,
+      });
+      return { updateId: null };
+    }
     await this.announce(
       queued,
       `push to ${name}${event.message ? `, ${event.message}` : ''} (${commit})`,
@@ -457,9 +485,28 @@ export class UpdatesService {
   }
 
   /** Queues the removal of an instance already marked `removing`. */
-  async announceRemoval(instance: Instance, runId: string, userId: string) {
-    const job: InstanceRemoveJob = { instanceId: instance.id, runId };
-    await this.enqueue(INSTANCE_REMOVE, job, runId);
+  async announceRemoval(
+    instance: Instance,
+    job: InstanceRemoveJob,
+    userId: string,
+  ) {
+    try {
+      await this.enqueue(INSTANCE_REMOVE, job, job.runId);
+    } catch (error) {
+      // Nothing will run: the instance can be removed again, and its final
+      // backup no longer counts as running on it.
+      await this.dataSource.query(
+        `UPDATE instances SET status = 'failed' WHERE id = $1 AND removal_run_id = $2`,
+        [instance.id, job.runId],
+      );
+      if (job.finalBackupId)
+        await this.dataSource.query(
+          `WITH b AS (UPDATE backups SET status = 'failed' WHERE id = $1 RETURNING run_id)
+           UPDATE runs SET status = 'failed' FROM b WHERE runs.id = b.run_id`,
+          [job.finalBackupId],
+        );
+      throw error;
+    }
     await this.activity.record({
       teamId: instance.teamId,
       kind: 'instance.removal_queued',

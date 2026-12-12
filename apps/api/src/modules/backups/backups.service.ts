@@ -176,9 +176,10 @@ export class BackupsService {
         const storage = await manager.findOneBy(BackupStorage, { teamId });
         if (!storage)
           throw new ConflictException("Set up the team's backup storage first");
-        if (instance.status !== 'running')
+        // A stopped instance's database and filestore are as it left them (T-089).
+        if (instance.status !== 'running' && instance.status !== 'stopped')
           throw new ConflictException(
-            'Only a running instance can be backed up',
+            'Only a running or stopped instance can be backed up',
           );
         await lockReadyServer(manager, instance.serverId);
 
