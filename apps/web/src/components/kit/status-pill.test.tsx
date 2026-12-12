@@ -27,6 +27,15 @@ const expected: Record<string, { tone: string; shape: string }> = {
   "bootstrap failed": { tone: "critical", shape: "failed" },
   "disk over 90 %": { tone: "warning", shape: "attention" },
   "memory over 90 %": { tone: "warning", shape: "attention" },
+  issued: { tone: "good", shape: "filled" },
+  "renewal failed": { tone: "warning", shape: "attention" },
+  expiring: { tone: "warning", shape: "attention" },
+  "points here": { tone: "good", shape: "filled" },
+  "doesn't reach this instance": { tone: "critical", shape: "failed" },
+  "not found in dns": { tone: "critical", shape: "failed" },
+  "private address": { tone: "warning", shape: "attention" },
+  "check failed": { tone: "warning", shape: "attention" },
+  checking: { tone: "neutral", shape: "busy" },
 };
 
 /** "Backing up" from "backing up": words show capitalized, as statusWords has them. */
@@ -86,6 +95,14 @@ test("busy statuses turn, and nothing else moves; reduced motion stills them (gl
   }
   const { pill } = look(statusWords.instance.running);
   expect(pill.querySelector("[class*='animate']")).toBeNull();
+});
+
+test("a label shows other words with the status's look: an issued certificate's expiry", () => {
+  render(<StatusPill status={statusWords.certificate.issued} label="Expires Mar 12, 2027" />);
+  const pill = screen.getByText("Expires Mar 12, 2027").closest("[data-status]") as HTMLElement;
+  expect(pill.textContent).toBe("Expires Mar 12, 2027");
+  expect(pill.className).toContain("text-status-good-text");
+  expect(pill.querySelector("svg")!.getAttribute("data-shape")).toBe("filled");
 });
 
 test("StatusGlyph: the glyph alone, named by the word, with the word as its tooltip", () => {

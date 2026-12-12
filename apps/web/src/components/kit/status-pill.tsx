@@ -36,13 +36,41 @@ const toneOf: Record<string, Tone> = {
   "bootstrap failed": "critical",
   "disk over 90 %": "warning",
   "memory over 90 %": "warning",
+  // A domain's certificate and its last DNS check (the Domains tab).
+  issued: "good",
+  "renewal failed": "warning",
+  expiring: "warning",
+  "points here": "good",
+  "doesn't reach this instance": "critical",
+  "not found in dns": "critical",
+  "private address": "warning",
+  "check failed": "warning",
+  checking: "neutral",
 };
 
 /** The glyph's shape: each kind of status has its own, so a status never depends on color. */
 export type Shape = "filled" | "busy" | "queued" | "failed" | "unreachable" | "attention" | "hollow";
 
-const busy = new Set(["creating", "updating", "bootstrapping", "removing", "restoring", "backing up", "in progress", "applying"]);
-const attention = new Set(["backup overdue", "disk over 90 %", "memory over 90 %"]);
+const busy = new Set([
+  "creating",
+  "updating",
+  "bootstrapping",
+  "removing",
+  "restoring",
+  "backing up",
+  "in progress",
+  "applying",
+  "checking",
+]);
+const attention = new Set([
+  "backup overdue",
+  "disk over 90 %",
+  "memory over 90 %",
+  "renewal failed",
+  "expiring",
+  "private address",
+  "check failed",
+]);
 
 /** The tone and the shape of a status word, in any case. */
 export function statusLook(status: string): { tone: Tone; shape: Shape } {
@@ -134,14 +162,15 @@ function Glyph({ shape, className }: { shape: Shape; className?: string }) {
  * A status as a glyph and its word, such as "● Running", without a tinted pill:
  * each kind of status has its own shape, and the glyph and the word keep the
  * word's color, never color alone. Pass the word to show, for example
- * `statusWords.server[s.status]`.
+ * `statusWords.server[s.status]`. `label` shows other words in its place, with
+ * the status's look: "Expires Mar 12, 2027" for an issued certificate.
  */
-export function StatusPill({ status }: { status: string }) {
+export function StatusPill({ status, label }: { status: string; label?: string }) {
   const { tone, shape } = statusLook(status);
   return (
     <span data-status className={cn("inline-flex items-center gap-1.5 font-medium whitespace-nowrap", tones[tone].word)}>
       <Glyph shape={shape} className={tones[tone].glyph} />
-      {status}
+      {label ?? status}
     </span>
   );
 }
@@ -203,6 +232,27 @@ export const statusWords = {
     success: "Succeeded",
     failed: "Failed",
   } satisfies Record<Schemas["RunSummaryDto"]["status"], string>,
+  /** An instance's domains run: applying while it runs. */
+  domainsRun: {
+    queued: "Queued",
+    running: "Applying",
+    success: "Applied",
+    failed: "Failed",
+  } satisfies Record<Schemas["DomainsRunDto"]["status"], string>,
+  /** A domain's certificate; an issued one shows its expiry instead. */
+  certificate: {
+    none: "None",
+    issued: "Issued",
+    failed: "Failed",
+  } satisfies Record<Schemas["DomainDto"]["certificate"], string>,
+  /** A domain's last Check DNS: does it reach this instance? */
+  check: {
+    points_here: "Points here",
+    elsewhere: "Doesn't reach this instance",
+    not_found: "Not found in DNS",
+    private: "Private address",
+    error: "Check failed",
+  } satisfies Record<Schemas["DomainCheckDto"]["result"], string>,
 };
 
 /** Every word with a tone of its own: the API's statuses and what needs attention. */

@@ -33,6 +33,11 @@ export function formatBytes(bytes: number): string {
   return `${rounded} ${units[unit]}`;
 }
 
+/** A day, in UTC: "Mar 12, 2027". For dates a few hours never change, such as a certificate's expiry. */
+export function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en", { dateStyle: "medium", timeZone: "UTC" });
+}
+
 /** A moment in UTC, said so: "Dec 8, 2026, 2:14 PM UTC". The server's own zone would vary. */
 export function formatMoment(iso: string): string {
   return `${new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC`;
