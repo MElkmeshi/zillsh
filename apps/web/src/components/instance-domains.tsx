@@ -285,7 +285,7 @@ export function InstanceDomains({
           <div role="status" data-domains-run className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <StatusPill status={statusWords.domainsRun[run.status]} />
             <span className="text-muted-foreground">
-              Applying the domains on {instance.serverName}: certificates and checks show here when it ends.
+              Applying the domains on {instance.serverName}. Certificates show here when it ends.
             </span>
             <Button type="button" variant="link" className="h-auto p-0" onClick={() => setLogOpen((open) => !open)}>
               {logOpen ? "Hide the log" : "Show the log"}

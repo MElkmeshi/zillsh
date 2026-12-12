@@ -78,7 +78,11 @@ test("each tab is its own URL and survives a reload", async ({ page }) => {
     ["Shell", "/shell", () => page.getByRole("region", { name: "Shell" })],
     ["Metrics", "/metrics", () => page.getByRole("group", { name: "Time range" })],
     ["Backups", "/backups", () => page.getByText("No backups yet.").filter({ visible: true })],
-    ["Domains", "/domains", () => page.getByRole("row").filter({ hasText: "shop.zill.test" }).filter({ hasText: "Main" })],
+    [
+      "Domains",
+      "/domains",
+      () => page.getByRole("row").filter({ has: page.getByRole("link", { name: "shop.zill.test", exact: true }) }),
+    ],
     ["Settings", "/settings", () => page.getByRole("region", { name: "Danger zone" })],
     ["Overview", "", () => page.getByRole("region", { name: "Last update" })],
   ];
