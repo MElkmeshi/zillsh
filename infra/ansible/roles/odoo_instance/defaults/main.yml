@@ -41,6 +41,18 @@ odoo_instance_runtime_requirements:
 # Seconds Odoo may take to listen after a start.
 odoo_instance_start_timeout: 180
 
+# How start.yml brings Odoo up: a deploy and instance_configure restart it;
+# instance_start starts it only when it isn't running, so a second run changes nothing.
+odoo_instance_start_state: restarted
+
+# A stopped instance (instance_stop) has its unit disabled, and its site answers every
+# domain with Zillsh's page, status 503. instance_domains reads the unit to know;
+# instance_deploy and instance_configure always run Odoo, so their site serves it.
+odoo_instance_stopped: false
+# Zillsh's page for a stopped instance, the same file for every instance.
+odoo_instance_stopped_page_dir: /opt/zill/www
+odoo_instance_stopped_page: zillsh-stopped.html
+
 # A line feed, for joining lines: in a folded scalar, Jinja's '\n' stays two characters.
 odoo_instance_newline: "\n"
 

@@ -1,0 +1,17 @@
+# Zillsh's page for stopped instances, which a stopped instance's site serves with
+# status 503: one file for every instance on the server, readable by Nginx.
+- name: Create the folder of Zillsh's pages
+  ansible.builtin.file:
+    path: "{{ odoo_instance_stopped_page_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the page of a stopped instance
+  ansible.builtin.copy:
+    src: "{{ odoo_instance_stopped_page }}"
+    dest: "{{ odoo_instance_stopped_page_dir }}/{{ odoo_instance_stopped_page }}"
+    owner: root
+    group: root
+    mode: "0644"

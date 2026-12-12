@@ -1,0 +1,24 @@
+# Writes and loads the instance's Nginx site, for instance_stop (stop_run.yml) and
+# instance_start (start_run.yml): Zillsh's page while odoo_instance_stopped, Odoo
+# otherwise. Each domain that has a certificate keeps HTTPS. It never asks for, renews
+# or deletes a certificate, and never touches domains.txt: a domains run does.
+
+- name: Read the domains' certificates
+  ansible.builtin.import_tasks: read_certificates.yml
+
+- name: Configure the instance's Nginx site
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+    mode: "0644"
+  notify: Reload Nginx
+
+- name: Enable the instance's Nginx site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+    dest: /etc/nginx/sites-enabled/{{ odoo_instance_vhost }}
+    state: link
+  notify: Reload Nginx
+
+- name: Load the instance's Nginx site
+  ansible.builtin.meta: flush_handlers

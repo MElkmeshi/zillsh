@@ -1,9 +1,10 @@
 # Restarts the instance and waits until its login page answers, for instance_deploy
-# (main.yml) and instance_configure (configure.yml). Each reports a failure its own way.
+# (main.yml) and instance_configure (configure.yml); instance_start (start_run.yml)
+# starts it instead, with odoo_instance_start_state. Each reports a failure its own way.
 - name: Start the instance
   ansible.builtin.systemd_service:
     name: "{{ odoo_instance_unit }}"
-    state: restarted
+    state: "{{ odoo_instance_start_state }}"
     enabled: true
 
 - name: Wait for Odoo to listen
