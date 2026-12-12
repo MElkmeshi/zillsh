@@ -41,7 +41,10 @@ An instance's Odoo can be stopped and started without changing anything else. A 
      - Before the home is deleted, move `<home>/data/filestore` to `/opt/zill/removed/<id>-<yyyymmdd>/filestore` (`root:root`, 0700, with the same suffix rule).
      - Return the path in the result.
    - The result's new fields are `kept_database` and `kept_filestore`, each null when nothing was kept.
-4. **`server-layout.md`:**
+4. **T-087's two follow-ups:**
+   - **A domain of up to 253 characters passes `nginx -t`.** Today 111 characters fail with bucket 128. Raise `server_names_hash_bucket_size` in the nginx role's defaults; T-087 found 320 fits 253.
+   - **One sentence in `playbook-contract.md`'s `server_bootstrap` section** naming the two files T-087 adds: the default HTTPS site and the server-name hash file.
+5. **`server-layout.md`:**
    - `/opt/zill/removed/`
    - the renamed databases
    - the stopped site
@@ -59,7 +62,8 @@ An instance's Odoo can be stopped and started without changing anything else. A 
    - **A second instance removed with no options** deletes everything, as today.
 
    Paste the trimmed outputs into the Notes.
-3. **`instance-jobs.spec.ts` passes once,** unchanged, on 24.04.
+3. **By hand:** a domain of 253 characters passes `nginx -t` after a bootstrap, and a second bootstrap gives `changed=0`.
+4. **`instance-jobs.spec.ts` passes once,** unchanged, on 24.04.
 
 ## Out of scope
 
