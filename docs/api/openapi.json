@@ -1325,6 +1325,7 @@
                 "instance",
                 "repository",
                 "settings",
+                "domains",
                 "backup",
                 "restore",
                 "server",
@@ -1346,6 +1347,9 @@
                 "settings.queued",
                 "settings.applied",
                 "settings.failed",
+                "domains.queued",
+                "domains.applied",
+                "domains.failed",
                 "backup.queued",
                 "backup.succeeded",
                 "backup.failed",
@@ -2843,7 +2847,7 @@
         },
         "responses": {
           "200": {
-            "description": "The instance, and the update a change queued. Before an update created the database, a change waits for the one that will",
+            "description": "The instance, and the update a change queued. Before an update created the database, a change waits for the one that will. Domains are changed under /domains",
             "content": {
               "application/json": {
                 "schema": {
@@ -2852,6 +2856,9 @@
               }
             }
           },
+          "400": {
+            "description": "An unknown field, domain included since T-084"
+          },
           "403": {
             "description": "Developers; and admins, for Production"
           },
@@ -2859,7 +2866,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "The host name is taken, there is no base domain for the default one, or the instance is being removed"
+            "description": "The instance is being removed"
           }
         },
         "security": [
@@ -3988,6 +3995,406 @@
         ]
       }
     },
+    "/teams/{teamId}/instances/{instanceId}/domains": {
+      "get": {
+        "operationId": "DomainsController_list",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "k3x9m2pa",
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The domains, main first, and the instance's latest domains run. Every role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team, or not one of this instance's domains"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      },
+      "post": {
+        "operationId": "DomainsController_add",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "k3x9m2pa",
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDomainDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added, serving or redirecting, and the domains run that applies it: the site, then its certificate with Let’s Encrypt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainChangeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "name is not a host name"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or not one of this instance's domains"
+          },
+          "409": {
+            "description": "The name is a domain of an instance already, or the instance has 20 domains: a plain message, without code. code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/domains/{domainId}": {
+      "patch": {
+        "operationId": "DomainsController_change",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "k3x9m2pa",
+              "type": "string"
+            }
+          },
+          {
+            "name": "domainId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeDomainDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed, and the domains run that applies it. Making a domain main changes the instance's host name at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainChangeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "redirect true for the main domain, or main false for it: make another domain main instead"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or not one of this instance's domains"
+          },
+          "409": {
+            "description": "code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      },
+      "delete": {
+        "operationId": "DomainsController_remove",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "k3x9m2pa",
+              "type": "string"
+            }
+          },
+          {
+            "name": "domainId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed, and the domains run that takes it off the site and deletes its certificate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainRunDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The main domain: make another domain main first"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or not one of this instance's domains"
+          },
+          "409": {
+            "description": "code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/domains/{domainId}/renew": {
+      "post": {
+        "operationId": "DomainsController_renew",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "k3x9m2pa",
+              "type": "string"
+            }
+          },
+          {
+            "name": "domainId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The domains run that renews its certificate now, or gets a first one. Let's Encrypt allows about 5 a week for one name; its refusal becomes certificateError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainRunDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The team doesn't use Let's Encrypt"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or not one of this instance's domains"
+          },
+          "409": {
+            "description": "code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap. no_database: no update has created its database yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/domains/{domainId}/check": {
+      "post": {
+        "operationId": "DomainsController_check",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "k3x9m2pa",
+              "type": "string"
+            }
+          },
+          {
+            "name": "domainId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Check DNS, for every role: Zillsh fetches http://<domain>/.well-known/zillsh-check and compares the answer with the instance’s id. Answers in at most 10 s, with the check stored on the domain; queues nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team, or not one of this instance's domains"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
     "/webhooks/repositories/{repositoryId}": {
       "post": {
         "operationId": "WebhooksController_receive",
@@ -4634,6 +5041,8 @@
                 "restore_failed",
                 "restore_succeeded",
                 "removal_failed",
+                "domains_failed",
+                "certificate_expiring",
                 "bootstrap_failed",
                 "server_ready",
                 "server_problems"
@@ -4715,6 +5124,8 @@
                 "restore_failed",
                 "restore_succeeded",
                 "removal_failed",
+                "domains_failed",
+                "certificate_expiring",
                 "bootstrap_failed",
                 "server_ready",
                 "server_problems"
@@ -4768,6 +5179,8 @@
                 "restore_failed",
                 "restore_succeeded",
                 "removal_failed",
+                "domains_failed",
+                "certificate_expiring",
                 "bootstrap_failed",
                 "server_ready",
                 "server_problems"
@@ -4847,6 +5260,8 @@
                 "restore_failed",
                 "restore_succeeded",
                 "removal_failed",
+                "domains_failed",
+                "certificate_expiring",
                 "bootstrap_failed",
                 "server_ready",
                 "server_problems"
@@ -5281,6 +5696,9 @@
               "settings.queued",
               "settings.applied",
               "settings.failed",
+              "domains.queued",
+              "domains.applied",
+              "domains.failed",
               "backup.queued",
               "backup.succeeded",
               "backup.failed",
@@ -6012,15 +6430,17 @@
           "domain": {
             "type": "string",
             "nullable": true,
-            "description": "Its own host name, null for the default"
+            "description": "The main domain when it isn't <name>.<the team's base domain>, else null"
           },
           "hostname": {
             "type": "string",
-            "example": "shop.zill.test"
+            "example": "shop.zill.test",
+            "description": "The main domain"
           },
           "url": {
             "type": "string",
-            "example": "https://shop.zill.test"
+            "example": "https://shop.zill.test",
+            "description": "The main domain's URL: https once its certificate is issued, with Let's Encrypt on; http before"
           },
           "memoryUsed": {
             "type": "number",
@@ -6110,7 +6530,7 @@
             "type": "string",
             "nullable": true,
             "example": "shop.example.com",
-            "description": "Its own host name, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have"
+            "description": "Its main domain, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have. Later, domains are managed under /domains"
           },
           "production": {
             "type": "boolean",
@@ -6376,15 +6796,17 @@
           "domain": {
             "type": "string",
             "nullable": true,
-            "description": "Its own host name, null for the default"
+            "description": "The main domain when it isn't <name>.<the team's base domain>, else null"
           },
           "hostname": {
             "type": "string",
-            "example": "shop.zill.test"
+            "example": "shop.zill.test",
+            "description": "The main domain"
           },
           "url": {
             "type": "string",
-            "example": "https://shop.zill.test"
+            "example": "https://shop.zill.test",
+            "description": "The main domain's URL: https once its certificate is issued, with Let's Encrypt on; http before"
           },
           "memoryUsed": {
             "type": "number",
@@ -6531,11 +6953,6 @@
       "UpdateInstanceDto": {
         "type": "object",
         "properties": {
-          "domain": {
-            "type": "string",
-            "nullable": true,
-            "description": "Owners and admins. Its own host name, or null for <name>.<the team's base domain>. Queues an update"
-          },
           "production": {
             "type": "boolean",
             "description": "Owners only. Queues an update"
@@ -7511,6 +7928,250 @@
           "error",
           "message",
           "errors"
+        ]
+      },
+      "DomainCheckDto": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "points_here",
+              "elsewhere",
+              "not_found",
+              "private",
+              "error"
+            ],
+            "description": "points_here: the domain answers with this instance's id. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message"
+          },
+          "addresses": {
+            "example": [
+              "203.0.113.5"
+            ],
+            "description": "The addresses DNS gave. Empty for not_found and private, and when DNS did not answer",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "example": "Another site answers at this domain (HTTP 404).",
+            "description": "One plain sentence: what answered instead, or what went wrong. Null for points_here and not_found"
+          }
+        },
+        "required": [
+          "result",
+          "addresses",
+          "message"
+        ]
+      },
+      "DomainDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instanceId": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "name": {
+            "type": "string",
+            "example": "www.shop.example.com"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "The main domain: the instance's host name and URL. Exactly one per instance"
+          },
+          "redirect": {
+            "type": "boolean",
+            "description": "A 301 to the main domain with the same path; otherwise it serves Odoo. Always false for the main domain"
+          },
+          "certificate": {
+            "type": "string",
+            "enum": [
+              "none",
+              "issued",
+              "failed"
+            ],
+            "description": "As the last update or domains run reported it. issued: served over HTTPS. failed: the last attempt failed, see certificateError; served over HTTP. none: no certificate (always without Let's Encrypt)"
+          },
+          "certificateExpiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "The certificate's expiry: from the last run, then as the daily probe reads it from the domain"
+          },
+          "certificateError": {
+            "type": "string",
+            "nullable": true,
+            "example": "DNS problem: NXDOMAIN looking up A for shop.acme.test - check that a DNS record exists for this domain",
+            "description": "certbot's error, as text. With failed: why there is no certificate. With issued: a renewal failed, and the previous certificate stays"
+          },
+          "check": {
+            "nullable": true,
+            "description": "The last Check DNS; null before the first",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DomainCheckDto"
+              }
+            ]
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "instanceId",
+          "name",
+          "main",
+          "redirect",
+          "certificate",
+          "certificateExpiresAt",
+          "certificateError",
+          "check",
+          "checkedAt",
+          "createdAt"
+        ]
+      },
+      "DomainsRunDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The run's id: its log is the server's run"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why it failed, as the playbook said, for a failed run; otherwise null. A certificate that fails doesn't fail the run"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "createdAt",
+          "finishedAt",
+          "error"
+        ]
+      },
+      "DomainsDto": {
+        "type": "object",
+        "properties": {
+          "domains": {
+            "description": "Main first, then in the order they were added. At most 20",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DomainDto"
+            }
+          },
+          "run": {
+            "nullable": true,
+            "description": "The instance's latest domains run, whatever its status; null before the first",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DomainsRunDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "domains",
+          "run"
+        ]
+      },
+      "NewDomainDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "www.shop.example.com",
+            "description": "A host name of two labels or more, stored lower-case. Unique across Zillsh. No wildcards"
+          },
+          "redirect": {
+            "type": "boolean",
+            "default": false,
+            "description": "true: a 301 to the main domain, with the same path. false: it serves Odoo"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "DomainChangeDto": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "$ref": "#/components/schemas/DomainDto"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The queued domains run that applies it. Null when nothing changed, or before an update created the database: that update applies it"
+          }
+        },
+        "required": [
+          "domain",
+          "runId"
+        ]
+      },
+      "ChangeDomainDto": {
+        "type": "object",
+        "properties": {
+          "main": {
+            "type": "boolean",
+            "description": "true makes it the main domain: the instance's host name, serving. The former main domain stays, serving. false is refused on the main domain"
+          },
+          "redirect": {
+            "type": "boolean",
+            "description": "true: a 301 to the main domain. Refused on the main domain, which always serves"
+          }
+        }
+      },
+      "DomainRunDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The queued domains run. Null for a removal before an update created the database"
+          }
+        },
+        "required": [
+          "runId"
         ]
       },
       "WebhookResultDto": {
