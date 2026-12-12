@@ -230,7 +230,8 @@ describe('instance tools on a server', () => {
       expect((await viaNginx(hostname)).status).toBe(503);
       expect(
         await onServer(
-          `systemctl is-enabled zill-odoo@${id}.service 2>/dev/null; true`,
+          // As root: the management user has no bus of its own on the test server.
+          `sudo -n systemctl is-enabled zill-odoo@${id}.service 2>/dev/null; true`,
         ),
       ).toBe('disabled');
       expect(await activity(id, 'instance.stopped')).toBe(
