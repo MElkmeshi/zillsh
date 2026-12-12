@@ -44,6 +44,7 @@ import {
   ChangeRepositoryDto,
   CopyDto,
   CreatedInstanceDto,
+  DatabaseDto,
   DetachedDto,
   InstanceChangeDto,
   InstanceConflictDto,
@@ -59,6 +60,7 @@ import {
   RepositoryOrderDto,
   RepositoryOrderResultDto,
   RestartDto,
+  StopStartDto,
   UpdateDto,
   UpdateInstanceDto,
   UpdateLogDto,
@@ -143,7 +145,8 @@ export class InstancesController {
     description: 'Developers; and admins, for Production',
   })
   @ApiConflictResponse({
-    description: 'The instance is being removed',
+    description:
+      'The instance is being removed. code stopped: a change that queues an update, on a stopped instance',
   })
   change(
     @CurrentMembership() me: Membership,
@@ -160,27 +163,39 @@ export class InstancesController {
   @ApiAcceptedResponse({
     type: RemovalDto,
     description:
-      'Being removed from its server; then it is deleted with its repositories and updates',
+      'Being removed from its server, after its final backup when asked; then it is deleted with its repositories and updates. Activity names where the kept database and filestore went',
   })
   @ApiBadRequestResponse({
     description:
-      "A production instance without confirmName equal to the instance's name",
+      "A production instance without confirmName equal to the instance's name; finalBackup with deleteBackups, or without the team's backup storage",
   })
   @ApiForbiddenResponse({
     description: 'Developers; and admins, for a production instance',
   })
-  @ApiConflictResponse({ description: 'Already being removed' })
+  @ApiConflictResponse({
+    type: InstanceConflictDto,
+    description:
+      'Already being removed (no code). code no_database: finalBackup on an instance without a database. server_not_ready: its server is new',
+  })
   remove(
     @CurrentMembership() me: Membership,
     @Param('instanceId') instanceId: string,
     @Body() body: RemoveInstanceDto,
   ): Promise<RemovalDto> {
-    return this.instances.remove(
-      me.teamId,
-      instanceId,
-      body.confirmName,
-      actor(me),
-    );
+    return this.instances.remove(me.teamId, instanceId, body, actor(me));
+  }
+
+  @Get(':instanceId/database')
+  @ApiOkResponse({
+    type: DatabaseDto,
+    description:
+      'How to reach its database, and its daily sizes of the last 30 days. Every role',
+  })
+  database(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+  ): Promise<DatabaseDto> {
+    return this.instances.database(me.teamId, instanceId);
   }
 
   @Get(':instanceId/repositories')
@@ -368,7 +383,7 @@ export class InstancesController {
   })
   @ApiConflictResponse({
     description:
-      'Being removed, or its database is being created by an update not finished yet',
+      'Being removed, or its database is being created by an update not finished yet. code stopped: it is stopped, start it first',
   })
   @ApiForbiddenResponse({ description: 'Developers' })
   updateNow(
@@ -395,7 +410,7 @@ export class InstancesController {
   @ApiConflictResponse({
     type: InstanceConflictDto,
     description:
-      'code busy: something runs on the instance (an update, a settings change, a restart, a backup, a restore). no_database: no update has created its database yet. removing: it is being removed',
+      'code busy: something runs on the instance (an update, a settings change, a restart, a stop or start, a domains run, a backup, a restore). no_database: no update has created its database yet. removing: it is being removed. stopped: it is stopped, start it first',
   })
   @ApiForbiddenResponse({ description: 'Developers' })
   restart(
@@ -403,6 +418,48 @@ export class InstancesController {
     @Param('instanceId') instanceId: string,
   ): Promise<RestartDto> {
     return this.settings.restart(me.teamId, instanceId, me.userId);
+  }
+
+  @Post(':instanceId/stop')
+  @HttpCode(202)
+  @TeamRoles(...rolesFor('change'))
+  @ApiAcceptedResponse({
+    type: StopStartDto,
+    description:
+      "Stop, for the roles of Restart: the instance_stop run, which shuts Odoo down and disables its unit, so a reboot doesn't start it, and makes its site answer every domain with Zillsh's 503 page. The instance is stopped once the run succeeds: instance.stopped, or instance.stop_failed",
+  })
+  @ApiConflictResponse({
+    type: InstanceConflictDto,
+    description:
+      'code stopped: it is stopped already. busy, no_database, removing and server_not_ready: as for a restart',
+  })
+  @ApiForbiddenResponse({ description: 'Developers' })
+  stop(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+  ): Promise<StopStartDto> {
+    return this.settings.stop(me.teamId, instanceId, me.userId);
+  }
+
+  @Post(':instanceId/start')
+  @HttpCode(202)
+  @TeamRoles(...rolesFor('change'))
+  @ApiAcceptedResponse({
+    type: StopStartDto,
+    description:
+      "Start, for the roles of Restart: the instance_start run, which serves Odoo again, enables and starts its unit and waits for Odoo. The instance is running once the run succeeds (instance.started); a stopped one is running after a failed run too (instance.start_failed), unless the server couldn't be reached. On an instance that isn't stopped, it makes sure Odoo runs, without restarting it; a failed run leaves its status",
+  })
+  @ApiConflictResponse({
+    type: InstanceConflictDto,
+    description:
+      'code busy, no_database, removing and server_not_ready: as for a restart',
+  })
+  @ApiForbiddenResponse({ description: 'Developers' })
+  start(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+  ): Promise<StopStartDto> {
+    return this.settings.start(me.teamId, instanceId, me.userId);
   }
 
   @Post(':instanceId/copy')
@@ -415,7 +472,7 @@ export class InstancesController {
   })
   @ApiConflictResponse({
     description:
-      'This instance is production, or the source is on another server, runs another version or has no database',
+      'This instance is production, or the source is on another server, runs another version or has no database. code stopped: this instance is stopped, start it first',
   })
   @ApiForbiddenResponse({ description: 'Developers' })
   copy(

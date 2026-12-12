@@ -24,11 +24,13 @@ import {
   updateLink,
   updateSubject,
 } from '../../modules/instances/views.js';
+import { Backup } from '../../modules/backups/entities.js';
 import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
 import { Team } from '../../modules/teams/entities.js';
 import type { InstanceRemoveJob, InstanceUpdateJob } from '../jobs.js';
+import { InstanceBackup } from './backup-jobs.js';
 import { PlaybookRuns } from './playbook-runs.js';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null);
@@ -97,12 +99,16 @@ export class InstanceUpdate {
     }
     const changed = () =>
       this.activity.changed(team.id, { kind: 'instance', id: instance.id });
-    if (instance.status === 'removing') {
+    // instance_deploy would start a stopped instance (T-089). The API stores
+    // no update for one; this holds whatever path gets one here.
+    if (instance.status === 'removing' || instance.status === 'stopped') {
       await this.dataSource.query(
         'UPDATE runs SET log = log || $2 WHERE id = $1',
         [
           runId,
-          'Zillsh: the instance is being removed, so this update did not run.\n',
+          instance.status === 'removing'
+            ? 'Zillsh: the instance is being removed, so this update did not run.\n'
+            : 'Zillsh: the instance is stopped, so this update did not run. Start it first.\n',
         ],
       );
       await this.runs.finish(runId, { ok: false, unreachable: false });
@@ -334,7 +340,12 @@ export class InstanceUpdate {
   }
 }
 
-/** instance.remove: removes an instance from its server, then forgets it with its repositories and updates. */
+/**
+ * instance.remove: removes an instance from its server, then forgets it with
+ * its repositories and updates. Its choices (T-089): a final backup first,
+ * which stops the removal when it fails; the database and the filestore kept
+ * on the server; the instance's backups deleted once it is gone.
+ */
 @Injectable()
 export class InstanceRemove {
   constructor(
@@ -342,9 +353,11 @@ export class InstanceRemove {
     private readonly runs: PlaybookRuns,
     private readonly alerts: AlertsService,
     private readonly activity: ActivityService,
+    private readonly backups: InstanceBackup,
   ) {}
 
-  async run({ instanceId, runId }: InstanceRemoveJob): Promise<void> {
+  async run(job: InstanceRemoveJob): Promise<void> {
+    const { instanceId, runId } = job;
     const claimed = await this.runs.claim(runId);
     if (!claimed) return;
     const db = this.dataSource.manager;
@@ -352,20 +365,11 @@ export class InstanceRemove {
     const server =
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
     if (!instance || !server) {
+      // Its backup has nothing to copy: it fails, and no longer waits.
+      if (job.finalBackupId) await this.finalBackup(job.finalBackupId);
       await this.runs.finish(runId, { ok: !instance, unreachable: false }); // already gone: nothing to do
       return;
     }
-
-    const outcome = await this.runs.execute(
-      runId,
-      server,
-      'instance_remove',
-      () => ({
-        zill_instance_id: instance.id,
-        zill_hostname: instance.hostname,
-      }),
-    );
-    await this.runs.finish(runId, outcome);
     const { teamId } = instance;
     const record = (
       kind: 'instance.removed' | 'instance.removal_failed',
@@ -381,6 +385,49 @@ export class InstanceRemove {
         serverId: server.id,
         actorId: claimed.actorId,
       });
+    const note = (line: string) =>
+      this.dataSource.query('UPDATE runs SET log = log || $2 WHERE id = $1', [
+        runId,
+        `Zillsh: ${line}\n`,
+      ]);
+
+    // The final backup, on this job's turn on the server: nothing runs
+    // between it and the removal.
+    if (job.finalBackupId && !(await this.finalBackup(job.finalBackupId))) {
+      await note(
+        `the final backup failed, so ${instance.name} was not removed. It stays as it was.`,
+      );
+      await this.runs.finish(runId, { ok: false, unreachable: false });
+      await this.dataSource.query(
+        `UPDATE instances SET status = $3
+         WHERE id = $1 AND removal_run_id = $2 AND status = 'removing'`,
+        [instance.id, runId, job.statusBefore ?? 'running'],
+      );
+      await this.activity.changed(teamId, {
+        kind: 'instance',
+        id: instance.id,
+      });
+      await record(
+        'instance.removal_failed',
+        `Removal of ${instance.name} stopped: its final backup failed. It stays as it was`,
+        instanceLink(teamId, instance.id),
+      );
+      return;
+    }
+
+    const outcome = await this.runs.execute(
+      runId,
+      server,
+      'instance_remove',
+      () => ({
+        zill_instance_id: instance.id,
+        zill_hostname: instance.hostname,
+        ...(job.keepDatabase && { zill_keep_database: true }),
+        ...(job.keepFilestore && { zill_keep_filestore: true }),
+      }),
+    );
+    await this.runs.finish(runId, outcome);
+    const kept = keptParts(outcome.result);
     if (!outcome.ok) {
       // Partly removed, maybe: removing it again finishes the job.
       await db.update(Instance, instance.id, { status: 'failed' });
@@ -396,9 +443,48 @@ export class InstanceRemove {
       );
       return;
     }
-    // Its repositories and updates go with it (ON DELETE CASCADE); its backups stay.
+    if (kept.length)
+      await note(`${instance.name} removed: ${kept.join('; ')}.`);
+    // Before the instance goes, while its backups still name it.
+    let deleted = '';
+    if (job.deleteBackups)
+      deleted = await this.backups.deleteOf(instance.id, teamId).then(
+        (count) => `its ${count} backup(s) deleted`,
+        (error: Error) =>
+          `its backups not deleted: ${error.message}. They stay in the list`,
+      );
+    if (deleted) await note(`${instance.name}: ${deleted}.`);
+    // Its repositories, updates and size readings go with it (ON DELETE
+    // CASCADE); its backups stay unless deleted above.
     await db.delete(Instance, instance.id);
     await this.activity.changed(teamId, { kind: 'instance', id: instance.id });
-    await record('instance.removed', `${instance.name} removed`, null);
+    await record(
+      'instance.removed',
+      [`${instance.name} removed`, ...kept, deleted].filter(Boolean).join('; '),
+      null,
+    );
   }
+
+  /** Runs the removal's final backup; whether it succeeded. */
+  private async finalBackup(backupId: string): Promise<boolean> {
+    const db = this.dataSource.manager;
+    const backup = await db.findOneBy(Backup, { id: backupId });
+    if (!backup?.runId) return false;
+    await this.backups.run({ backupId, runId: backup.runId });
+    return (await db.findOneBy(Backup, { id: backupId }))?.status === 'success';
+  }
+}
+
+/**
+ * What instance_remove's result says it kept, as Activity and the run's log
+ * name it: "database kept as zill_k3x9m2pa_removed_20261213, owned by
+ * postgres", "filestore kept in /opt/zill/removed/…/filestore, owned by root".
+ */
+export function keptParts(result?: Record<string, unknown>): string[] {
+  const database = text(result?.kept_database);
+  const filestore = text(result?.kept_filestore);
+  return [
+    ...(database ? [`database kept as ${database}, owned by postgres`] : []),
+    ...(filestore ? [`filestore kept in ${filestore}, owned by root`] : []),
+  ];
 }

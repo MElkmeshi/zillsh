@@ -62,17 +62,20 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 |---|---|---|
 | `update.queued` | api: a click (actor), a push (no actor; the message names the repository and the commit), or a change that queues one (domain, Production, a repository detached, reordered or its branch changed) | instance, server; the copy's source as related |
 | `update.started`, `update.succeeded`, `update.failed` | engine: the update's run | instance, server; the copy's source as related. The update that creates the database records `instance.created` instead of `update.succeeded` |
+| `update.skipped` | api: a push to a stopped instance, which queues nothing (no actor). "Push to acme/addons (abc1234) skipped: shop is stopped" | instance, server |
 | `instance.created` | engine: the first database exists | instance, server |
 | `instance.production_changed` | api: an owner switched Production (actor) | instance, server |
 | `instance.restarted`, `instance.restart_failed` | engine: the restart's `instance_configure` run (the actor who clicked Restart) | instance, server |
+| `instance.stopped`, `instance.stop_failed` | engine: the `instance_stop` run (the actor who clicked Stop). "Stop of shop succeeded", "Stop of shop failed" | instance, server |
+| `instance.started`, `instance.start_failed` | engine: the `instance_start` run (the actor who clicked Start). "Start of shop succeeded", "Start of shop failed" | instance, server |
 | `instance.removal_queued` | api | instance, server |
-| `instance.removed`, `instance.removal_failed` | engine | instance, server |
+| `instance.removed`, `instance.removal_failed` | engine. `instance.removed` names what the removal kept and deleted: "shop removed; database kept as zill_k3x9m2pa_removed_20261213, owned by postgres; filestore kept in /opt/zill/removed/k3x9m2pa-20261213/filestore, owned by root; its 3 backup(s) deleted". A final backup that failed: `instance.removal_failed` "Removal of shop stopped: its final backup failed. It stays as it was" | instance, server |
 | `repository.attached`, `repository.detached` | api (actor) | instance, server |
 | `settings.queued` | api: an owner or admin saved a new version of `odoo.conf` or `requirements.txt` (actor). The message names the file: "Change to odoo.conf of shop queued" | instance, server |
 | `settings.applied`, `settings.failed` | engine: the version's `instance_configure` run (the actor who saved it) | instance, server |
 | `domains.queued` | api: an owner or admin added, changed or removed a domain, asked to renew its certificate, or applied the domains again (actor). The message names the change: "Domain www.acme.test added to shop", "Main domain of shop now www.acme.test", "Certificate renewal of www.acme.test queued for shop", "Domains run of shop queued"; before the instance has a database it ends ": the update that creates its database applies it" | instance, server |
 | `domains.applied`, `domains.failed` | engine: the instance's `instance_domains` run (the actor who changed the domains). "Domains of shop applied", with ", 2 certificates failed" when some failed (the run still succeeded); "Applying the domains of shop failed" | instance, server |
-| `backup.queued` | api: a click (actor) or the schedule (no actor) | instance, server |
+| `backup.queued` | api: a click (actor), the schedule (no actor), or a removal with a final backup (actor: "Final backup of shop queued, before its removal") | instance, server |
 | `backup.succeeded`, `backup.failed` | engine | the same |
 | `restore.queued` | api | the target instance and its server; the backup's instance as related, when it is another |
 | `restore.succeeded`, `restore.failed` | engine | the same |
@@ -84,7 +87,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `member.joined` | api: an invite accepted (the actor is the new member) | none |
 | `member.removed` | api: removed, or left (the actor is who removed them) | none |
 
-**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `update.succeeded`, `update.failed`, `instance.created`, `instance.restarted`, `instance.restart_failed`, `settings.applied`, `settings.failed`, `domains.applied`, `domains.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds, and the echoes of a click (`instance.production_changed`, `repository.attached`, `repository.detached`, `server.edited`), update the page and toast nothing.
+**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `update.succeeded`, `update.failed`, `instance.created`, `instance.restarted`, `instance.restart_failed`, `instance.stopped`, `instance.stop_failed`, `instance.started`, `instance.start_failed`, `settings.applied`, `settings.failed`, `domains.applied`, `domains.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds, `update.skipped`, and the echoes of a click (`instance.production_changed`, `repository.attached`, `repository.detached`, `server.edited`), update the page and toast nothing.
 
 ### Changed
 
@@ -92,13 +95,13 @@ A `changed` frame says "refetch what shows this". It carries no id and is never 
 
 | `kind` | `id` is | Sent when |
 |---|---|---|
-| `instance` | the instance's id | its status changes (engine), its main domain or Production changes, or its removal or a restart is queued (api), or a settings, restart or domains run ended (engine: `managedConf` may have changed, and the URL turns `https` once the main domain has its certificate) |
+| `instance` | the instance's id | its status changes (engine), its main domain or Production changes, or its removal, a restart, a Stop or a Start is queued (api), or a settings, restart, Stop, Start or domains run ended (engine: `managedConf` may have changed, and the URL turns `https` once the main domain has its certificate) |
 | `domains` | the instance's id | its domains change, a domains run is queued or ends, an update or settings run recorded certificates, or Check DNS or the daily probe stored something: refetch `…/instances/:id/domains` |
 | `update` | the update's id, with `instanceId` | its current step changes, at most every 3 s (engine) |
 | `repository` | the repository's id, with `instanceId` | it is attached, changed, reordered or detached (api), or an update deployed it (engine) |
 | `settings` | the settings version's id, with `instanceId` | a version of `odoo.conf` or `requirements.txt` is saved (api), or its run applied it or failed (engine): refetch the instance's settings files |
 | `server` | the server's id | its status changes during a bootstrap (engine), or it is edited (api) |
-| `backup` | the backup's id | its status changes (engine) |
+| `backup` | the backup's id | its status changes (engine), or a removal deleted it (engine, T-089) |
 | `notification` | the notification's id | a notification for the bell is raised: refresh the bell. Never for a success, which reaches destinations only |
 | `member` | the user's id | a member is removed or leaves |
 

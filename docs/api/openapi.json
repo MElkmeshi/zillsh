@@ -1335,10 +1335,15 @@
                 "update.started",
                 "update.succeeded",
                 "update.failed",
+                "update.skipped",
                 "instance.created",
                 "instance.production_changed",
                 "instance.restarted",
                 "instance.restart_failed",
+                "instance.stopped",
+                "instance.stop_failed",
+                "instance.started",
+                "instance.start_failed",
                 "instance.removal_queued",
                 "instance.removed",
                 "instance.removal_failed",
@@ -2660,6 +2665,7 @@
                 "creating",
                 "updating",
                 "running",
+                "stopped",
                 "failed",
                 "removing"
               ]
@@ -2866,7 +2872,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "The instance is being removed"
+            "description": "The instance is being removed. code stopped: a change that queues an update, on a stopped instance"
           }
         },
         "security": [
@@ -2911,7 +2917,7 @@
         },
         "responses": {
           "202": {
-            "description": "Being removed from its server; then it is deleted with its repositories and updates",
+            "description": "Being removed from its server, after its final backup when asked; then it is deleted with its repositories and updates. Activity names where the kept database and filestore went",
             "content": {
               "application/json": {
                 "schema": {
@@ -2921,7 +2927,7 @@
             }
           },
           "400": {
-            "description": "A production instance without confirmName equal to the instance's name"
+            "description": "A production instance without confirmName equal to the instance's name; finalBackup with deleteBackups, or without the team's backup storage"
           },
           "403": {
             "description": "Developers; and admins, for a production instance"
@@ -2930,7 +2936,61 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "Already being removed"
+            "description": "Already being removed (no code). code no_database: finalBackup on an instance without a database. server_not_ready: its server is new",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/database": {
+      "get": {
+        "operationId": "InstancesController_database",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How to reach its database, and its daily sizes of the last 30 days. Every role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
           }
         },
         "security": [
@@ -3541,7 +3601,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "Being removed, or its database is being created by an update not finished yet"
+            "description": "Being removed, or its database is being created by an update not finished yet. code stopped: it is stopped, start it first"
           }
         },
         "security": [
@@ -3658,7 +3718,127 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "code busy: something runs on the instance (an update, a settings change, a restart, a backup, a restore). no_database: no update has created its database yet. removing: it is being removed",
+            "description": "code busy: something runs on the instance (an update, a settings change, a restart, a stop or start, a domains run, a backup, a restore). no_database: no update has created its database yet. removing: it is being removed. stopped: it is stopped, start it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/stop": {
+      "post": {
+        "operationId": "InstancesController_stop",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Stop, for the roles of Restart: the instance_stop run, which shuts Odoo down and disables its unit, so a reboot doesn't start it, and makes its site answer every domain with Zillsh's 503 page. The instance is stopped once the run succeeds: instance.stopped, or instance.stop_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopStartDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "code stopped: it is stopped already. busy, no_database, removing and server_not_ready: as for a restart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/start": {
+      "post": {
+        "operationId": "InstancesController_start",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Start, for the roles of Restart: the instance_start run, which serves Odoo again, enables and starts its unit and waits for Odoo. The instance is running once the run succeeds (instance.started); a stopped one is running after a failed run too (instance.start_failed), unless the server couldn't be reached. On an instance that isn't stopped, it makes sure Odoo runs, without restarting it; a failed run leaves its status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopStartDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "code busy, no_database, removing and server_not_ready: as for a restart",
             "content": {
               "application/json": {
                 "schema": {
@@ -3728,7 +3908,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "This instance is production, or the source is on another server, runs another version or has no database"
+            "description": "This instance is production, or the source is on another server, runs another version or has no database. code stopped: this instance is stopped, start it first"
           }
         },
         "security": [
@@ -4505,9 +4685,32 @@
             "name": "lines",
             "required": false,
             "in": "query",
-            "description": "1 to 2000, 200 when left out",
+            "description": "200 when left out, or 2000 with before",
             "schema": {
+              "minimum": 1,
+              "maximum": 2000,
               "type": "number"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "description": "The lines before this cursor, a previous answer's cursor, URL-encoded",
+            "schema": {
+              "maxLength": 256,
+              "type": "string"
+            }
+          },
+          {
+            "name": "grep",
+            "required": false,
+            "in": "query",
+            "description": "Only lines matching it, searched on the server (journalctl --grep): a regular expression, case-insensitive when all lowercase. 400 when it is not a valid one",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 200,
+              "type": "string"
             }
           },
           {
@@ -4522,7 +4725,7 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "The newest lines, or with before the ones before them. Every role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4531,11 +4734,70 @@
               }
             }
           },
+          "400": {
+            "description": "A parameter out of its limits; grep not a valid regular expression; before not a cursor of this instance's log"
+          },
           "404": {
             "description": "Not in your team, or no such instance"
           },
           "503": {
             "description": "The server could not be reached"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devtools"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/log/download": {
+      "get": {
+        "operationId": "DevtoolsController_downloadLog",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "range",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d"
+              ]
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The log of the last hour, day or week as a file (Content-Disposition: attachment; filename=\"<name>-<range>.log\"), oldest line first. At most 50 MB: a longer one ends with a line saying it stopped there. Every role"
+          },
+          "400": {
+            "description": "range is not 1h, 24h or 7d"
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
           }
         },
         "security": [
@@ -4707,6 +4969,9 @@
           },
           "404": {
             "description": "Not in your team, or no such instance"
+          },
+          "409": {
+            "description": "code stopped: the instance is stopped, start it first. Without a code: its server has no trusted host key yet"
           },
           "429": {
             "description": "Too many shells are open"
@@ -5745,10 +6010,15 @@
               "update.started",
               "update.succeeded",
               "update.failed",
+              "update.skipped",
               "instance.created",
               "instance.production_changed",
               "instance.restarted",
               "instance.restart_failed",
+              "instance.stopped",
+              "instance.stop_failed",
+              "instance.started",
+              "instance.start_failed",
               "instance.removal_queued",
               "instance.removed",
               "instance.removal_failed",
@@ -6457,6 +6727,7 @@
               "creating",
               "updating",
               "running",
+              "stopped",
               "failed",
               "removing"
             ]
@@ -6823,6 +7094,7 @@
               "creating",
               "updating",
               "running",
+              "stopped",
               "failed",
               "removing"
             ]
@@ -7049,6 +7321,26 @@
             "type": "string",
             "example": "shop",
             "description": "Required to remove a production instance: its name, typed to confirm. Other instances need nothing"
+          },
+          "keepDatabase": {
+            "type": "boolean",
+            "default": false,
+            "description": "Keep the database: renamed zill_<id>_removed_<yyyymmdd>, owned by postgres, so no instance can use it. Its role is still dropped"
+          },
+          "keepFilestore": {
+            "type": "boolean",
+            "default": false,
+            "description": "Keep the filestore: moved to /opt/zill/removed/<id>-<yyyymmdd>/filestore, root's, mode 0700. The rest of the home is still deleted"
+          },
+          "finalBackup": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take a backup first, to the team's storage, and remove only once it succeeded: if it fails, the instance stays as it was. 400 when the team has no backup storage, or with deleteBackups; 409 no_database without a database. The dashboard defaults it on for Production; the API never does"
+          },
+          "deleteBackups": {
+            "type": "boolean",
+            "default": false,
+            "description": "After a successful removal, delete the instance's backups from the team's storage, and their records. 400 with finalBackup"
           }
         }
       },
@@ -7059,10 +7351,128 @@
             "type": "string",
             "format": "uuid",
             "description": "The run removing it"
+          },
+          "backupId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "With finalBackup: the backup taken first, listed with the others while it runs. Null without one"
           }
         },
         "required": [
-          "runId"
+          "runId",
+          "backupId"
+        ]
+      },
+      "InstanceConflictDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 409
+          },
+          "error": {
+            "type": "string",
+            "example": "Conflict"
+          },
+          "message": {
+            "type": "string",
+            "example": "Something is running on this instance: save once it finishes"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "conflict",
+              "no_database",
+              "busy",
+              "removing",
+              "server_not_ready",
+              "stopped"
+            ],
+            "description": "conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed. stopped: the instance is stopped, start it first"
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "code"
+        ]
+      },
+      "InstanceSizeDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-13",
+            "description": "The reading's day, in UTC"
+          },
+          "databaseBytes": {
+            "type": "number",
+            "example": 2463918,
+            "description": "The database's size in bytes (pg_database_size)"
+          },
+          "filestoreBytes": {
+            "type": "number",
+            "example": 5120731,
+            "description": "The filestore's size in bytes (du -sb)"
+          }
+        },
+        "required": [
+          "day",
+          "databaseBytes",
+          "filestoreBytes"
+        ]
+      },
+      "DatabaseDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "zill_k3x9m2pa"
+          },
+          "role": {
+            "type": "string",
+            "example": "zill_k3x9m2pa",
+            "description": "The Postgres role that owns it: the instance's Linux user"
+          },
+          "postgresVersion": {
+            "type": "string",
+            "nullable": true,
+            "example": "16",
+            "description": "The server's Postgres major version, as its bootstrap reported it; null before one"
+          },
+          "host": {
+            "type": "string",
+            "example": "local socket",
+            "description": "Postgres answers on the local socket only"
+          },
+          "port": {
+            "type": "number",
+            "example": 5432
+          },
+          "connectCommand": {
+            "type": "string",
+            "example": "sudo -u zill_k3x9m2pa psql zill_k3x9m2pa",
+            "description": "Connects to it over SSH as the management user; in the web shell, `psql` alone does"
+          },
+          "sizes": {
+            "description": "The daily readings of the last 30 days, today included, oldest first. The last one is the size now. Empty until the first reading",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceSizeDto"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "postgresVersion",
+          "host",
+          "port",
+          "connectCommand",
+          "sizes"
         ]
       },
       "RepositoryDto": {
@@ -7621,38 +8031,17 @@
           "runId"
         ]
       },
-      "InstanceConflictDto": {
+      "StopStartDto": {
         "type": "object",
         "properties": {
-          "statusCode": {
-            "type": "number",
-            "example": 409
-          },
-          "error": {
+          "runId": {
             "type": "string",
-            "example": "Conflict"
-          },
-          "message": {
-            "type": "string",
-            "example": "Something is running on this instance: save once it finishes"
-          },
-          "code": {
-            "type": "string",
-            "enum": [
-              "conflict",
-              "no_database",
-              "busy",
-              "removing",
-              "server_not_ready"
-            ],
-            "description": "conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed"
+            "format": "uuid",
+            "description": "The instance_stop or instance_start run: its log is the server's run"
           }
         },
         "required": [
-          "statusCode",
-          "error",
-          "message",
-          "code"
+          "runId"
         ]
       },
       "CopyDto": {
@@ -8253,15 +8642,21 @@
         "type": "object",
         "properties": {
           "lines": {
-            "description": "Oldest first, as journalctl prints them",
+            "description": "Oldest first, as journalctl prints them (short-iso)",
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "cursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "The oldest line's journal cursor: send it as before for the lines before them. Null when nothing older is left (or, with grep, nothing older matches)"
           }
         },
         "required": [
-          "lines"
+          "lines",
+          "cursor"
         ]
       },
       "MailSummaryDto": {

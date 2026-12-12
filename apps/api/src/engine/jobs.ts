@@ -51,6 +51,26 @@ export interface InstanceRestartJob {
 }
 
 /**
+ * Stop an instance with the instance_stop playbook (T-089): its Odoo stopped
+ * and its unit disabled, so a reboot doesn't start it, and its site answering
+ * Zillsh's 503 page. The instance becomes `stopped` when the run succeeds.
+ */
+export const INSTANCE_STOP = 'instance.stop';
+
+/**
+ * Start a stopped instance with the instance_start playbook (T-089): its site
+ * serves Odoo again, its unit is enabled and started. The status follows
+ * statusAfter in modules/instances/stopped.ts.
+ */
+export const INSTANCE_START = 'instance.start';
+
+export interface InstanceStopStartJob {
+  instanceId: string;
+  /** The queued Run that records it, also the instance's restartRunId. */
+  runId: string;
+}
+
+/**
  * Apply an instance's domains with the instance_domains playbook (T-084): its
  * Nginx site, a certificate for each domain without one, the renewals asked
  * for, and the certificates of removed domains deleted. Never restarts Odoo.
@@ -72,12 +92,29 @@ export interface InstanceDomainsJob {
  */
 export const CERTIFICATES_PROBE = 'certificates.probe';
 
-/** Remove an instance with the instance_remove playbook, then delete it with its repositories and updates. */
+/**
+ * Remove an instance with the instance_remove playbook, then delete it with
+ * its repositories and updates. The removal's choices (T-089) are left out
+ * when off.
+ */
 export const INSTANCE_REMOVE = 'instance.remove';
 
 export interface InstanceRemoveJob {
   instanceId: string;
   runId: string;
+  /** Keep the database, renamed and handed to postgres (zill_keep_database). */
+  keepDatabase?: boolean;
+  /** Keep the filestore, moved under /opt/zill/removed (zill_keep_filestore). */
+  keepFilestore?: boolean;
+  /**
+   * A queued backup of the instance, with its own run and no job: this job
+   * takes it first, and stops without removing anything if it fails.
+   */
+  finalBackupId?: string;
+  /** With finalBackupId: the status the instance goes back to when that backup fails. */
+  statusBefore?: 'running' | 'stopped' | 'failed';
+  /** After a successful removal, delete the instance's backups from the team's storage, and their records. */
+  deleteBackups?: boolean;
 }
 
 /** Back up an instance's database and filestore to the team's storage. */
@@ -105,6 +142,13 @@ export const METRICS_COLLECT = 'metrics.collect';
 
 /** Scheduled daily: delete metrics older than 7 days, and activity older than 90. No payload. */
 export const METRICS_PRUNE = 'metrics.prune';
+
+/**
+ * Scheduled daily: read each instance's database and filestore size over SSH
+ * into instance_sizes, then delete readings older than 90 days (T-089). No
+ * payload.
+ */
+export const SIZES_COLLECT = 'sizes.collect';
 
 /**
  * Send one notification to one of its team's destinations (M14). The api

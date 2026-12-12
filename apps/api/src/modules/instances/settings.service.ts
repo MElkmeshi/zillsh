@@ -12,8 +12,11 @@ import { ENGINE_QUEUE } from '../../engine/engine.module.js';
 import {
   INSTANCE_CONFIGURE,
   INSTANCE_RESTART,
+  INSTANCE_START,
+  INSTANCE_STOP,
   type InstanceConfigureJob,
   type InstanceRestartJob,
+  type InstanceStopStartJob,
 } from '../../engine/jobs.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { SecretBox } from '../secrets/secret-box.js';
@@ -49,8 +52,16 @@ import {
   versionsToPrune,
 } from './settings-files.js';
 import { appliedVersion, storedText, textOf } from './settings-store.js';
+import { refuseWhileStopped, type StopStart } from './stopped.js';
 import { UpdatesService } from './updates.service.js';
 import { instanceLink } from './views.js';
+
+/** The playbook and job of a restart, a Stop and a Start. */
+const RUNS = {
+  restart: { playbook: 'instance_configure', job: INSTANCE_RESTART },
+  stop: { playbook: 'instance_stop', job: INSTANCE_STOP },
+  start: { playbook: 'instance_start', job: INSTANCE_START },
+} as const;
 
 /** The kind a path names; any other path is 404. */
 function kindOf(path: string): SettingsKind {
@@ -192,6 +203,8 @@ export class SettingsService {
           'no_database',
           'This instance has no database yet: change its settings once an update created it',
         );
+      // instance_configure restarts Odoo.
+      refuseWhileStopped(instance);
       const current = await appliedVersion(manager, instance.id, kind);
       const outcome = planSave(
         input,
@@ -266,14 +279,45 @@ export class SettingsService {
   /**
    * Restart (T-071): Odoo restarts with its current settings, through
    * instance_configure with both files as applied. Refused (409) while it is
-   * being removed, before an update created its database, and while anything
-   * runs on it.
+   * being removed, before an update created its database, while it is
+   * stopped, and while anything runs on it.
    */
-  async restart(
+  restart(
     teamId: string,
     instanceId: string,
     userId: string,
   ): Promise<RestartDto> {
+    return this.queueRun(teamId, instanceId, userId, 'restart');
+  }
+
+  /**
+   * Stop (T-089): instance_stop shuts Odoo down and disables its unit; its
+   * site answers Zillsh's 503 page. The same refusals as a restart, and 409
+   * `stopped` when it is stopped already.
+   */
+  stop(teamId: string, instanceId: string, userId: string) {
+    return this.queueRun(teamId, instanceId, userId, 'stop');
+  }
+
+  /**
+   * Start (T-089): instance_start serves Odoo again and starts its unit.
+   * Starting an instance that isn't stopped makes sure it runs, without
+   * restarting it.
+   */
+  start(teamId: string, instanceId: string, userId: string) {
+    return this.queueRun(teamId, instanceId, userId, 'start');
+  }
+
+  /**
+   * A restart, Stop or Start: one run, recorded as the instance's
+   * restartRunId, so it counts as running on the instance, and its job.
+   */
+  private async queueRun(
+    teamId: string,
+    instanceId: string,
+    userId: string,
+    action: 'restart' | StopStart,
+  ): Promise<{ runId: string }> {
     const { instance, run } = await this.dataSource.transaction(
       async (manager) => {
         const instance = await this.updates.lock(manager, teamId, instanceId);
@@ -282,18 +326,21 @@ export class SettingsService {
         if (!instance.currentUpdateId)
           throw conflict(
             'no_database',
-            'This instance has no database yet: restart it once an update created it',
+            `This instance has no database yet: ${action} it once an update created it`,
           );
+        if (action === 'stop' && instance.status === 'stopped')
+          throw conflict('stopped', 'This instance is stopped already');
+        if (action === 'restart') refuseWhileStopped(instance);
         if (await this.updates.active(manager, instance))
           throw conflict(
             'busy',
-            'Something is running on this instance: restart it once that finishes',
+            `Something is running on this instance: ${action} it once that finishes`,
           );
         await lockReadyServer(manager, instance.serverId);
         const run = await manager.save(
           manager.create(Run, {
             serverId: instance.serverId,
-            playbook: 'instance_configure',
+            playbook: RUNS[action].playbook,
             status: 'queued',
             createdBy: userId,
           }),
@@ -302,9 +349,12 @@ export class SettingsService {
         return { instance, run };
       },
     );
-    const job: InstanceRestartJob = { instanceId: instance.id, runId: run.id };
+    const job: InstanceRestartJob | InstanceStopStartJob = {
+      instanceId: instance.id,
+      runId: run.id,
+    };
     try {
-      await this.queue.add(INSTANCE_RESTART, job, {
+      await this.queue.add(RUNS[action].job, job, {
         jobId: run.id,
         attempts: 1,
         removeOnComplete: 1000,

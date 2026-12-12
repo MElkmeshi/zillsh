@@ -172,15 +172,14 @@ describe('destinations', () => {
 
   it('moves an existing team webhook into the list, with its secret, and it still delivers', async () => {
     const migrations = ctx.dataSource.migrations.map((m) => m.name);
-    expect(migrations.slice(-3)).toEqual([
+    expect(migrations.slice(-4)).toEqual([
       'Destinations1796970712176',
       'Domains1797096299326',
       'DomainAlerts1797106988950',
+      'InstanceSizes1797113200612',
     ]);
     // Back to before M14: a team with a webhook, as T-038 stored it.
-    await ctx.dataSource.undoLastMigration();
-    await ctx.dataSource.undoLastMigration();
-    await ctx.dataSource.undoLastMigration();
+    for (let i = 0; i < 4; i++) await ctx.dataSource.undoLastMigration();
     const secret = 'a'.repeat(64);
     const stored = ctx.app.get(SecretBox).encrypt(secret);
     const url = `${base}/legacy/MIGRATED-PATH-1234`;
@@ -255,13 +254,19 @@ describe('destinations', () => {
   });
 
   it('gives every destination stored before M17 its two new kinds, each once, and takes them off going down', async () => {
-    expect(ctx.dataSource.migrations.at(-1)?.name).toBe(
+    // T-089's InstanceSizes comes after it: each undo below takes both.
+    expect(ctx.dataSource.migrations.slice(-2).map((m) => m.name)).toEqual([
       'DomainAlerts1797106988950',
-    );
+      'InstanceSizes1797113200612',
+    ]);
+    const undoDomainAlerts = async () => {
+      await ctx.dataSource.undoLastMigration();
+      await ctx.dataSource.undoLastMigration();
+    };
     const events = async () =>
       Object.fromEntries((await list()).map((d) => [d.name, d.events]));
     // Before T-086: one with neither kind, one with one of them, one with both.
-    await ctx.dataSource.undoLastMigration();
+    await undoDomainAlerts();
     await create({ name: 'Failures', url: `${base}/a` });
     await create({
       name: 'Some',
@@ -287,7 +292,7 @@ describe('destinations', () => {
     expect(await events()).toEqual(after);
 
     // Down takes both off, except where nothing else would be left.
-    await ctx.dataSource.undoLastMigration();
+    await undoDomainAlerts();
     expect(await events()).toEqual({
       Failures: ['update_failed'],
       Some: ['update_failed'],

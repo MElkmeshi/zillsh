@@ -12,6 +12,8 @@ import {
   INSTANCE_REMOVE,
   INSTANCE_RESTART,
   INSTANCE_RESTORE,
+  INSTANCE_START,
+  INSTANCE_STOP,
   INSTANCE_UPDATE,
   type InstanceBackupJob,
   type InstanceConfigureJob,
@@ -19,6 +21,7 @@ import {
   type InstanceRemoveJob,
   type InstanceRestartJob,
   type InstanceRestoreJob,
+  type InstanceStopStartJob,
   type InstanceUpdateJob,
   METRICS_COLLECT,
   METRICS_PRUNE,
@@ -26,10 +29,12 @@ import {
   type NotificationDeliverJob,
   SERVER_BOOTSTRAP,
   type ServerBootstrapJob,
+  SIZES_COLLECT,
 } from '../jobs.js';
 import { ActivityService } from '../../modules/activity/activity.service.js';
 import { NotificationDelivery } from '../../modules/monitoring/delivery.js';
 import { MetricsCollector } from '../metrics/metrics-collector.js';
+import { SizesCollector } from '../metrics/sizes-collector.js';
 import {
   BackupSchedule,
   InstanceBackup,
@@ -38,6 +43,7 @@ import {
 import { InstanceConfigure } from './instance-configure.js';
 import { InstanceDomains } from './instance-domains.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
+import { InstanceStopStart } from './instance-stop-start.js';
 import { ServerBootstrap } from './server-bootstrap.js';
 
 const RETRY_BUSY_MS = 5_000;
@@ -64,6 +70,8 @@ export class EngineProcessor extends WorkerHost {
     private readonly instanceRestore: InstanceRestore,
     private readonly backupSchedule: BackupSchedule,
     private readonly activity: ActivityService,
+    private readonly stopStart: InstanceStopStart,
+    private readonly sizes: SizesCollector,
   ) {
     super();
   }
@@ -108,6 +116,10 @@ export class EngineProcessor extends WorkerHost {
         return this.instanceConfigure.run(job.data as InstanceConfigureJob);
       case INSTANCE_RESTART:
         return this.instanceConfigure.restart(job.data as InstanceRestartJob);
+      case INSTANCE_STOP:
+        return this.stopStart.stop(job.data as InstanceStopStartJob);
+      case INSTANCE_START:
+        return this.stopStart.start(job.data as InstanceStopStartJob);
       case INSTANCE_DOMAINS:
         return this.instanceDomains.run(job.data as InstanceDomainsJob);
       case CERTIFICATES_PROBE:
@@ -126,6 +138,8 @@ export class EngineProcessor extends WorkerHost {
           .prune()
           .then(() => this.activity.prune())
           .then(() => undefined);
+      case SIZES_COLLECT:
+        return this.sizes.collectAll();
       case NOTIFICATION_DELIVER:
         // Throws when the destination fails, so BullMQ retries it; the
         // final attempt's failure is recorded on the destination.

@@ -17,6 +17,7 @@ import {
 import { Run, Server } from '../../modules/servers/entities.js';
 import { EngineModule } from '../engine.module.js';
 import { MetricsCollector } from '../metrics/metrics-collector.js';
+import { SizesCollector } from '../metrics/sizes-collector.js';
 import { EngineProcessor } from './engine.processor.js';
 import {
   BackupSchedule,
@@ -26,6 +27,7 @@ import {
 import { InstanceConfigure } from './instance-configure.js';
 import { InstanceDomains } from './instance-domains.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
+import { InstanceStopStart } from './instance-stop-start.js';
 import { PlaybookRuns } from './playbook-runs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
 import { StaleRuns } from './stale-runs.js';
@@ -60,6 +62,7 @@ import { StaleRuns } from './stale-runs.js';
     InstanceUpdate,
     InstanceRemove,
     InstanceConfigure,
+    InstanceStopStart,
     InstanceDomains,
     // The api's daily expiry probe, which InstanceDomains runs.
     CertificateProbe,
@@ -69,12 +72,14 @@ import { StaleRuns } from './stale-runs.js';
     BackupSchedule,
     StaleRuns,
     MetricsCollector,
+    SizesCollector,
   ],
   exports: [
     ServerBootstrap,
     InstanceUpdate,
     InstanceRemove,
     InstanceConfigure,
+    InstanceStopStart,
     InstanceDomains,
     CertificateProbe,
     InstanceBackup,
@@ -82,6 +87,7 @@ import { StaleRuns } from './stale-runs.js';
     BackupSchedule,
     StaleRuns,
     MetricsCollector,
+    SizesCollector,
   ],
 })
 export class EngineWorkersModule {}

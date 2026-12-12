@@ -8,23 +8,27 @@ import {
 import { DataSource, type EntityManager } from 'typeorm';
 import { contains, type Page, paging } from '../../common/pagination.js';
 import { ActivityService } from '../activity/activity.service.js';
-import { BackupStorage } from '../backups/entities.js';
+import { Backup, BackupStorage } from '../backups/entities.js';
+import { backupKey } from '../backups/storage.js';
 import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
 import type {
   CreatedInstanceDto,
+  DatabaseDto,
   InstanceChangeDto,
   InstanceDetailDto,
   InstanceDto,
   InstancesQuery,
   NewInstanceDto,
   RemovalDto,
+  RemoveInstanceDto,
   UpdateDto,
   UpdateInstanceDto,
 } from './dto.js';
 import { Domain, Instance } from './entities.js';
 import { allowed } from './permissions.js';
+import { removalChoices, removalJob, removalRefusal } from './removal.js';
 import { defaultHostname, domainProblem, newId } from './rules.js';
 import { lockReadyServer } from './server-ready.js';
 import {
@@ -43,6 +47,8 @@ import {
 
 const FIRST_PORT = 8100;
 const LAST_PORT = 8998;
+/** The Database tab's chart: today and the 29 days before. */
+const SIZES_SHOWN_DAYS = 30;
 
 /** Postgres's unique violation, for races the checks before it lost. */
 const isUniqueViolation = (error: unknown) =>
@@ -237,14 +243,19 @@ export class InstancesService {
     return { instance: await this.get(teamId, instanceId), update };
   }
 
-  /** Runs instance_remove; the engine deletes the instance when it succeeds. */
+  /**
+   * Runs instance_remove; the engine deletes the instance when it succeeds.
+   * With a final backup, the backup and its run are stored here, queued, and
+   * the removal's job takes it first (T-089).
+   */
   async remove(
     teamId: string,
     instanceId: string,
-    confirmName: string | undefined,
+    body: RemoveInstanceDto,
     actor: { userId: string; role: Role },
   ): Promise<RemovalDto> {
-    const { instance, run } = await this.dataSource.transaction(
+    const choices = removalChoices(body);
+    const { instance, run, backup } = await this.dataSource.transaction(
       async (manager) => {
         const instance = await this.updates.lock(manager, teamId, instanceId);
         if (!allowed(actor.role, 'remove', instance))
@@ -252,12 +263,18 @@ export class InstancesService {
             'Only owners remove a production instance',
           );
         // As restore asks for the host name: the name, typed, for production.
-        if (instance.production && confirmName !== instance.name)
+        if (instance.production && body.confirmName !== instance.name)
           throw new BadRequestException(
             "confirmName must be the instance's name, typed to remove a production instance",
           );
         if (instance.status === 'removing')
           throw new ConflictException('This instance is already being removed');
+        const storage = await manager.findOneBy(BackupStorage, { teamId });
+        const refusal = removalRefusal(choices, {
+          hasStorage: storage !== null,
+          hasDatabase: instance.currentUpdateId !== null,
+        });
+        if (refusal) throw refusal;
         await lockReadyServer(manager, instance.serverId);
         const run = await manager.save(
           manager.create(Run, {
@@ -267,16 +284,109 @@ export class InstancesService {
             createdBy: actor.userId,
           }),
         );
+        const backup =
+          choices.finalBackup && storage
+            ? await this.finalBackup(manager, instance, storage, actor.userId)
+            : null;
         await manager.update(Instance, instance.id, {
           status: 'removing',
           removalRunId: run.id,
         });
-        return { instance, run };
+        return { instance, run, backup };
       },
     );
     await this.activity.changed(teamId, { kind: 'instance', id: instance.id });
-    await this.updates.announceRemoval(instance, run.id, actor.userId);
-    return { runId: run.id };
+    if (backup)
+      await this.activity.record({
+        teamId,
+        kind: 'backup.queued',
+        message: `Final backup of ${instance.name} queued, before its removal`,
+        link: `${instanceLink(teamId, instance.id)}/backups`,
+        instanceId: instance.id,
+        serverId: instance.serverId,
+        actorId: actor.userId,
+      });
+    await this.updates.announceRemoval(
+      instance,
+      removalJob(instance, run.id, choices, backup?.id ?? null),
+      actor.userId,
+    );
+    return { runId: run.id, backupId: backup?.id ?? null };
+  }
+
+  /**
+   * The removal's final backup: stored queued with its own run, as a manual
+   * backup is, but with no job of its own. The removal's job runs it first,
+   * on the same server, so nothing can come between them.
+   */
+  private async finalBackup(
+    manager: EntityManager,
+    instance: Instance,
+    storage: BackupStorage,
+    userId: string,
+  ): Promise<Backup> {
+    const run = await manager.save(
+      manager.create(Run, {
+        serverId: instance.serverId,
+        playbook: 'instance_backup',
+        status: 'queued',
+        createdBy: userId,
+      }),
+    );
+    return manager.save(
+      manager.create(Backup, {
+        teamId: instance.teamId,
+        instanceId: instance.id,
+        sourceInstanceId: instance.id,
+        sourceName: instance.name,
+        sourceHostname: instance.hostname,
+        kind: 'manual',
+        key: backupKey(storage.prefix, instance.teamId, instance.id),
+        status: 'queued',
+        runId: run.id,
+        createdBy: userId,
+      }),
+    );
+  }
+
+  /**
+   * How to reach the instance's database, and its daily sizes of the last 30
+   * days (T-089). Every role that sees the instance may read it.
+   */
+  async database(teamId: string, instanceId: string): Promise<DatabaseDto> {
+    const instance = INSTANCE_ID.test(instanceId)
+      ? await this.dataSource.manager.findOne(Instance, {
+          where: { id: instanceId, teamId },
+          relations: { server: true },
+        })
+      : null;
+    if (!instance) throw new NotFoundException('Instance not found');
+    const name = `zill_${instance.id}`;
+    const version = instance.server.facts?.postgres_version;
+    const sizes: {
+      day: string;
+      database_bytes: string;
+      filestore_bytes: string;
+    }[] = await this.dataSource.query(
+      `SELECT day::text AS day, database_bytes, filestore_bytes
+       FROM instance_sizes
+       WHERE instance_id = $1 AND day > (now() AT TIME ZONE 'UTC')::date - $2::int
+       ORDER BY day`,
+      [instance.id, SIZES_SHOWN_DAYS],
+    );
+    return {
+      name,
+      role: name,
+      postgresVersion: typeof version === 'string' ? version : null,
+      host: 'local socket',
+      port: 5432,
+      connectCommand: `sudo -u ${name} psql ${name}`,
+      sizes: sizes.map((s) => ({
+        day: s.day,
+        databaseBytes: Number(s.database_bytes),
+        filestoreBytes: Number(s.filestore_bytes),
+      })),
+    };
   }
 
   /** Cards for instances of one team, loaded with their server and team. */
