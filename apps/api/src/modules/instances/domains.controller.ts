@@ -90,6 +90,26 @@ export class DomainsController {
     return this.domains.add(me.teamId, instanceId, body, me.userId);
   }
 
+  @Post('apply')
+  @HttpCode(202)
+  @TeamRoles(...rolesFor('change'))
+  @ApiAcceptedResponse({
+    type: DomainRunDto,
+    description:
+      'A domains run that applies the domains again as they are, with no renewals: Retry after a failed run',
+  })
+  @ApiConflictResponse({
+    type: InstanceConflictDto,
+    description: `${BUSY}. no_database: no update has created its database yet`,
+  })
+  @ApiForbiddenResponse({ description: 'Developers' })
+  apply(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+  ): Promise<DomainRunDto> {
+    return this.domains.applyAgain(me.teamId, instanceId, me.userId);
+  }
+
   @Patch(':domainId')
   @TeamRoles(...rolesFor('change'))
   @ApiOkResponse({

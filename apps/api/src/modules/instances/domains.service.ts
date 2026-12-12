@@ -250,6 +250,32 @@ export class DomainsService {
     );
   }
 
+  /**
+   * Apply the domains again as they are (T-086): a domains run with no
+   * renewals, for Retry after a failed one. Needs a database (409), since
+   * the update that creates it applies them.
+   */
+  async applyAgain(
+    teamId: string,
+    instanceId: string,
+    userId: string,
+  ): Promise<DomainRunDto> {
+    return this.apply(
+      teamId,
+      instanceId,
+      userId,
+      async (_manager, instance, guard) => {
+        await guard();
+        if (!instance.currentUpdateId)
+          throw conflict(
+            'no_database',
+            'This instance has no database yet: the update that creates it applies its domains',
+          );
+        return { message: `Domains run of ${instance.name} queued` };
+      },
+    );
+  }
+
   /** Check DNS: does the domain reach this instance? Answers at once, queues nothing. */
   async check(
     teamId: string,

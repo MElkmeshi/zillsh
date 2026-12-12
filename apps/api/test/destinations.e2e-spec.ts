@@ -15,6 +15,7 @@ import {
   type NotificationDeliverJob,
 } from '../src/engine/jobs.js';
 import { Destinations1796970712176 } from '../src/migrations/1796970712176-Destinations.js';
+import { DomainAlerts1797106988950 } from '../src/migrations/1797106988950-DomainAlerts.js';
 import { AlertsService } from '../src/modules/monitoring/alerts.service.js';
 import { NotificationDelivery } from '../src/modules/monitoring/delivery.js';
 import { SecretBox } from '../src/modules/secrets/secret-box.js';
@@ -32,6 +33,8 @@ const BELL = [
   'bootstrap_failed',
   'server_problems',
 ];
+/** The two kinds M17 added, which T-086's migration gives existing destinations. */
+const M17 = ['domains_failed', 'certificate_expiring'];
 
 describe('destinations', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
@@ -169,11 +172,13 @@ describe('destinations', () => {
 
   it('moves an existing team webhook into the list, with its secret, and it still delivers', async () => {
     const migrations = ctx.dataSource.migrations.map((m) => m.name);
-    expect(migrations.slice(-2)).toEqual([
+    expect(migrations.slice(-3)).toEqual([
       'Destinations1796970712176',
       'Domains1797096299326',
+      'DomainAlerts1797106988950',
     ]);
     // Back to before M14: a team with a webhook, as T-038 stored it.
+    await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.undoLastMigration();
     const secret = 'a'.repeat(64);
@@ -191,7 +196,7 @@ describe('destinations', () => {
         name: 'Webhook',
         type: 'webhook',
         urlHint: `${base}/…/1234`,
-        events: BELL,
+        events: [...BELL, ...M17], // M17's migration added its two kinds
         productionOnly: false,
         lastSuccessAt: null,
         lastFailureAt: null,
@@ -246,6 +251,49 @@ describe('destinations', () => {
       link: `/teams/${teamId}/servers/${serverId}`,
       url: `${loadConfig().publicUrl}/teams/${teamId}/servers/${serverId}`,
     });
+    await clear();
+  });
+
+  it('gives every destination stored before M17 its two new kinds, each once, and takes them off going down', async () => {
+    expect(ctx.dataSource.migrations.at(-1)?.name).toBe(
+      'DomainAlerts1797106988950',
+    );
+    const events = async () =>
+      Object.fromEntries((await list()).map((d) => [d.name, d.events]));
+    // Before T-086: one with neither kind, one with one of them, one with both.
+    await ctx.dataSource.undoLastMigration();
+    await create({ name: 'Failures', url: `${base}/a` });
+    await create({
+      name: 'Some',
+      url: `${base}/b`,
+      events: ['certificate_expiring', 'update_failed'],
+    });
+    await create({ name: 'Domains', url: `${base}/c`, events: M17 });
+
+    await ctx.dataSource.runMigrations();
+    const after = {
+      Failures: ['update_failed', ...M17],
+      Some: ['certificate_expiring', 'update_failed', 'domains_failed'],
+      Domains: M17,
+    };
+    expect(await events()).toEqual(after);
+    // Running it again changes nothing.
+    const runner = ctx.dataSource.createQueryRunner();
+    try {
+      await new DomainAlerts1797106988950().up(runner);
+    } finally {
+      await runner.release();
+    }
+    expect(await events()).toEqual(after);
+
+    // Down takes both off, except where nothing else would be left.
+    await ctx.dataSource.undoLastMigration();
+    expect(await events()).toEqual({
+      Failures: ['update_failed'],
+      Some: ['update_failed'],
+      Domains: M17,
+    });
+    await ctx.dataSource.runMigrations();
     await clear();
   });
 

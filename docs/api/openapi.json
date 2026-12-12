@@ -4115,6 +4115,67 @@
         ]
       }
     },
+    "/teams/{teamId}/instances/{instanceId}/domains/apply": {
+      "post": {
+        "operationId": "DomainsController_apply",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "k3x9m2pa",
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "A domains run that applies the domains again as they are, with no renewals: Retry after a failed run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainRunDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or not one of this instance's domains"
+          },
+          "409": {
+            "description": "code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap. no_database: no update has created its database yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
     "/teams/{teamId}/instances/{instanceId}/domains/{domainId}": {
       "patch": {
         "operationId": "DomainsController_change",
@@ -8147,19 +8208,6 @@
           "runId"
         ]
       },
-      "ChangeDomainDto": {
-        "type": "object",
-        "properties": {
-          "main": {
-            "type": "boolean",
-            "description": "true makes it the main domain: the instance's host name, serving. The former main domain stays, serving. false is refused on the main domain"
-          },
-          "redirect": {
-            "type": "boolean",
-            "description": "true: a 301 to the main domain. Refused on the main domain, which always serves"
-          }
-        }
-      },
       "DomainRunDto": {
         "type": "object",
         "properties": {
@@ -8173,6 +8221,19 @@
         "required": [
           "runId"
         ]
+      },
+      "ChangeDomainDto": {
+        "type": "object",
+        "properties": {
+          "main": {
+            "type": "boolean",
+            "description": "true makes it the main domain: the instance's host name, serving. The former main domain stays, serving. false is refused on the main domain"
+          },
+          "redirect": {
+            "type": "boolean",
+            "description": "true: a 301 to the main domain. Refused on the main domain, which always serves"
+          }
+        }
       },
       "WebhookResultDto": {
         "type": "object",

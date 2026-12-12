@@ -52,6 +52,8 @@ describe('domains', () => {
     };
   const add = (body: object, instance = shop, cookie = owner) =>
     request(ctx.http).post(api('', instance)).set('Cookie', cookie).send(body);
+  const applyAgain = (instance = shop, cookie = owner) =>
+    request(ctx.http).post(api('/apply', instance)).set('Cookie', cookie);
   const change = (id: string, body: object, cookie = owner) =>
     request(ctx.http)
       .patch(api(`/${id}`))
@@ -178,6 +180,8 @@ describe('domains', () => {
   it('refuses changes while the creation runs, and stores them before a database', async () => {
     let res = await add({ name: 'www.acme.test' }).expect(409);
     expect(res.body.code).toBe('busy');
+    res = await applyAgain().expect(409);
+    expect(res.body.code).toBe('busy');
     // The creation failed: no database yet, so the change is only stored.
     await ctx.dataSource.query(
       `UPDATE runs SET status = 'failed' WHERE id IN (SELECT run_id FROM updates WHERE instance_id = $1)`,
@@ -204,6 +208,10 @@ describe('domains', () => {
       .set('Cookie', owner)
       .expect(409);
     expect(res.body.code).toBe('no_database');
+    // So does applying the domains again.
+    res = await applyAgain(other).expect(409);
+    expect(res.body.code).toBe('no_database');
+    expect(await domainsJobs()).toEqual([]);
     await request(ctx.http)
       .patch(`/teams/${teamId}`)
       .set('Cookie', owner)
@@ -394,6 +402,7 @@ describe('domains', () => {
         .send({ redirect: false }),
       request(ctx.http).delete(api(`/${www.id}`)),
       request(ctx.http).post(api(`/${www.id}/renew`)),
+      request(ctx.http).post(api('/apply')),
     ])
       await req.set('Cookie', developer).expect(403);
     expect((await list(shop, developer)).domains).toHaveLength(2);
@@ -472,12 +481,40 @@ describe('domains', () => {
     await ran();
   });
 
+  it('applies the domains again, renewing nothing, and refuses while a run is going', async () => {
+    const res = await applyAgain(shop, admin).expect(202);
+    const job = (await domainsJobs()).find((j) => j.id === res.body.runId);
+    expect(job?.data).toEqual({
+      instanceId: shop,
+      runId: res.body.runId,
+      renew: [],
+    });
+    const [run] = await ctx.dataSource.query(
+      'SELECT playbook, status FROM runs WHERE id = $1',
+      [res.body.runId],
+    );
+    expect(run).toEqual({ playbook: 'instance_domains', status: 'queued' });
+    expect((await list()).run).toMatchObject({
+      id: res.body.runId,
+      status: 'queued',
+    });
+    expect((await activities('domains.queued')).at(-1)).toBe(
+      'Domains run of shop queued',
+    );
+
+    const busy = await applyAgain().expect(409);
+    expect(busy.body.code).toBe('busy');
+    await ran();
+  });
+
   it('refuses changes on a server that is not ready, and on an instance being removed', async () => {
     await ctx.dataSource.query(
       `UPDATE servers SET status = 'new' WHERE id = $1`,
       [serverId],
     );
     let res = await change(www.id, { redirect: false }).expect(409);
+    expect(res.body.code).toBe('server_not_ready');
+    res = await applyAgain().expect(409);
     expect(res.body.code).toBe('server_not_ready');
     // Nothing was stored.
     expect((await list()).domains.find((d) => d.id === www.id)?.redirect).toBe(
@@ -493,6 +530,8 @@ describe('domains', () => {
       [shop],
     );
     res = await change(www.id, { redirect: false }).expect(409);
+    expect(res.body.code).toBe('removing');
+    res = await applyAgain().expect(409);
     expect(res.body.code).toBe('removing');
     await ctx.dataSource.query(
       `UPDATE instances SET status = 'running' WHERE id = $1`,
@@ -589,13 +628,16 @@ describe('domains', () => {
   });
 
   it('migrates every instance: its host name becomes its main domain', async () => {
-    const migrations = ctx.dataSource.migrations;
-    expect(migrations[migrations.length - 1].name).toBe('Domains1797096299326');
+    expect(ctx.dataSource.migrations.slice(-2).map((m) => m.name)).toEqual([
+      'Domains1797096299326',
+      'DomainAlerts1797106988950',
+    ]);
     await request(ctx.http)
       .patch(`/teams/${teamId}`)
       .set('Cookie', owner)
       .send({ tls: 'letsencrypt' })
       .expect(200);
+    await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.runMigrations();
     const rows = await ctx.dataSource.query(
