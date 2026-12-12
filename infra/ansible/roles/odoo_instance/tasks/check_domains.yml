@@ -1,0 +1,13 @@
+# Checks the instance's domains before anything changes, for instance_deploy,
+# instance_configure and instance_domains: zill_domains and zill_renew, by the rules in
+# filter_plugins/odoo_instance.py. Without zill_domains, the instance has zill_hostname
+# alone.
+- name: Check the instance's domains
+  ansible.builtin.assert:
+    that: odoo_instance_domain_problems | length == 0
+    fail_msg: "{{ odoo_instance_domain_problems | join('; ') }}"
+    quiet: true
+  vars:
+    odoo_instance_domain_problems: >-
+      {{ zill_domains | default(none) | odoo_instance_domain_problems(zill_hostname)
+         + zill_renew | default(none) | odoo_instance_renew_problems(odoo_instance_domains) }}

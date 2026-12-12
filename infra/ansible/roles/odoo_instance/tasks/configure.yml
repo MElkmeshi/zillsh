@@ -1,7 +1,7 @@
 # Applies a deployed instance's settings without a deploy: its Python requirements,
 # odoo.conf and Nginx site, then restarts it. If Odoo does not start with them, the
 # previous odoo.conf and Nginx site come back. The repositories, database and
-# certificate stay as they are.
+# certificates stay as they are: instance_domains and instance_deploy manage those.
 
 - name: Look for instance {{ zill_instance_id }}
   ansible.builtin.slurp:
@@ -67,19 +67,16 @@
   register: odoo_instance_last_site
   failed_when: false
 
-- name: Check for the instance's certificate
-  ansible.builtin.stat:
-    path: /etc/letsencrypt/live/{{ zill_hostname }}/fullchain.pem
-  register: odoo_instance_certificate
+# HTTPS for each domain that has a certificate: a domains run or the next deploy gets
+# the missing ones.
+- name: Read the domains' certificates
+  ansible.builtin.import_tasks: read_certificates.yml
 
-# HTTPS only with a certificate: the next deploy gets one if zill_tls changed since the last.
 - name: Configure the instance's Nginx site
   ansible.builtin.template:
     src: nginx.conf.j2
     dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
     mode: "0644"
-  vars:
-    odoo_instance_https: "{{ zill_tls == 'letsencrypt' and odoo_instance_certificate.stat.exists }}"
   notify: Reload Nginx
 
 - name: Restart Odoo with the new settings
@@ -135,3 +132,7 @@
 
 - name: Load the instance's Nginx site
   ansible.builtin.meta: flush_handlers
+
+- name: Note each domain's certificate
+  ansible.builtin.set_fact:
+    odoo_instance_domain_results: "{{ odoo_instance_domains | odoo_instance_domain_results(zill_tls, odoo_instance_certificates) }}"

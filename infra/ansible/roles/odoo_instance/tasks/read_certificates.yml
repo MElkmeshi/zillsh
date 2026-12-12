@@ -1,0 +1,16 @@
+# Reads the certificate of each of the instance's domains, for the Nginx site and the
+# result: odoo_instance_certificates maps each domain that has one to its expiry, ISO
+# 8601. A domain whose certificate openssl cannot read has none.
+- name: Read the domains' certificates
+  ansible.builtin.command:
+    argv: [openssl, x509, -noout, -enddate, -dateopt, iso_8601, -in, "/etc/letsencrypt/live/{{ item.name }}/fullchain.pem"]
+  loop: "{{ odoo_instance_domains }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: odoo_instance_certificate_dates
+  changed_when: false
+  failed_when: odoo_instance_certificate_dates.rc not in [0, 1] # 1: no certificate there
+
+- name: Note the domains' certificates
+  ansible.builtin.set_fact:
+    odoo_instance_certificates: "{{ odoo_instance_certificate_dates.results | odoo_instance_certificate_expiry }}"
