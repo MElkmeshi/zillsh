@@ -2,7 +2,7 @@
 id: T-088
 title: Stop and Start an instance, and removal that keeps what's asked
 area: ansible
-status: ready
+status: in_progress
 depends_on: [T-087]
 ---
 
