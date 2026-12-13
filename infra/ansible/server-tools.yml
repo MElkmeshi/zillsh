@@ -1,0 +1,29 @@
+# What Zillsh installs on the servers it manages, with each one's license, for the
+# About page (T-096). Hand-kept: when a role starts or stops installing a tool, or a
+# pin in a role's defaults/main.yml moves to a version under another license, change
+# this list in the same commit. No playbook reads it; the API does.
+server_tools:
+  - name: Odoo
+    license: LGPL-3.0
+    url: https://github.com/odoo/odoo
+  - name: Nginx
+    license: BSD-2-Clause
+    url: https://nginx.org
+  - name: PostgreSQL
+    license: PostgreSQL
+    url: https://www.postgresql.org
+  - name: rclone
+    license: MIT
+    url: https://rclone.org
+  - name: uv
+    license: MIT OR Apache-2.0
+    url: https://github.com/astral-sh/uv
+  - name: wkhtmltopdf
+    license: LGPL-3.0
+    url: https://wkhtmltopdf.org
+  - name: Mailpit
+    license: MIT
+    url: https://mailpit.axllent.org
+  - name: Certbot
+    license: Apache-2.0
+    url: https://certbot.eff.org
