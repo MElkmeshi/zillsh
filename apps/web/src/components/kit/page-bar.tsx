@@ -136,6 +136,8 @@ function ActionButton({ action, primary = false }: { action: Action; primary?: b
       // Disabled until hydrated, so an early click is not silently lost.
       disabled={!hydrated || action.disabled || !action.onClick}
       onClick={action.onClick}
+      // Why it is disabled, as its tooltip and description.
+      title={action.disabled ? action.reason : undefined}
       {...marks}
     >
       {action.label}

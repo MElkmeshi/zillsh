@@ -186,10 +186,13 @@ test("the ? dialog lists every shortcut with its keys", async () => {
     "Show keyboard shortcuts?",
     "Create: New instance, or Add serverC",
     "Search the list/",
+    "Next errorN",
+    "Previous error⇧N",
   ]);
   expect(within(dialog).getAllByRole("region").map((group) => group.getAttribute("aria-label"))).toEqual([
     "Anywhere",
     "On a list",
+    "In an instance's log",
   ]);
   // Keys are Tag-size hints.
   expect(dialog.querySelector("kbd")!.className).toEqual(expect.stringContaining("text-tag"));

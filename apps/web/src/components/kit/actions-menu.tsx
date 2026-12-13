@@ -2,6 +2,7 @@
 
 import { Ellipsis, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -23,13 +24,17 @@ import { useHydrated } from "@/hooks/use-hydrated";
  * which runs the same `onClick` or opens the same `href`. `icon` shows in menus
  * and the command menu, not on the bar's buttons. `shortcut` is a single key that
  * runs the action on its page (`C` for New instance), shown as a hint in menus and
- * the command menu; the key itself is handled by kit/shortcuts.tsx.
+ * the command menu; the key itself is handled by kit/shortcuts.tsx. `reason`
+ * says why a disabled action is: under its label in a menu, as the bar button's
+ * tooltip ("Start the instance first").
  */
 export type Action = {
   label: string;
   onClick?: () => void;
   href?: string;
   disabled?: boolean;
+  /** Why it is disabled, shown with it while it is. */
+  reason?: string;
   icon?: LucideIcon;
   shortcut?: string;
 };
@@ -85,10 +90,22 @@ export function ActionsMenu({
 
 function Entry({ item }: { item: MenuItem }) {
   const Icon = item.icon;
+  const reasonId = useId();
+  // A disabled item says why under its label; its name stays the label.
+  const reason = item.disabled && item.reason ? item.reason : undefined;
   const content = (
     <>
       {Icon && <Icon aria-hidden className="text-muted-foreground group-data-[variant=destructive]/dropdown-menu-item:text-current" />}
-      {item.label}
+      {reason ? (
+        <span className="flex min-w-0 flex-col">
+          {item.label}
+          <span id={reasonId} data-reason className="text-xs text-muted-foreground">
+            {reason}
+          </span>
+        </span>
+      ) : (
+        item.label
+      )}
       {item.shortcut && <DropdownMenuShortcut>{item.shortcut}</DropdownMenuShortcut>}
     </>
   );
@@ -116,6 +133,9 @@ function Entry({ item }: { item: MenuItem }) {
       variant={item.destructive ? "destructive" : "default"}
       disabled={item.disabled}
       onClick={item.onClick}
+      // Readable, unlike a disabled item's half opacity: Ink 2 says it is unavailable.
+      className={reason ? "text-muted-foreground data-disabled:opacity-100" : undefined}
+      {...(reason ? { "aria-label": item.label, "aria-describedby": reasonId } : {})}
       {...marks}
     >
       {content}

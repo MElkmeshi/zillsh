@@ -24,6 +24,10 @@ export type ConfirmDialogProps = {
   destructive?: boolean;
   /** When set, confirming is disabled until exactly this is typed. */
   typeToConfirm?: string;
+  /** Choices to make before confirming, between the description and the typed name (a removal's boxes). */
+  children?: ReactNode;
+  /** 512px instead of 448px, for a dialog with choices. */
+  wide?: boolean;
   /**
    * Runs on confirm. The dialog closes when it resolves; when it throws, the
    * dialog stays open and shows the error's message.
@@ -49,6 +53,8 @@ export function ConfirmDialog({
   confirmLabel,
   destructive = false,
   typeToConfirm,
+  children,
+  wide = false,
   onConfirm,
   trigger,
   open,
@@ -100,11 +106,12 @@ export function ConfirmDialog({
             {trigger}
           </AlertDialogTrigger>
         ))}
-      <AlertDialogContent className="sm:max-w-md">
+      <AlertDialogContent className={wide ? "sm:max-w-lg" : "sm:max-w-md"}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         {typeToConfirm !== undefined && (
           <Field>
             <FieldLabel htmlFor={`${id}-typed`}>Type {typeToConfirm} to confirm</FieldLabel>

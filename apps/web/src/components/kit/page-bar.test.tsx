@@ -80,6 +80,24 @@ test("an action to another site opens in a new tab, with an arrow out", () => {
   expect(link.querySelector("svg")).not.toBeNull();
 });
 
+test("a disabled action's reason is its button's tooltip, and only while it is disabled", () => {
+  render(
+    <PageBar
+      breadcrumb={[{ label: "shop" }]}
+      actions={{
+        secondary: [
+          { label: "Update now", onClick: () => {}, disabled: true, reason: "Start the instance first" },
+          { label: "Back up", onClick: () => {}, reason: "Not shown" },
+        ],
+      }}
+    />,
+  );
+  const update = screen.getByRole("button", { name: "Update now" });
+  expect(update).toHaveProperty("disabled", true);
+  expect(update.getAttribute("title")).toBe("Start the instance first");
+  expect(screen.getByRole("button", { name: "Back up" }).getAttribute("title")).toBeNull();
+});
+
 test("its actions are the page's actions in the command menu, in the bar's order, destructive last", () => {
   function Offered() {
     return <output aria-label="Offered">{useCurrentPageActions().map((action) => action.label).join(", ")}</output>;

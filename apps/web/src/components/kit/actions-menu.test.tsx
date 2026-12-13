@@ -39,6 +39,29 @@ test("ActionsMenu puts destructive items last, after a separator", async () => {
   expect(remove).toHaveBeenCalledOnce();
 });
 
+test("a disabled item with a reason says why under its label, and keeps its label as its name", async () => {
+  render(
+    <ActionsMenu
+      label="More actions"
+      items={[
+        { label: "Restart", disabled: true, reason: "Start the instance first", onClick: () => {} },
+        { label: "Back up now", disabled: true, onClick: () => {} },
+        { label: "Start", reason: "Not shown while it is enabled", onClick: () => {} },
+      ]}
+    />,
+  );
+  await open("More actions");
+  const restart = screen.getByRole("menuitem", { name: "Restart" });
+  expect(restart.getAttribute("aria-disabled")).toBe("true");
+  expect(restart.textContent).toBe("RestartStart the instance first");
+  const reason = restart.querySelector("[data-reason]")!;
+  expect(restart.getAttribute("aria-describedby")).toBe(reason.id);
+  // Readable: Ink 2 rather than half opacity.
+  expect(restart.className).toContain("data-disabled:opacity-100");
+  expect(screen.getByRole("menuitem", { name: "Back up now" }).querySelector("[data-reason]")).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "Start" }).textContent).toBe("Start");
+});
+
 test("ActionsMenu without destructive items has no separator, and none without items at all", async () => {
   const { unmount } = render(<ActionsMenu label="Actions for web-1" items={[{ label: "Open", href: "/x" }]} />);
   await open("Actions for web-1");
