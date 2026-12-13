@@ -87,7 +87,7 @@ test("the Database tab: the sizes Zillsh read, a chart of each, and how to conne
   await instanceTab(page, "Database").click();
   await expect(page).toHaveURL(`${path}/database`);
   await expect(instanceTab(page, "Database")).toHaveAttribute("aria-current", "page");
-  const size = page.getByRole("region", { name: "Size" });
+  const size = page.getByRole("region", { name: "Size", exact: true });
   await expect(size).toContainText(/Database[\d.]+ (B|KB|MB|GB)/);
   await expect(size).toContainText(/Filestore[\d.]+ (B|KB|MB|GB)/);
   await expect(size).toContainText(/Read on \w{3} \d+, \d{4}\./);
@@ -111,7 +111,7 @@ test("the Logs tab: errors to jump between, the level filter, search, Load older
   const stamp = Date.now();
   const marker = `zill-e2e-${stamp}`;
 
-  await test.step("an old line, 250 newer ones, then two errors with their tracebacks", async () => {
+  await test.step("an old line, 250 newer requests, then two errors with their tracebacks", async () => {
     instanceCurl(url, `/web/health?${marker}-old`);
     instanceCurl(url, `/web/health?${marker}-[1-250]`);
     odooError(url, id, adminPassword, `zill_e2e_first_${stamp}`);
@@ -170,8 +170,10 @@ test("the Logs tab: errors to jump between, the level filter, search, Load older
   await test.step("the search runs on the server; its clear button ends it", async () => {
     const search = page.getByRole("searchbox", { name: "Search the log" });
     await search.fill(`${marker}-old`);
-    await expect(log.locator("[data-line]")).toHaveCount(1);
-    await expect(log.locator("[data-line]")).toContainText(`${marker}-old`);
+    // Odoo logs the request and a warning about its ignored argument: only those show.
+    const lines = log.locator("[data-line]");
+    await expect(lines.filter({ hasText: `${marker}-old` }).first()).toBeVisible();
+    await expect(lines.filter({ hasNotText: `${marker}-old` })).toHaveCount(0);
     await page.getByRole("button", { name: "Clear search" }).click();
     await expect(search).toHaveValue("");
     await expect(log).toContainText(`zill_e2e_second_${stamp}`);
@@ -233,13 +235,13 @@ test("Stop asks first: shop is Stopped, with a band, what is refused says why, i
   const restart = page.getByRole("menuitem", { name: "Restart" });
   await expect(restart).toHaveAttribute("data-disabled", "");
   await expect(restart).toContainText("Start the instance first");
-  await expect(page.getByRole("menuitem", { name: "Start" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Start", exact: true })).toBeVisible();
   await page.getByRole("menu").press("Escape");
   expect(statusOf(url, "/web/login")).toBe("503");
   await instanceTab(page, "Shell").click();
   await expect(page.getByText("Start the instance first to open a shell.").filter({ visible: true })).toBeVisible();
 
-  await band.getByRole("button", { name: "Start" }).click();
+  await band.getByRole("button", { name: "Start", exact: true }).click();
   await instanceStatus(page, "Running", 5);
   await expect(band).toHaveCount(0);
   await expect.poll(() => statusOf(url, "/web/login"), { timeout: 2 * 60_000, intervals: [2_000] }).toBe("200");
@@ -304,8 +306,10 @@ test("a removal with its boxes: shop's defaults, then scratch backed up and remo
     const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "scratch", exact: true }) });
     await expect(row).toHaveCount(0, { timeout: 60_000 });
     await page.goto(`/teams/${team}/activity`);
-    await expect(page.getByText(kept).filter({ visible: true })).toBeVisible();
-    await expect(page.getByText("Final backup of scratch queued, before its removal").filter({ visible: true })).toBeVisible();
+    await expect(page.getByText(kept).filter({ visible: true }).first()).toBeVisible();
+    await expect(
+      page.getByText("Final backup of scratch queued, before its removal").filter({ visible: true }).first(),
+    ).toBeVisible();
   });
 
   await test.step("on the server, the database renamed and the filestore moved aside", async () => {
