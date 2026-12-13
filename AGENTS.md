@@ -21,7 +21,7 @@ Each area is owned by one agent at a time. Stay inside your area.
 | engine | `apps/api/src/engine/` | [apps/api/src/engine/AGENTS.md](apps/api/src/engine/AGENTS.md), after [apps/api/AGENTS.md](apps/api/AGENTS.md) |
 | web | `apps/web/` | [apps/web/AGENTS.md](apps/web/AGENTS.md) |
 | ansible | `infra/ansible/` | [infra/ansible/AGENTS.md](infra/ansible/AGENTS.md) |
-| platform | root files, `compose.*.yml`, `infra/docker/`, CI | the Platform section below |
+| platform | root files, `compose.*.yml`, `infra/docker/`, `scripts/`, CI | the Platform section below |
 
 ### Documentation
 
@@ -149,7 +149,7 @@ These hold in every area and are never simplified away.
 
 ## Platform
 
-The platform area owns everything at the root that no app owns: `package.json`, `pnpm-workspace.yaml`, `.gitignore`, `.editorconfig`, `.env.example`, `compose.dev.yml`, `compose.prod.yml`, `infra/docker/`, and CI once a remote exists (open decision 13).
+The platform area owns everything at the root that no app owns: `package.json`, `pnpm-workspace.yaml`, `.gitignore`, `.editorconfig`, `.env.example`, `compose.dev.yml`, `compose.prod.yml`, `infra/docker/`, `scripts/`, and CI once a remote exists (open decision 13).
 
 - `compose.dev.yml` serves development. Postgres and Redis publish no host ports. App ports come from environment variables, so two checkouts can run at once.
 - `compose.prod.yml` installs the control plane. Containers run as non-root users. The API image contains Ansible, an SSH client and the playbooks.
@@ -158,6 +158,7 @@ The platform area owns everything at the root that no app owns: `package.json`, 
   - `--mode native` runs the systemd units `zillsh-api` and `zillsh-web` as the user `zillsh`, with the settings in `/etc/zillsh/zillsh.env`. Its tools are pinned in `install.sh` to Docker mode's versions.
   - Its flags are in `--help` and the README's Install section. Native mode adds `--database-url`, a PostgreSQL of the operator's own instead of the installer's cluster on 127.0.0.1:5433, and refuses `--proxy caddy`.
   - `infra/docker/installer-test.sh` tests both modes.
+- **One version:** the root `package.json`'s `version` is Zillsh's; the apps' follow it. `scripts/build-info.mjs` writes each app's `build-info.json` (git-ignored) with it, the commit (`ZILL_COMMIT`), the build date and the licenses of the packages it ships, for the About page: in both images, in a native install's build, and with no commit or date when `next dev` and `nest start --watch` start.
 - The `testserver` service is an Ubuntu container with systemd and SSH. It stands in for a managed server during development and is never part of production.
 - Pin tool versions (Node, pnpm, Ansible, base images). Update them in a task of their own, not on the side.
 

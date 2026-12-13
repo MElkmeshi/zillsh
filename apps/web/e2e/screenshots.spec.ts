@@ -33,7 +33,7 @@ test("every page, light and dark", async ({ page }) => {
   const shoot = async (name: string, width: number) => {
     // The sidebar's counts load after the page.
     const sections = page.locator("#sidebar").getByRole("navigation", { name: "Main" });
-    if ((await sections.getByRole("link").count()) > 0) {
+    if ((await sections.getByRole("link", { name: /^Instances/ }).count()) > 0) {
       await expect(sections.getByRole("link", { name: /^Instances/ })).toHaveText(/\d/);
     }
     for (const scheme of ["light", "dark"] as const) {

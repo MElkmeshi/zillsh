@@ -152,7 +152,8 @@ git clone https://github.com/herawais/zillsh.git && cd zillsh
 cp .env.example .env
 # In .env, set POSTGRES_PASSWORD (openssl rand -hex 32), ZILL_SECRET_KEY (openssl rand -base64 32)
 # and ZILL_PUBLIC_URL, the address people and git providers use to reach Zillsh
-docker compose -f compose.prod.yml up -d --build --wait
+# ZILL_COMMIT: the commit the About page shows; it may be left out
+ZILL_COMMIT=$(git rev-parse --short HEAD) docker compose -f compose.prod.yml up -d --build --wait
 docker compose -f compose.prod.yml exec api node dist/cli.js setup-token
 ```
 

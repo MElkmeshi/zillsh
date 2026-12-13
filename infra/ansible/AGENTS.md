@@ -41,6 +41,8 @@ infra/ansible/
 ├─ ansible.cfg           loaded because the engine runs Ansible from this folder
 ├─ .ansible-lint         production profile
 ├─ run-on-testserver.sh  runs a playbook against the test server the way the engine does
+├─ server-tools.yml      what the roles install on managed servers, with each one's license, for the About
+│                        page: change it with any role that adds or drops a tool
 ├─ playbooks/            one file per entry in the playbook contract
 ├─ roles/
 │  ├─ common/            supported release, zill group, /opt/zill

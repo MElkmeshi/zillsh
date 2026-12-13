@@ -10,11 +10,17 @@ services:
     build:
       context: .
       dockerfile: infra/docker/api.Dockerfile
+      # The commit both images are built from, for the About page: install.sh sets
+      # it; by hand, ZILL_COMMIT=$(git rev-parse --short HEAD) before the command.
+      args: &build-args
+        ZILL_COMMIT: ${ZILL_COMMIT:-}
     environment:
       DATABASE_URL: postgres://zill:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required, see .env.example}@postgres:5432/zill
       REDIS_URL: redis://redis:6379
       ZILL_SECRET_KEY: ${ZILL_SECRET_KEY:?ZILL_SECRET_KEY is required, see .env.example}
       ZILL_PUBLIC_URL: ${ZILL_PUBLIC_URL:?ZILL_PUBLIC_URL is required, see .env.example}
+      # How Zillsh is installed, for the About page: a native install's unit says native.
+      ZILL_MODE: docker
     # Reaps the SSH processes Ansible leaves behind.
     init: true
     # "This server" (install.sh --this-server): the machine Zillsh runs on,
@@ -37,6 +43,7 @@ services:
     build:
       context: .
       dockerfile: infra/docker/web.Dockerfile
+      args: *build-args
     environment:
       ZILL_API_URL: http://api:3000
     restart: unless-stopped

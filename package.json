@@ -1,5 +1,6 @@
 {
   "name": "zill",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@12.26.0",

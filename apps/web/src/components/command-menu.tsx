@@ -7,6 +7,7 @@ import {
   Boxes,
   CornerDownRight,
   HardDrive,
+  Info,
   LayoutDashboard,
   Plus,
   Server,
@@ -119,6 +120,7 @@ export function goToEntries(teamId: string, role: Role | undefined): Entry[] {
     settings("members", "Members", UserRound),
     settings("backup-storage", "Backup storage", HardDrive),
     settings("notifications", "Notifications", Bell),
+    { id: "go:about", label: "About", icon: Info, href: `${base}/about` },
     role !== undefined &&
       canManageInstances(role) && { id: "go:new-instance", label: "New instance", icon: Plus, href: `${base}/instances/new` },
     role !== undefined &&

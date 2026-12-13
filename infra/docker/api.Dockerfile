@@ -11,6 +11,13 @@ COPY apps/api apps/api
 RUN pnpm --filter @zill/api build \
  && pnpm --filter @zill/api deploy --prod /out \
  && cp -r apps/api/dist /out/dist
+# Zillsh's version, the commit (install.sh passes it), the build date and the
+# packages' licenses, for the About page. Last, so a new commit rebuilds nothing else.
+COPY LICENSE ./
+COPY scripts/build-info.mjs scripts/
+ARG ZILL_COMMIT=
+RUN --mount=type=cache,id=pnpm-store,target=/src/.pnpm-store \
+    node scripts/build-info.mjs apps/api /out/build-info.json
 
 FROM node:26.14.0-trixie-slim
 ARG ANSIBLE_CORE_VERSION=2.22.1

@@ -158,6 +158,36 @@ events() {
     curl -sS -N $OPTS -b "$jar" --max-time 5 "$BASE/api/teams/$team/events" || true'
 }
 
+# about BASE [CURL-OPTION…]: GET /api/about as the first account; prints the answer.
+about() {
+  local base=$1
+  shift
+  inside_env "BASE=$base" "PASSWORD=$password" "OPTS=$*" -- '
+    set -e
+    jar=$(mktemp)
+    curl -fsS $OPTS -c "$jar" -o /dev/null -H "Content-Type: application/json" \
+      -d "{\"email\":\"ada@example.test\",\"password\":\"$PASSWORD\"}" "$BASE/api/auth/login"
+    curl -fsS $OPTS -b "$jar" "$BASE/api/about"'
+}
+
+matches_all() { # TEXT PATTERN…: TEXT holds each extended regular expression
+  local text=$1 pattern
+  shift
+  for pattern; do grep -qE -- "$pattern" <<<"$text" || return 1; done
+}
+
+# check_about BASE MODE [CURL-OPTION…]: the About page's build, after the first
+# account exists: the version, the commit of $ref, the build's date and MODE.
+check_about() {
+  local base=$1 mode=$2 body version commit
+  shift 2
+  body=$(about "$base" "$@" || true)
+  version=$(git show "$ref:package.json" | sed -n 's/^  "version": "\(.*\)",$/\1/p')
+  commit=$(git rev-parse --short=7 "$ref")
+  check "GET /api/about: version $version, commit $commit, the build's date, mode $mode" matches_all "$body" \
+    "\"version\":\"$version\"" "\"commit\":\"${commit}[0-9a-f]*\"" '"builtAt":"[0-9]{4}-[0-9]{2}-[0-9]{2}T' "\"mode\":\"$mode\""
+}
+
 secrets_absent() { # LOG: neither generated secret appears in it
   local value
   while IFS= read -r value; do
@@ -187,6 +217,7 @@ check_default_install() {
   expect 'the link answers 200' 200 "$(inside_env "URL=$link" -- 'curl -s -o /dev/null -w "%{http_code}" "$URL"')"
   expect 'POST /api/setup with its token: 201' 201 "$(setup "http://$addr:3000" "$token")"
   expect 'a second one: 409' 409 "$(setup "http://$addr:3000" "$token" other@example.test)"
+  check_about "http://$addr:3000" docker
 }
 
 case1() { # default, unattended
@@ -788,6 +819,7 @@ case19() { # without Docker, a domain with Nginx
     ZILL_PUBLIC_URL=http://zill.test ZILL_WEB_BIND=127.0.0.1
   frames=$(events http://127.0.0.1 "$(token_of "$(link_in "$log")")" -HHost:zill.test)
   check 'live updates stream through Nginx (curl -N shows the ready frame)' grep -q '^event: ready' <<<"$frames"
+  check_about http://127.0.0.1 native -HHost:zill.test
 }
 
 case20() { # without Docker, this server: a team adds it, and its bootstrap reaches

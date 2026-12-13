@@ -67,7 +67,7 @@ const sectionLinks = (sidebar: HTMLElement) =>
     .getAllByRole("link")
     .map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")]);
 
-test("inside a team: the switcher, Overview, Instances, Servers and Activity with their counts, Settings at the foot", async () => {
+test("inside a team: the switcher, Overview, Instances, Servers and Activity with their counts, Settings and About at the foot", async () => {
   const sidebar = await renderShell({ teamId: "t1", pathname: "/teams/t1/instances/k3x9m2pa/logs" });
   // 224px on Rail, with a Line at its edge; not the page's banner, which the top bar is.
   expect(sidebar.tagName).toBe("ASIDE");
@@ -88,6 +88,7 @@ test("inside a team: the switcher, Overview, Instances, Servers and Activity wit
     ["Servers3", "/teams/t1/servers", null],
     ["Activity", "/teams/t1/activity", null],
     ["Settings", "/teams/t1/settings/general", null],
+    ["About", "/teams/t1/about", null],
   ]);
   expect(within(sidebar).queryByRole("img", { name: /Failed|Unreachable/ })).toBeNull();
   // The current one: the Selected surface and an indigo marker.
@@ -128,7 +129,7 @@ test("Servers shows a red glyph when one has failed or is unreachable, failed fi
   totals = { instances: 2, servers: 3, failed: 0, unreachable: 2 };
   sidebar = await renderShell({ teamId: "t1", pathname: "/teams/t1/settings/members" });
   expect(within(within(sidebar).getByRole("link", { name: /Servers/ })).getByRole("img", { name: "Unreachable" })).toBeDefined();
-  expect(sectionLinks(sidebar).at(-1)).toEqual(["Settings", "/teams/t1/settings/general", "page"]);
+  expect(sectionLinks(sidebar).at(-2)).toEqual(["Settings", "/teams/t1/settings/general", "page"]);
 });
 
 test("the counts load again, once, after a burst of instance or server events", async () => {
@@ -161,12 +162,15 @@ test("the counts load again on each navigation: deleting a server sends nothing 
   expect(screen.getByRole("link", { name: /Servers/ }).textContent).toBe("Servers2");
 });
 
-test("outside a team: no sections, the same shell", async () => {
+test("outside a team: only About, the same shell", async () => {
   const sidebar = await renderShell({ pathname: "/teams" });
-  expect(within(within(sidebar).getByRole("navigation", { name: "Main" })).queryAllByRole("link")).toHaveLength(0);
+  expect(sectionLinks(sidebar)).toEqual([["About", "/about", null]]);
   expect(within(sidebar).getByRole("button", { name: "Team Ops" })).toBeDefined();
   expect(within(sidebar).getByRole("button", { name: "Collapse sidebar" })).toBeDefined();
   expect(get).not.toHaveBeenCalled();
+  cleanup();
+
+  expect(sectionLinks(await renderShell({ pathname: "/about" }))).toEqual([["About", "/about", "page"]]);
 });
 
 test("it collapses to icons with its button or [, kept in a cookie; [ in a field types a [", async () => {

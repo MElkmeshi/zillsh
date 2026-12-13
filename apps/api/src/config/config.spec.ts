@@ -19,6 +19,7 @@ describe('loadConfig', () => {
       publicUrl: 'https://zill.example.test',
       thisServerHost: 'host.docker.internal',
       activityRecheckMs: 60_000,
+      mode: 'development',
     });
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).production).toBe(
       true,
@@ -53,6 +54,15 @@ describe('loadConfig', () => {
       'ZILL_SETUP_TOKEN must not be set when NODE_ENV is production',
     );
     expect(() => loadConfig(production)).not.toThrow(token);
+  });
+
+  it('reads ZILL_MODE, development when unset, and refuses any other value', () => {
+    expect(loadConfig({ ...base, ZILL_MODE: 'docker' }).mode).toBe('docker');
+    expect(loadConfig({ ...base, ZILL_MODE: 'native' }).mode).toBe('native');
+    expect(loadConfig({ ...base, ZILL_MODE: '' }).mode).toBe('development');
+    expect(() => loadConfig({ ...base, ZILL_MODE: 'kubernetes' })).toThrow(
+      'ZILL_MODE must be docker or native',
+    );
   });
 
   it('reads ACTIVITY_RECHECK_MS', () => {

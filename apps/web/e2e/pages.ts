@@ -32,6 +32,8 @@ export async function pagesToWalk(page: Page): Promise<Entry[]> {
     { name: "Instances, as cards", path: `${team}/instances?view=cards`, paginated: true },
     { name: "Servers", path: `${team}/servers`, paginated: true },
     { name: "Activity", path: `${team}/activity`, paginated: true },
+    { name: "About", path: `${team}/about` },
+    { name: "About, outside a team", path: "/about" },
   ];
 
   // Records and their tabs: the instance from its row on the Instances list.
