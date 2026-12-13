@@ -218,6 +218,8 @@ check_default_install() {
   expect 'POST /api/setup with its token: 201' 201 "$(setup "http://$addr:3000" "$token")"
   expect 'a second one: 409' 409 "$(setup "http://$addr:3000" "$token" other@example.test)"
   check_about "http://$addr:3000" docker
+  expect "the API's container runs rclone 1.76.0" 'rclone v1.76.0' \
+    "$(inside 'cd /opt/zillsh && docker compose -f compose.prod.yml exec -T api rclone version | head -n 1')"
 }
 
 case1() { # default, unattended
@@ -636,14 +638,17 @@ listens_only_local() { # PORT: something listens on it, on 127.0.0.1 only
   inside_env "PORT=$1" -- 'out=$(ss -Hltn "sport = :$PORT"); [ -n "$out" ] && ! printf "%s\n" "$out" | awk "{ print \$4 }" | grep -qv "^127\.0\.0\.1:"'
 }
 
-native_versions() { # Node, pnpm as package.json names it, ansible-core and its Python
+native_versions() { # Node, pnpm as package.json names it, ansible-core and its Python,
+  # and rclone as zillsh-api finds it on its PATH
   inside 'set -e
     tools=/usr/local/lib/zillsh
     [ "$($tools/node/bin/node --version)" = v26.14.0 ]
     want=$(sed -n "s/.*\"packageManager\": *\"pnpm@\([^\"+]*\).*/\1/p" /opt/zillsh/package.json)
     [ "$(PATH=$tools/node/bin:$PATH pnpm --version)" = "$want" ]
     found=$($tools/ansible/bin/ansible-playbook --version 2>/dev/null)
-    case $found in *"[core 2.22.1]"*"python version = 3.13.18 "*) ;; *) exit 1 ;; esac'
+    case $found in *"[core 2.22.1]"*"python version = 3.13.18 "*) ;; *) exit 1 ;; esac
+    path=$(systemctl show -p Environment --value zillsh-api | tr " " "\n" | sed -n "s/^PATH=//p")
+    [ "$(runuser -u zillsh -- env -i "PATH=$path" rclone version | head -n 1)" = "rclone v1.76.0" ]'
 }
 
 redis_ok() { # a password, and Docker mode's settings
@@ -675,6 +680,7 @@ check_native_install() {
   inside 'ps -eo user,args' >"$log.ps" 2>&1 || true
   inside 'tools=/usr/local/lib/zillsh; $tools/node/bin/node --version; PATH=$tools/node/bin:$PATH pnpm --version
     $tools/ansible/bin/ansible-playbook --version 2>/dev/null | grep -E "core|python version"; redis-server --version
+    $tools/rclone/bin/rclone version 2>/dev/null | head -n 1
     pg_lsclusters --no-header 2>/dev/null || true' >"$log.versions" 2>&1 || true
   if [[ $status != 0 ]]; then
     fail "the install failed, so the rest of the case is skipped: see $log.install"
