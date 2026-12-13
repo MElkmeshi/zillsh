@@ -2,7 +2,7 @@
 id: T-091
 title: rclone in the control plane
 area: platform
-status: ready
+status: in_progress
 depends_on: [T-096]
 ---
 
