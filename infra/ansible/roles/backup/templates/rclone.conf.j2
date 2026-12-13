@@ -1,5 +1,6 @@
-# Written by Zill for one backup or restore, and removed when it ends.
+# Written by Zillsh for one backup or restore, and removed when it ends.
 [zill]
+{% if backup_storage_kind == 's3' %}
 type = s3
 provider = Other
 endpoint = {{ zill_s3_endpoint }}
@@ -9,3 +10,19 @@ secret_access_key = {{ zill_s3_secret_key }}
 force_path_style = true
 no_check_bucket = true
 chunk_size = {{ backup_rclone_chunk_size }}
+{% else %}
+type = sftp
+host = {{ zill_sftp_host }}
+port = {{ zill_sftp_port }}
+user = {{ zill_sftp_user }}
+{% if zill_sftp_key | default('') | length > 0 %}
+key_file = {{ backup_secrets.path }}/sftp_key
+{% endif %}
+known_hosts_file = {{ backup_secrets.path }}/known_hosts
+host_key_algorithms = {{ backup_sftp_host_key_algorithms[backup_sftp_host_key[0]] }}
+# SFTP alone: rclone runs no command on the server, which an SFTP-only user can't.
+shell_type = none
+md5sum_command = none
+sha1sum_command = none
+{# With a password, credentials.yml adds "pass = <the password, obscured>" here. #}
+{% endif %}

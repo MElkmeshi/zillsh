@@ -1,5 +1,5 @@
-# Backs up an instance's database and filestore to the team's S3-compatible storage.
-# Contract: docs/architecture/playbook-contract.md, section instance_backup.
+# Backs up an instance's database and filestore to a backup storage: S3-compatible, or
+# SFTP. Contract: docs/architecture/playbook-contract.md, section instance_backup.
 - name: Back up an Odoo instance
   hosts: target
   become: true
@@ -15,7 +15,6 @@
         quiet: true
 
     # Each check names its variable; the message lists every one that fails.
-    # The secret key is only checked, never shown.
     - name: Check the backup's variables
       ansible.builtin.assert:
         that: instance_backup_problems | length == 0
@@ -27,17 +26,13 @@
             {{ zill_instance_id | default('') is match('^[a-z0-9]{8}$') }}
           zill_backup_key must be an object prefix such as acme/addons/k3x9m2pa/20261208T020000Z: >-
             {{ zill_backup_key | default('') is match('^(?!(.*/)?[.]{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') }}
-          zill_s3_endpoint must be an http or https URL with no path: >-
-            {{ zill_s3_endpoint | default('') is match('^https?://[A-Za-z0-9._-]+(:[0-9]+)?/?$') }}
-          zill_s3_region must be a region name: >-
-            {{ zill_s3_region | default('') is match('^[A-Za-z0-9._-]{1,64}$') }}
-          zill_s3_bucket must be a bucket name: >-
-            {{ zill_s3_bucket | default('') is match('^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$') }}
-          zill_s3_access_key must be an access key without spaces: >-
-            {{ zill_s3_access_key | default('') is match('^[!-~]{1,200}$') }}
-          zill_s3_secret_key must be a secret key without spaces: >-
-            {{ zill_s3_secret_key | default('') is match('^[!-~]{1,400}$') }}
         instance_backup_problems: "{{ instance_backup_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
+
+    # zill_storage_kind, s3 unless given, and that kind's variables.
+    - name: Check the storage
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: check_storage
 
   tasks:
     - name: Back up the instance

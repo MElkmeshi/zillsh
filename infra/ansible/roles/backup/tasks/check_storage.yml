@@ -1,0 +1,43 @@
+# The storage variables of instance_backup and instance_restore (playbook contract).
+# Each check names its variable; the message lists every one that fails. Secrets are
+# only checked, never shown.
+- name: Check the storage's variables
+  ansible.builtin.assert:
+    that: backup_storage_problems | length == 0
+    fail_msg: "{{ backup_storage_problems | join('; ') }}"
+    quiet: true
+  vars:
+    backup_s3_checks:
+      zill_s3_endpoint must be an http or https URL with no path: >-
+        {{ zill_s3_endpoint | default('') is match('^https?://[A-Za-z0-9._-]+(:[0-9]+)?/?$') }}
+      zill_s3_region must be a region name: >-
+        {{ zill_s3_region | default('') is match('^[A-Za-z0-9._-]{1,64}$') }}
+      zill_s3_bucket must be a bucket name: >-
+        {{ zill_s3_bucket | default('') is match('^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$') }}
+      zill_s3_access_key must be an access key without spaces: >-
+        {{ zill_s3_access_key | default('') is match('^[!-~]{1,200}$') }}
+      zill_s3_secret_key must be a secret key without spaces: >-
+        {{ zill_s3_secret_key | default('') is match('^[!-~]{1,400}$') }}
+    backup_sftp_checks:
+      zill_sftp_host must be a host name or an IP address: >-
+        {{ zill_sftp_host | default('') is match('^(?=.{1,253}\Z)[A-Za-z0-9:][A-Za-z0-9.:-]*\Z') }}
+      zill_sftp_port must be a port from 1 to 65535: >-
+        {{ zill_sftp_port | default('') is integer and zill_sftp_port >= 1 and zill_sftp_port <= 65535 }}
+      zill_sftp_user must be a user name without spaces: >-
+        {{ zill_sftp_user | default('') is match('^[A-Za-z0-9._@][A-Za-z0-9._@-]{0,63}\Z') }}
+      zill_sftp_path must be a folder such as /backups, or backups in the login's folder, without . or .. parts: >-
+        {{ zill_sftp_path | default('') is match('^(/|/?(?!(.*/)?[.]{1,2}(/|\Z))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)\Z') }}
+      zill_sftp_host_key must be the server's ssh-ed25519, ecdsa-sha2-nistp256/384/521 or ssh-rsa host key, as <type> <key> or a known_hosts line: >-
+        {{ zill_sftp_host_key | default('') | trim
+           is match('^([^\s@#][^\s]*[ \t]+)?(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa)[ \t]+[A-Za-z0-9+/]+={0,3}([ \t][^\r\n]*)?\Z') }}
+      exactly one of zill_sftp_key and zill_sftp_password must be given: >-
+        {{ (zill_sftp_key | default('') | length > 0) != (zill_sftp_password | default('') | length > 0) }}
+      zill_sftp_key must be a private key without a passphrase, in OpenSSH or PEM format: >-
+        {{ zill_sftp_key | default('') == ''
+           or zill_sftp_key | trim is match('^-----BEGIN [A-Z ]*PRIVATE KEY-----\n[A-Za-z0-9+/=\n]+\n-----END [A-Z ]*PRIVATE KEY-----\Z') }}
+      zill_sftp_password must be one line of at most 1024 characters, without control characters: >-
+        {{ zill_sftp_password | default('') is match('^[^\x00-\x1f\x7f]{0,1024}\Z') }}
+    backup_storage_problems: >-
+      {{ ['zill_storage_kind must be s3 or sftp'] if backup_storage_kind not in ['s3', 'sftp']
+         else (backup_s3_checks if backup_storage_kind == 's3' else backup_sftp_checks)
+              | dict2items | rejectattr('value') | map(attribute='key') | list }}

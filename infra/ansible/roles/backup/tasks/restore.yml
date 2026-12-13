@@ -8,7 +8,7 @@
 
 # rclone reads the credentials from a file: anything in a task's environment would be
 # on the command line Ansible runs on the server.
-- name: Restore from {{ zill_s3_bucket ~ '/' ~ zill_backup_key }}
+- name: Restore from {{ backup_where }}
   environment:
     RCLONE_CONFIG: "{{ backup_secrets.path }}/rclone.conf"
   vars:
@@ -19,14 +19,8 @@
         src: "{{ odoo_instance_home }}/odoo.conf"
       register: backup_odoo_conf
 
-    - name: Write the storage credentials for rclone
-      ansible.builtin.template:
-        src: rclone.conf.j2
-        dest: "{{ backup_secrets.path }}/rclone.conf"
-        owner: root
-        group: root
-        mode: "0600"
-      no_log: true
+    - name: Write the storage credentials
+      ansible.builtin.import_tasks: credentials.yml
 
     - name: Look for the backup in the storage
       ansible.builtin.command:
@@ -39,17 +33,20 @@
     - name: Report a storage that cannot be read
       ansible.builtin.fail:
         msg: >-
-          Could not read bucket {{ zill_s3_bucket }} at {{ zill_s3_endpoint }}:
-          {{ backup_listing.stderr_lines | last | default('rclone ended with status ' ~ backup_listing.rc)
-             | regex_replace('^[0-9/]+ [0-9:]+ (NOTICE: )?', '') }}
+          Could not read {{ backup_storage_name }}:
+          {{ backup_rclone_error if backup_storage_kind == 's3' else backup_sftp_problem }}
+      vars:
+        backup_rclone: "{{ backup_listing }}"
+        backup_sftp_access: read
       when: backup_listing.rc not in [0, 3]
 
     - name: Check the backup is complete
       ansible.builtin.assert:
         that: backup_missing | length == 0
         fail_msg: >-
-          Bucket {{ zill_s3_bucket }} has no {{ backup_missing | join(' or ') }}
-          under {{ zill_backup_key }}.
+          {{ ('Bucket ' ~ zill_s3_bucket) if backup_storage_kind == 's3' else backup_storage_name }}
+          has no {{ backup_missing | join(' or ') }}
+          under {{ zill_backup_key if backup_storage_kind == 's3' else backup_remote[5:] }}.
         quiet: true
       vars:
         backup_missing: >-
