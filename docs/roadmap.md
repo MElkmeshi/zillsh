@@ -134,7 +134,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
 4. ~~A compact dashboard, like Linear (M15; owner, 2026-12-11).~~ Done.
-5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), ~~M17 domains~~ (done: T-083 to T-085, [decision 0009](decisions/0009-domains.md)), ~~M18 instance tools~~ (done: T-088 to T-090, [decision 0010](decisions/0010-instance-tools.md)), ~~T-095 local mirrors for the test server~~ (done: a full cache took a bootstrap from 498 s to 63 s and a first deploy from 1122 s to 176 s), then T-096 an About page (version, licenses, links, system info; the update button later), M19 several backup storages (planned, [decision 0011](decisions/0011-backup-storages.md)).
+5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), ~~M17 domains~~ (done: T-083 to T-085, [decision 0009](decisions/0009-domains.md)), ~~M18 instance tools~~ (done: T-088 to T-090, [decision 0010](decisions/0010-instance-tools.md)), ~~T-095 local mirrors for the test server~~ (done: a full cache took a bootstrap from 498 s to 63 s and a first deploy from 1122 s to 176 s), ~~T-096 an About page~~ (done: version, commit and build date baked in, `GET /about`, licenses; the update button later), then M19 several backup storages (planned, [decision 0011](decisions/0011-backup-storages.md)).
 6. Cloud provider integrations, after a brainstorm.
 7. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
 8. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
@@ -284,6 +284,8 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **A wheel cache for the test server's pip builds:** with T-095's cache full, building Python packages is most of a deploy (about 160 s per new venv), paid again by each copy.
 - **uv's checksum isn't pinned in the `uv` role:** it comes from the `.sha256` file beside the release, so a mirror (T-095) could serve a matching wrong pair. Pin it as wkhtmltopdf's, Mailpit's and rclone's are.
 - **`infra/ansible/AGENTS.md`'s deploy timings** predate T-095's mirrors.
+- **T-096's untested parts:** installer cases 1 and 2 (Docker) gained a `/about` check that hasn't run, and the full layout walk now includes the two About pages. Both run with M19's full suite.
+- **The dashboard's own build info** (version, commit, date) is written but unused: the About page shows the API's (T-096).
 - **A dev stack that manages real servers** (the owner's) must blank `ZILL_ODOO_SOURCE_URL` and `ZILL_RELEASE_MIRROR` in `.env`, or its deploys on real servers fail reaching the mirror (T-095).
 - **A new instance's Database tab has no sizes until the daily reading** (T-089), up to a day. A reading after the first deploy would fill it at once.
 - **A log download from an unreachable server** answers 200 with a file holding only a "stopped" line, since the headers go out before SSH connects (T-089).
