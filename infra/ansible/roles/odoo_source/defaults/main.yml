@@ -1,2 +1,6 @@
-odoo_source_repo: https://github.com/odoo/odoo.git
+# GitHub, or the mirror the engine names in zill_odoo_repo (playbook contract).
+odoo_source_github: https://github.com/odoo/odoo.git
+odoo_source_repo: "{{ zill_odoo_repo | default(odoo_source_github, true) }}"
+# How the clone's task name says it, after "from GitHub": nothing without a mirror.
+odoo_source_through: "{{ '' if odoo_source_repo == odoo_source_github else ', through ' ~ odoo_source_repo }}"
 odoo_source_dir: "/opt/zill/src/{{ zill_odoo_version }}/odoo"

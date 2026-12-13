@@ -21,7 +21,7 @@
 
     - name: Download Mailpit {{ mailcatcher_version }}
       ansible.builtin.get_url:
-        url: "https://github.com/axllent/mailpit/releases/download/v{{ mailcatcher_version }}/{{ mailcatcher_archive }}"
+        url: "{{ mailcatcher_github }}/axllent/mailpit/releases/download/v{{ mailcatcher_version }}/{{ mailcatcher_archive }}"
         checksum: "sha256:{{ mailcatcher_sha256[mailcatcher_arch] }}"
         dest: "/tmp/{{ mailcatcher_archive }}"
         mode: "0644"

@@ -12,6 +12,13 @@
         fail_msg: zill_result_file is required; the engine passes it in vars.json
         quiet: true
 
+    # Optional: where the release files come from in place of https://github.com.
+    - name: Check the release mirror, if the engine named one
+      ansible.builtin.assert:
+        that: zill_release_mirror | default('') is match('^(https?://[^\s/?#@]+(/[^\s?#@]*[^\s?#@/])?)?\Z')
+        fail_msg: zill_release_mirror must be an http or https URL without a user name, query, fragment or final slash
+        quiet: true
+
     # Before anything runs as root, and without become: a sudo that asks for a
     # password would otherwise fail inside Ansible's own sudo call, with a raw error.
     # sudo -n never asks (sudo-rs on 26.04 alike). One command, over the SSH

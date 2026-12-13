@@ -18,7 +18,7 @@ No user on the server may be named `zill`: that user's private group would be th
 |---|---|
 | Zillsh's root | `/opt/zill/` |
 | The Zillsh host itself | Can also be a managed server ("This server"): Zillsh's own install stays in `/opt/zillsh/`, beside `/opt/zill/` |
-| Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/`: a shallow clone of that branch of `github.com/odoo/odoo`, made by the first deploy of the version on the server |
+| Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/`: a shallow clone of that branch of `github.com/odoo/odoo`, or of the mirror the engine names ([`zill_odoo_repo`](playbook-contract.md#mirrors)), made by the first deploy of the version on the server |
 | Shared group | `zill`. Every instance user is a member |
 | Postgres | One native cluster from the Ubuntu package, the version that release ships (see [By Ubuntu release](#by-ubuntu-release)): `main`, on port 5432, run by its own unit `postgresql@<version>-main`. The postgres role creates `main` when the package didn't, beside the Zillsh installer's own cluster on 5433 ("This server" without Docker). See [Postgres's cluster is checked](#postgress-cluster-is-checked) |
 | Nginx | From the Ubuntu package. Zillsh's vhosts are named `zill-*` and Zillsh touches no others. Besides the instances' sites, Zillsh adds a default HTTPS site and the server-name hash sizes, see [Nginx's own files](#nginxs-own-files) |

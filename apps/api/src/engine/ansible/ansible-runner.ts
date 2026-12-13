@@ -42,6 +42,8 @@ export interface RunResult {
 export interface RunnerConfig {
   ansibleDir: string;
   playbookTimeoutMs: number;
+  odooSourceUrl?: string;
+  releaseMirror?: string;
 }
 
 const KILL_GRACE_MS = 5_000;
@@ -87,7 +89,11 @@ export class AnsibleRunner {
         JSON.stringify(inventory(target, dir)),
         secret,
       );
-      const vars = { ...req.vars, zill_result_file: file('result.json') };
+      const vars = {
+        ...req.vars,
+        ...mirrorVars(this.config),
+        zill_result_file: file('result.json'),
+      };
       await writeFile(file('vars.json'), varsFile(vars), secret);
 
       const { exitCode, timedOut } = await this.exec(
@@ -165,6 +171,20 @@ export class AnsibleRunner {
     });
   }
 }
+
+/**
+ * The optional mirrors, common variables of every run when the engine has them
+ * (ZILL_ODOO_SOURCE_URL, ZILL_RELEASE_MIRROR): Odoo's code and the release files
+ * come from there in place of GitHub. Unset in production.
+ */
+export const mirrorVars = (
+  config: Pick<RunnerConfig, 'odooSourceUrl' | 'releaseMirror'>,
+) => ({
+  ...(config.odooSourceUrl ? { zill_odoo_repo: config.odooSourceUrl } : {}),
+  ...(config.releaseMirror
+    ? { zill_release_mirror: config.releaseMirror }
+    : {}),
+});
 
 /**
  * The inventory's one host, in the group `target`, for a run in `runDir`. Its

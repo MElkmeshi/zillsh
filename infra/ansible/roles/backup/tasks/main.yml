@@ -19,7 +19,7 @@
 
     - name: Download rclone {{ backup_rclone_version }}
       ansible.builtin.get_url:
-        url: "https://github.com/rclone/rclone/releases/download/v{{ backup_rclone_version }}/{{ backup_rclone_deb }}"
+        url: "{{ backup_github }}/rclone/rclone/releases/download/v{{ backup_rclone_version }}/{{ backup_rclone_deb }}"
         checksum: "sha256:{{ backup_rclone_sha256[backup_arch] }}"
         dest: "/tmp/{{ backup_rclone_deb }}"
         mode: "0644"

@@ -25,6 +25,11 @@ x-backend: &backend
     ZILL_SECRET_KEY: ZGV2LW9ubHktc2VjcmV0LWtleS1ub3QtZm9yLXByb2Q=
     # How people and git providers reach Zillsh: webhook URLs are built from it.
     ZILL_PUBLIC_URL: ${ZILL_PUBLIC_URL:-http://localhost:${ZILL_WEB_PORT:-3000}}
+    # Development: Odoo's code and GitHub's release files come from the mirror service.
+    # Unset in production, where the playbooks fetch them from GitHub. A dev stack that
+    # manages real servers, which can't reach the mirror, blanks both in .env (.env.example).
+    ZILL_ODOO_SOURCE_URL: ${ZILL_ODOO_SOURCE_URL-git://mirror/odoo.git}
+    ZILL_RELEASE_MIRROR: ${ZILL_RELEASE_MIRROR-http://mirror/github}
     <<: &dev-s3
       # The development S3 store (the s3 service), for backup tests only.
       ZILL_DEV_S3_ENDPOINT: http://s3:7070
@@ -131,13 +136,39 @@ services:
       - /run/lock
     volumes:
       - keys:/keys:ro
+      # apt, pip and uv fetch through the mirror service. Mounted, not built in: the
+      # installer test builds on this image and reaches the internet itself.
+      - ./infra/docker/mirror/testserver/apt.conf:/etc/apt/apt.conf.d/80zillsh-dev-mirror:ro
+      - ./infra/docker/mirror/testserver/pip.conf:/etc/pip.conf:ro
+      - ./infra/docker/mirror/testserver/uv.toml:/etc/uv/uv.toml:ro
     depends_on:
       keys: { condition: service_completed_successfully }
+      mirror: { condition: service_healthy }
     healthcheck:
       test: [CMD-SHELL, "systemctl is-system-running | grep -qxE 'running|degraded' && bash -c '</dev/tcp/127.0.0.1/22'"]
       interval: 2s
       timeout: 5s
       retries: 60
+
+  # Development only: caches what the test server downloads (Ubuntu's packages, PyPI,
+  # GitHub's release files and Odoo's code) in a host folder that every checkout shares
+  # and `down -v` keeps: ZILL_DEV_CACHE, ~/.cache/zillsh-dev unless set (.env.example).
+  # A miss is fetched from the internet. No host port. Never in compose.prod.yml.
+  mirror:
+    build:
+      context: infra/docker
+      dockerfile: mirror.Dockerfile
+    init: true
+    environment:
+      # The Odoo versions it keeps: the ones the tests deploy, unless ZILL_DEV_ODOO_VERSIONS says.
+      ODOO_VERSIONS: ${ZILL_DEV_ODOO_VERSIONS:-17.0}
+    volumes:
+      - ${ZILL_DEV_CACHE:-${HOME}/.cache/zillsh-dev}:/cache
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO /dev/null http://127.0.0.1/zillsh-mirror-ok && pgrep git-daemon >/dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   # S3-compatible storage for backups in development: versitygw (Apache-2.0)
   # serving /data, where each folder is a bucket. Credentials are the

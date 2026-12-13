@@ -9,7 +9,7 @@
   when: not uv_binary.stat.exists
   vars:
     uv_archive: "uv-{{ ansible_facts.architecture }}-unknown-linux-gnu.tar.gz"
-    uv_url: "https://github.com/astral-sh/uv/releases/download/{{ uv_version }}/{{ uv_archive }}"
+    uv_url: "{{ uv_github }}/astral-sh/uv/releases/download/{{ uv_version }}/{{ uv_archive }}"
   block:
     - name: Download uv {{ uv_version }}
       ansible.builtin.get_url:

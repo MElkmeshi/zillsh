@@ -52,7 +52,7 @@
 
     - name: Download wkhtmltopdf {{ odoo_deps_wkhtmltopdf_version }}
       ansible.builtin.get_url:
-        url: "https://github.com/wkhtmltopdf/packaging/releases/download/{{ odoo_deps_wkhtmltopdf_version }}/{{ odoo_deps_wkhtmltopdf_deb }}"
+        url: "{{ odoo_deps_github }}/wkhtmltopdf/packaging/releases/download/{{ odoo_deps_wkhtmltopdf_version }}/{{ odoo_deps_wkhtmltopdf_deb }}"
         checksum: "sha256:{{ odoo_deps_wkhtmltopdf_sha256[odoo_deps_arch] }}"
         dest: "/tmp/{{ odoo_deps_wkhtmltopdf_deb }}"
         mode: "0644"
