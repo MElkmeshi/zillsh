@@ -1,0 +1,92 @@
+# Takes down this server's backup folder (server-layout.md, A backup folder): the SFTP
+# user, its key and its sshd drop-in. Its backups stay, handed to root, unless
+# zill_delete_backups.
+- name: Look for the SFTP user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ backup_folder_user }}"
+    fail_key: false
+
+# Its key first, so it can't log in again.
+- name: Delete the SFTP user's home and key
+  ansible.builtin.file:
+    path: "{{ backup_folder_home }}"
+    state: absent
+
+- name: Stop the SFTP user's sessions
+  when: ansible_facts.getent_passwd[backup_folder_user] is not none
+  ansible.builtin.command:
+    argv: [pkill, --signal=KILL, "--uid={{ backup_folder_user }}"]
+  register: backup_folder_pkill
+  changed_when: backup_folder_pkill.rc == 0
+  failed_when: backup_folder_pkill.rc > 1 # 1: no process
+
+- name: Delete the SFTP user {{ backup_folder_user }}
+  ansible.builtin.user:
+    name: "{{ backup_folder_user }}"
+    state: absent
+    force: true
+
+- name: Delete the SFTP user's group
+  ansible.builtin.group:
+    name: "{{ backup_folder_user }}"
+    state: absent
+
+- name: Remove the SFTP user's sshd drop-in
+  ansible.builtin.file:
+    path: "{{ backup_folder_dropin }}"
+    state: absent
+  register: backup_folder_removed
+
+# sshd -t first: sshd reloads only with settings it accepts, so no one is locked out.
+# Not a handler, as in folder_present.yml: sshd is checked and reloaded here.
+- name: Check sshd accepts its settings, then load them
+  when: backup_folder_removed is changed # noqa: no-handler
+  block:
+    - name: Check sshd accepts its settings
+      ansible.builtin.command:
+        argv: [/usr/sbin/sshd, -t]
+      register: backup_folder_sshd
+      changed_when: false
+      failed_when: false
+
+    - name: Report the settings sshd refuses
+      when: backup_folder_sshd.rc != 0
+      ansible.builtin.fail:
+        msg: >-
+          sshd refuses the server's settings, so it was not reloaded and keeps running as
+          it was: {{ backup_folder_sshd.stderr | trim }}
+
+    - name: Reload sshd
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+
+- name: Look for backups in {{ zill_backup_folder }}
+  ansible.builtin.stat:
+    path: "{{ backup_folder_backups }}"
+  register: backup_folder_found
+
+- name: Delete the backups in {{ zill_backup_folder }}
+  when: zill_delete_backups | default(false)
+  ansible.builtin.file:
+    path: "{{ backup_folder_backups }}"
+    state: absent
+
+# Root's, so that no user who later gets the SFTP user's number owns them. Links are
+# never followed: the SFTP user could make one that points anywhere on the server.
+- name: Keep the backups, handed to root, in {{ zill_backup_folder }}
+  when: not zill_delete_backups | default(false) and backup_folder_found.stat.isdir | default(false)
+  block:
+    - name: Hand the backups to root
+      ansible.builtin.file:
+        path: "{{ backup_folder_backups }}"
+        state: directory
+        owner: root
+        group: root
+        recurse: true
+        follow: false
+
+    - name: Tell where the backups are kept
+      ansible.builtin.debug:
+        msg: The backups in {{ backup_folder_backups }} stay on this server, owned by root.

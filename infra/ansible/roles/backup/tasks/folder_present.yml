@@ -1,0 +1,147 @@
+# Sets up a backup folder on this server (server-layout.md, A backup folder):
+# instances on any server back up into zill_backup_folder over SFTP, as the user
+# zillsh-backup, which an sshd drop-in locks into the folder and to SFTP alone.
+
+# sshd chroots only into a folder that, like every folder above it, is root's and
+# writable by root alone. Zillsh never takes a folder from another owner.
+- name: Read each folder on the way to {{ zill_backup_folder }}
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: true
+    get_checksum: false
+  loop: "{{ zill_backup_folder | backup_folder_chain }}"
+  register: backup_folder_stats
+
+- name: Check the SFTP user can be locked into {{ zill_backup_folder }}
+  ansible.builtin.assert:
+    that: backup_folder_unsafe | length == 0
+    fail_msg: >-
+      {{ backup_folder_unsafe | join(', ') }} must be a folder owned by root and writable
+      by root alone: sshd locks the SFTP user into {{ zill_backup_folder }} only when it
+      and every folder above it are. Choose another folder.
+    quiet: true
+  vars:
+    backup_folder_found: "{{ backup_folder_stats.results | selectattr('stat.exists') | list }}"
+    backup_folder_unsafe: >-
+      {{ backup_folder_found | map(attribute='item') | list
+         | difference(backup_folder_found | selectattr('stat.isdir') | selectattr('stat.uid', 'eq', 0)
+                      | rejectattr('stat.wgrp') | rejectattr('stat.woth') | map(attribute='item') | list) }}
+
+- name: Create the SFTP user's group
+  ansible.builtin.group:
+    name: "{{ backup_folder_user }}"
+    system: true
+
+# No shell and no password: the drop-in allows it SFTP alone, with its key alone.
+- name: Create the SFTP user {{ backup_folder_user }}
+  ansible.builtin.user:
+    name: "{{ backup_folder_user }}"
+    group: "{{ backup_folder_user }}"
+    home: "{{ backup_folder_home }}"
+    create_home: false
+    shell: /usr/sbin/nologin
+    password: "*"
+    system: true
+
+- name: Create the backup folder, root's as sshd needs, {{ zill_backup_folder }}
+  ansible.builtin.file:
+    path: "{{ zill_backup_folder }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the folder the SFTP user writes backups to, which it sees as {{ backup_folder_sftp_path }}
+  ansible.builtin.file:
+    path: "{{ backup_folder_backups }}"
+    state: directory
+    owner: "{{ backup_folder_user }}"
+    group: "{{ backup_folder_user }}"
+    mode: "0700"
+
+# Backups that a removal handed to root become the SFTP user's again. Links are never
+# followed: the SFTP user can make one that points anywhere on the server.
+- name: Give the SFTP user the backups already in its folder
+  ansible.builtin.file:
+    path: "{{ backup_folder_backups }}"
+    state: directory
+    owner: "{{ backup_folder_user }}"
+    group: "{{ backup_folder_user }}"
+    recurse: true
+    follow: false
+
+# Checked with sshd -t before sshd reloads: a drop-in sshd refuses is taken back, so the
+# running sshd, and everyone's logins, never meet it. Not a handler: the check, the
+# taking back and the reload happen here, before the user's key goes in.
+- name: Read the SFTP user's current sshd drop-in
+  ansible.builtin.slurp:
+    src: "{{ backup_folder_dropin }}"
+  register: backup_folder_previous
+  failed_when: false
+
+- name: Write the SFTP user's sshd drop-in
+  ansible.builtin.template:
+    src: zillsh-backup.conf.j2
+    dest: "{{ backup_folder_dropin }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: backup_folder_written
+
+- name: Check sshd accepts the drop-in, then load it
+  when: backup_folder_written is changed # noqa: no-handler
+  block:
+    - name: Check sshd accepts its settings
+      ansible.builtin.command:
+        argv: [/usr/sbin/sshd, -t]
+      register: backup_folder_sshd
+      changed_when: false
+      failed_when: false
+
+    - name: Take back a drop-in sshd refuses
+      when: backup_folder_sshd.rc != 0
+      block:
+        - name: Put back the previous drop-in
+          when: backup_folder_previous.content is defined
+          ansible.builtin.copy:
+            content: "{{ backup_folder_previous.content | b64decode }}"
+            dest: "{{ backup_folder_dropin }}"
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Remove the new drop-in
+          when: backup_folder_previous.content is not defined
+          ansible.builtin.file:
+            path: "{{ backup_folder_dropin }}"
+            state: absent
+
+        - name: Report the settings sshd refuses
+          ansible.builtin.fail:
+            msg: >-
+              sshd refuses its settings with the SFTP user's drop-in, so the drop-in was taken
+              back and sshd keeps running as it was: {{ backup_folder_sshd.stderr | trim }}
+
+    - name: Reload sshd
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+
+# Root's: the SFTP user can't change which keys log in as it. "restrict" also refuses
+# forwarding, a terminal and ~/.ssh/rc, as the drop-in does.
+- name: Create the SFTP user's home, which holds only its key
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: ["{{ backup_folder_home }}", "{{ backup_folder_home }}/.ssh"]
+
+- name: Install the storage's public key for the SFTP user
+  ansible.builtin.copy:
+    content: "restrict {{ zill_sftp_public_key | trim }}\n"
+    dest: "{{ backup_folder_home }}/.ssh/authorized_keys"
+    owner: root
+    group: root
+    mode: "0644"
