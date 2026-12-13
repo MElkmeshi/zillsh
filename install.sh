@@ -31,7 +31,7 @@ readonly ZILLSH_HOME=/var/lib/zillsh
 readonly TOOLS=/usr/local/lib/zillsh
 readonly API_PORT=3001
 readonly DB_PORT=5433 # beside the 5432 of a bootstrap's PostgreSQL ("This server")
-readonly API_PATH=$TOOLS/ansible/bin:$TOOLS/node/bin:/usr/bin:/bin
+readonly API_PATH=$TOOLS/ansible/bin:$TOOLS/node/bin:$TOOLS/rclone/bin:/usr/bin:/bin
 # Pinned. A version changes in its own task, together with the Docker images
 # (AGENTS.md). uv is the version infra/ansible's uv role installs; it installs
 # CPython 3.13, since ansible-core 2.22.1 needs 3.13 or later. The Python build
@@ -39,9 +39,15 @@ readonly API_PATH=$TOOLS/ansible/bin:$TOOLS/node/bin:/usr/bin:/bin
 # 3.13.18.
 readonly NODE_VERSION=26.14.0 UV_VERSION=0.13.13 ANSIBLE_CORE_VERSION=2.22.1
 readonly PYTHON_VERSION=3.13.18 PYTHON_BUILD=20261201
+# rclone, for the API's backups over SFTP (decision 0011), is the servers' version,
+# from the same .deb. It is pinned in four places, changed together in one task:
+# here (with its SHA-256s below), infra/docker/api.Dockerfile,
+# infra/docker/dev.Dockerfile and infra/ansible/roles/backup/defaults/main.yml.
+readonly RCLONE_VERSION=1.76.0
 # Each download's SHA-256, by machine, as its project publishes it: Node's
-# SHASUMS256.txt (the .tar.gz), the .sha256 files of uv's release, and the
-# SHA256SUMS of python-build-standalone's (the install_only_stripped build).
+# SHASUMS256.txt (the .tar.gz), the .sha256 files of uv's release, the
+# SHA256SUMS of python-build-standalone's (the install_only_stripped build), and
+# the SHA256SUMS of rclone's (the .deb).
 declare -rA SHA256=(
   [node-x86_64]=a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c
   [node-aarch64]=206121672327663b8b41d73a3a72bd412f4e5d336aad55cbdb3abe4af06787c7
@@ -49,6 +55,8 @@ declare -rA SHA256=(
   [uv-aarch64]=0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e
   [python-x86_64]=6b9a3ca15bd1a14613d89ad374d7bd2e020e7a5ac7df2ad0159fd10d8605a182
   [python-aarch64]=13df21530cd9a7b6eb08dc9ee3d8a20ddfc68bf4ab8b06c209d026d59a893291
+  [rclone-x86_64]=9db7ee9b725bce7cdd195b9183449a4c6fb93cad3e6578e70b87c0bc7f6062e9
+  [rclone-aarch64]=c486d404ecbc4bb3d54052a0efaf9e652cf0d2c645e4523f7a2aefa112fe029c
 )
 
 # Settings: from flags, from a previous run's .env, or from the questions.
@@ -1126,6 +1134,25 @@ install_ansible() {
   rm -rf "$tmp"
 }
 
+# rclone's binary from the .deb the servers install, in $TOOLS like the other
+# tools: apart from the rclone package a bootstrap of this server installs.
+install_rclone() {
+  local tmp machine
+  [[ $("$TOOLS/rclone/bin/rclone" version 2>/dev/null) != "rclone v$RCLONE_VERSION"$'\n'* ]] || return 0
+  step "Installing rclone $RCLONE_VERSION from GitHub"
+  machine=$(uname -m)
+  machine=${machine/x86_64/amd64}
+  tmp=$(mktemp -d "$TOOLS/.download.XXXXXX")
+  download "https://github.com/rclone/rclone/releases/download/v$RCLONE_VERSION/rclone-v$RCLONE_VERSION-linux-${machine/aarch64/arm64}.deb" \
+    "$tmp/rclone.deb" "$(pinned rclone)"
+  dpkg-deb -x "$tmp/rclone.deb" "$tmp/deb" 2>>"$LOG" || die "Could not unpack rclone's .deb. The details are in $LOG."
+  install -d -m 0755 "$TOOLS/rclone/bin"
+  install -m 0755 "$tmp/deb/usr/bin/rclone" "$TOOLS/rclone/bin/rclone"
+  rm -rf "$tmp"
+  [[ $("$TOOLS/rclone/bin/rclone" version 2>>"$LOG") == "rclone v$RCLONE_VERSION"$'\n'* ]] ||
+    die "rclone $RCLONE_VERSION was installed in $TOOLS/rclone, but does not run here. The details are in $LOG."
+}
+
 install_redis() {
   apt_repository redis https://packages.redis.io/gpg https://packages.redis.io/deb "$VERSION_CODENAME"
   install_file /etc/apt/preferences.d/zillsh-redis 0644 root:root <<'EOF'
@@ -1165,6 +1192,7 @@ install_native() {
   install -d -m 0755 "$TOOLS"
   install_node
   install_ansible
+  install_rclone
   install_redis
   if [[ $database == installer ]]; then install_postgres; fi
   if ! id -u zillsh >/dev/null 2>&1; then

@@ -110,6 +110,7 @@ Zillsh then runs as two systemd units on the server, under a system user `zillsh
 - **What it installs,** each at the version Docker mode runs:
   - Node 26.14.0 from nodejs.org and pnpm, in `/usr/local/lib/zillsh`
   - ansible-core 2.22.1 in a venv there, on CPython 3.13 that uv installs
+  - rclone 1.76.0 from its GitHub release, there too: the version the servers use for backups
   - Redis 8 from packages.redis.io
   - with the installer's database, PostgreSQL 18 from apt.postgresql.org
 
