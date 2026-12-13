@@ -36,7 +36,11 @@ target:
       ansible_ssh_private_key_file: $run/id_key
       ansible_ssh_common_args: -o UserKnownHostsFile=$run/known_hosts -o StrictHostKeyChecking=yes
 EOF
-printf '{"zill_result_file": "%s/result.json"}\n' "$run" >"$run/vars.json"
+# The engine's optional mirrors, passed as it passes them: compose.dev.yml sets both.
+mirrors=
+[ -z "${ZILL_ODOO_SOURCE_URL:-}" ] || mirrors="$mirrors, \"zill_odoo_repo\": \"$ZILL_ODOO_SOURCE_URL\""
+[ -z "${ZILL_RELEASE_MIRROR:-}" ] || mirrors="$mirrors, \"zill_release_mirror\": \"${ZILL_RELEASE_MIRROR%/}\""
+printf '{"zill_result_file": "%s/result.json"%s}\n' "$run" "$mirrors" >"$run/vars.json"
 if $stdin_vars; then
   cat >"$run/stdin-vars.json"
   set -- -e "@$run/stdin-vars.json" "$@"

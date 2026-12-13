@@ -61,6 +61,8 @@
                    and zill_upgrade | reject('match', '^[A-Za-z0-9_]+\Z') | list | length == 0) }}
           zill_mail_catcher must be true or false: >-
             {{ zill_mail_catcher | default(none) is boolean }}
+          zill_odoo_repo, when given, must be an https, http or git URL without a user name, query or fragment: >-
+            {{ zill_odoo_repo | default('') is match('^((https?|git)://[^\s/?#@]+(/[^\s?#@]*)?)?\Z') }}
           zill_repo_url, zill_repo_branch, zill_repo_commit and zill_deploy_key belong to the old contract, pass zill_repositories: >-
             {{ zill_repo_url is not defined and zill_repo_branch is not defined and zill_repo_commit is not defined
                and zill_deploy_key is not defined }}

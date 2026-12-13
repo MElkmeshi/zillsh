@@ -19,7 +19,7 @@
 
     # Into a side folder first, so an interrupted download is never taken for a
     # checkout; the next deploy resumes it.
-    - name: Clone Odoo from GitHub, once per server (takes a few minutes)
+    - name: Clone Odoo from GitHub, once per server (takes a few minutes){{ odoo_source_through }}
       ansible.builtin.git:
         repo: "{{ odoo_source_repo }}"
         dest: "{{ odoo_source_dir }}.partial"

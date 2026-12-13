@@ -1,2 +1,4 @@
 uv_version: "0.13.13"
 uv_dir: "/opt/zill/uv/{{ uv_version }}"
+# GitHub, or the mirror the engine names in zill_release_mirror (playbook contract).
+uv_github: "{{ zill_release_mirror | default('https://github.com', true) }}"

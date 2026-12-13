@@ -57,6 +57,17 @@ Present in every run.
 |---|---|
 | `zill_result_file` | Absolute path on the control side where the playbook writes its result |
 
+### Mirrors
+
+Optional, and unset in production: the engine passes each in every run only when it has its setting. Without them, the playbooks fetch from GitHub. Development sets both, pointing at the mirror service of `compose.dev.yml`; an operator may point them at mirrors of their own.
+
+| Variable | Example | Meaning |
+|---|---|---|
+| `zill_odoo_repo` | `git://mirror/odoo.git` | From `ZILL_ODOO_SOURCE_URL`. Where `instance_deploy` clones a version's shared Odoo source in place of `https://github.com/odoo/odoo.git`: a repository with Odoo's branches (`17.0`, …). An `https`, `http` or `git` URL without a user name, password, query or fragment; anything else fails the deploy's checks. The clone's task says "Clone Odoo from GitHub, once per server (takes a few minutes), through <URL>" |
+| `zill_release_mirror` | `http://mirror/github` | From `ZILL_RELEASE_MIRROR`. A base URL that replaces `https://github.com` in the release files `server_bootstrap` downloads, the same path after it: uv, wkhtmltopdf, Mailpit and rclone. An `http` or `https` URL without a user name, password, query, fragment or final slash; anything else fails "Check the release mirror, if the engine named one". The checksums stay the same: wkhtmltopdf's, Mailpit's and rclone's are pinned in their roles, and uv's is its release's `.sha256` file, fetched from the same place as the file |
+
+A mirror that can't serve a file fails the run at that download, as GitHub would; a file whose checksum doesn't match fails it too.
+
 ## Playbooks
 
 ### `server_bootstrap`
