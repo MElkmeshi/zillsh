@@ -21,7 +21,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M15 A compact dashboard** (done) | A left sidebar, a slim page bar, 13px text and 36px rows, hairline lists, a glyph and a word for each status, Instances as a list, and ⌘K with shortcuts, like Linear |
 | **M16 Fixes and quick wins** (done) | Add forms start empty after a delete. Servers can be edited. Attaching a repository offers its branches. A failed server or instance offers Retry |
 | **M17 Domains** (done) | Several domains per instance, each unique across Zillsh, with certificate status, renewal and a DNS check |
-| **M18 Instance tools** | A Database tab with sizes and connection details, a log viewer with search, levels, wrapping and download, Stop and Start, and removal that asks what to keep |
+| **M18 Instance tools** (done) | A Database tab with sizes and connection details, a log viewer with search, levels, wrapping and download, Stop and Start, and removal that asks what to keep |
 | **M19 Several backup storages** | A team has several storages (S3, SFTP, or a folder on a managed server), one default, and each instance backs up to the one it chooses |
 | **M13 Install without Docker** (done) | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
 
@@ -134,7 +134,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
 4. ~~A compact dashboard, like Linear (M15; owner, 2026-12-11).~~ Done.
-5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), ~~M17 domains~~ (done: T-083 to T-085, [decision 0009](decisions/0009-domains.md)), M18 instance tools (**running**, [decision 0010](decisions/0010-instance-tools.md)), then T-095 local mirrors for the test server (the owner's idea, for faster deploy tests), T-096 an About page (version, licenses, links, system info; the update button later), M19 several backup storages (planned, [decision 0011](decisions/0011-backup-storages.md)).
+5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), ~~M17 domains~~ (done: T-083 to T-085, [decision 0009](decisions/0009-domains.md)), ~~M18 instance tools~~ (done: T-088 to T-090, [decision 0010](decisions/0010-instance-tools.md)), then T-095 local mirrors for the test server (the owner's idea, for faster deploy tests), T-096 an About page (version, licenses, links, system info; the update button later), M19 several backup storages (planned, [decision 0011](decisions/0011-backup-storages.md)).
 6. Cloud provider integrations, after a brainstorm.
 7. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
 8. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
@@ -278,6 +278,9 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 
 - **Instances migrated to domains have no certificate expiry** until their next run or the first daily probe (T-084).
 - **Real certbot isn't exercised with several server blocks per site:** tests use a fake one, since `zill.test` resolves nowhere. One Let's Encrypt staging run on a public server would confirm it (T-083).
+- **`instance.removed` and `instance.removal_failed` aren't in the API's `TOAST_KINDS`** or `docs/api/events.md`, though the dashboard toasts them since T-090.
+- **The log viewer shows journald's prefix before Odoo's own timestamp** (`2026-12-13T08:43:11+00:00 testserver python[84446]:`), so every line carries two times. Dropping it (`-o cat`, or trimming in the viewer) would save a third of the width.
+- **`instances.spec.ts` waits 25 minutes for shop's first creation,** which one slow night exceeded (28 min, T-090). T-095's mirrors should fix the cause; otherwise raise the wait.
 - **A new instance's Database tab has no sizes until the daily reading** (T-089), up to a day. A reading after the first deploy would fill it at once.
 - **A log download from an unreachable server** answers 200 with a file holding only a "stopped" line, since the headers go out before SSH connects (T-089).
 - **A log search on a very large journal** can pass the 30 s SSH timeout and answer 503 (T-089).
