@@ -246,9 +246,14 @@ export function InstanceDomains({
     { header: "DNS", cell: (domain) => <DnsCheck domain={domain} now={now} checking={checking(domain)} /> },
   ];
 
-  // Retry: the API has no "run again", but renewing a domain that has no certificate yet
-  // gets it as any run would, and applies every domain again, so it runs the same run.
-  const retryWith = letsEncrypt ? domains.find((domain) => domain.certificate !== "issued") : undefined;
+  /** Retry: the instance's domains, applied again in a new run. */
+  function retry() {
+    setNotice(undefined);
+    change.run(
+      () => api.POST("/teams/{teamId}/instances/{instanceId}/domains/apply", { params: { path: { teamId, instanceId: instance.id } } }),
+      (data) => changed("The domains are applied again.", data.runId),
+    );
+  }
   const error = change.error ?? checks.error;
 
   return (
@@ -259,9 +264,8 @@ export function InstanceDomains({
           step={failedStep}
           error={firstLine(run.error) ?? "The run failed: see its log."}
           action={
-            canChange &&
-            retryWith && (
-              <Button type="button" variant="outline" disabled={locked} onClick={() => renew(retryWith)}>
+            canChange && (
+              <Button type="button" variant="outline" disabled={locked} onClick={retry}>
                 {change.pending ? "Retrying…" : "Retry"}
               </Button>
             )
