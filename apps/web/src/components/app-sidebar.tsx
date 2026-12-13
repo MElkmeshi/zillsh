@@ -3,6 +3,7 @@
 import {
   Activity,
   Boxes,
+  Info,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -69,9 +70,9 @@ export function AppShell({
  * The sidebar, 224px on Rail with a Line at its edge, sticky and full height: the
  * team switcher in a 44px row, as tall as the top bar beside it, with a Line under
  * it that continues the top bar's; then the team's sections, and at the foot
- * Settings and the collapse button. From 1024px it collapses to 48px of icons (`[`
+ * Settings, About and the collapse button. From 1024px it collapses to 48px of icons (`[`
  * or that button); below, it is hidden and opens as a sheet from the top bar's
- * menu button. Outside a team it has no sections.
+ * menu button. Outside a team it has only About.
  *
  * An <aside> named "Sidebar": the top bar is the page's banner.
  */
@@ -163,12 +164,20 @@ function SidebarTip({ label, always = false, children }: { label: string; always
 
 type Section = { label: string; icon: LucideIcon; href: string; current: boolean; trailing?: ReactNode };
 
-/** The current team's sections, from the URL, with their counts; none outside a team. */
+/** The current team's sections, from the URL, with their counts, and About at the foot; only About outside a team. */
 function Sections() {
   const { teamId } = useParams<{ teamId?: string }>();
   const pathname = usePathname();
   const counts = useCounts(teamId, pathname);
-  if (!teamId) return <nav aria-label="Main" className="flex-1" />;
+  // In a team, About stays in it: its system info counts the team's servers and instances.
+  const about = (href: string) => <Item label="About" icon={Info} href={href} current={pathname === href} />;
+  if (!teamId) {
+    return (
+      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
+        <div className="mt-auto flex flex-col gap-px pt-2">{about("/about")}</div>
+      </nav>
+    );
+  }
 
   const base = `/teams/${teamId}`;
   const servers =
@@ -210,8 +219,9 @@ function Sections() {
       {sections.map((section) => (
         <Item key={section.label} {...section} />
       ))}
-      <div className="mt-auto pt-2">
+      <div className="mt-auto flex flex-col gap-px pt-2">
         <Item {...settings} />
+        {about(`${base}/about`)}
       </div>
     </nav>
   );

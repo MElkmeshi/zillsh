@@ -1044,6 +1044,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AboutController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -2504,6 +2520,78 @@ export interface components {
             /** @description The production instances, by name, at most 25 */
             production: components["schemas"]["InstanceDto"][];
             productionTotal: number;
+        };
+        PackageDto: {
+            /** @example @nestjs/core */
+            name: string;
+            /** @example 12.0.1 */
+            version: string;
+            /**
+             * @description Its license as its package.json says, an SPDX expression or 'Unknown'
+             * @example MIT
+             */
+            license: string;
+        };
+        ServerToolDto: {
+            /** @example Odoo */
+            name: string;
+            /**
+             * @description An SPDX expression
+             * @example LGPL-3.0
+             */
+            license: string;
+            /** @example https://github.com/odoo/odoo */
+            url: string;
+        };
+        AboutDto: {
+            /**
+             * @description Zillsh's version, from the root package.json
+             * @example 0.1.0
+             */
+            version: string;
+            /**
+             * @description The short git commit Zillsh was built from. Null in development, or when the build was not given one
+             * @example a5c1cd1
+             */
+            commit: string | null;
+            /**
+             * Format: date-time
+             * @description When the API was built. Null in development
+             */
+            builtAt: string | null;
+            /**
+             * @description How Zillsh is installed: with Docker, without it (native), or a development stack
+             * @enum {string}
+             */
+            mode: "docker" | "native" | "development";
+            /**
+             * @description The API's Node.js
+             * @example 26.14.0
+             */
+            node: string;
+            /**
+             * @description Zillsh's own PostgreSQL, the control plane's database
+             * @example 18.7
+             */
+            postgres: string;
+            /**
+             * @description Zillsh's Redis. Null when it does not answer
+             * @example 8.12.1
+             */
+            redis: string | null;
+            /**
+             * @description The ansible-core that runs the playbooks. Null when it cannot be run
+             * @example 2.22.1
+             */
+            ansibleCore: string | null;
+            /** @description The current team's servers. Null without teamId */
+            servers: number | null;
+            /** @description The current team's instances. Null without teamId */
+            instances: number | null;
+            /** @description Every package the API ships in production, by name, as its build listed them (scripts/build-info.mjs). Empty without that list, as in a test run */
+            packages: components["schemas"]["PackageDto"][];
+            /** @description What Zillsh installs on the servers it manages, with each one's license (infra/ansible/server-tools.yml) */
+            serverTools: components["schemas"]["ServerToolDto"][];
         };
         HealthStatus: {
             /** @enum {string} */
@@ -5907,6 +5995,36 @@ export interface operations {
                 };
             };
             /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AboutController_get: {
+        parameters: {
+            query?: {
+                /** @description The current team: the answer counts its servers and instances. Another team's id is 404 */
+                teamId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The About page, for any signed-in user: Zillsh's version and build, how it is installed, what it runs on, the current team's counts and the licenses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AboutDto"];
+                };
+            };
+            /** @description teamId is not one of your teams */
             404: {
                 headers: {
                     [name: string]: unknown;

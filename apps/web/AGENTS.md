@@ -50,11 +50,12 @@ apps/web/
    ├─ app/               routes (App Router)
    │  ├─ (app)/          pages that need a session, beside the sidebar and under the top bar
    │  │  ├─ page.tsx     opens the team used last (lib/last-team.ts), or the first; with none, asks to create one
-   │  │  └─ teams/       /teams (the teams list), /teams/new, and /teams/[teamId]/ with instances/ (the list, new, and each instance's tabs), servers/, activity/ and settings/ (General, Members, Backup storage, Notifications)
+   │  │  ├─ about/       About Zillsh outside a team; /teams/[teamId]/about is the same in a team, with its counts
+   │  │  └─ teams/       /teams (the teams list), /teams/new, and /teams/[teamId]/ with instances/ (the list, new, and each instance's tabs), servers/, activity/, settings/ (General, Members, Backup storage, Notifications) and about/
    │  ├─ (auth)/         /login, /setup and /invite/[token], narrow and centered on Rail, without the sidebar
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
-   │  ├─ app-sidebar.tsx  the shell (AppShell) and its sidebar: team-switcher.tsx, the team's sections with their counts, Settings and the collapse button
+   │  ├─ app-sidebar.tsx  the shell (AppShell) and its sidebar: team-switcher.tsx, the team's sections with their counts, Settings, About and the collapse button
    │  ├─ top-bar.tsx     the top bar beside the sidebar: the menu button below 1024px, the search field, then the live slot, the bell and user-menu.tsx's avatar
    │  ├─ command-menu.tsx  ⌘K's command menu and the keyboard shortcuts' listener and dialog (see Commands and shortcuts)
    │  ├─ kit/            the layout kit: shell.tsx (the sidebar's state, the menu's and the shortcuts dialog's), commands.tsx (the page's actions for ⌘K), shortcuts.tsx (the keys, the `?` dialog), templates, the page bar and record header, lists, forms, menus, dialogs, status glyphs, tags, the stat strip and panels; CodeEditor and DiffView, on CodeMirror 6
@@ -73,6 +74,7 @@ apps/web/
    │  ├─ instance-log.tsx  the Logs tab's log viewer: follow, search, the level filter, error jumps, Load older, wrap and download; lib/odoo-log.ts reads the levels
    │  ├─ instance-settings.tsx  the Settings tab: instance-general.tsx, then a settings-file.tsx each for odoo.conf and requirements.txt, with settings-history.tsx
    │  ├─ notification-settings.tsx  the team's Settings → Notifications: its destinations, added and edited in destination-dialog.tsx
+   │  ├─ about.tsx       the About page: the version line, links, system info and Copy, credits, the licenses; lib/about.ts has its words, lib/about-server.ts its data
    │  └─ ui/             shadcn/ui components
    ├─ hooks/             use-api-call.ts, use-hydrated.ts, use-dirty-form.ts, use-run-log.ts (a run's log, followed to its end)
    └─ lib/
