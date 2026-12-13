@@ -2,7 +2,7 @@
 id: T-096
 title: An About page, with Zillsh's version, licenses, links and system info
 area: platform, api, web
-status: ready
+status: in_progress
 depends_on: [T-095]
 ---
 
