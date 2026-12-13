@@ -12,7 +12,17 @@ export interface EngineConfig {
   };
   ansibleDir: string;
   playbookTimeoutMs: number;
+  /** Where Odoo's code is cloned from in place of GitHub: zill_odoo_repo. */
+  odooSourceUrl?: string;
+  /** A base URL in place of https://github.com for release files: zill_release_mirror. */
+  releaseMirror?: string;
 }
+
+// What the playbooks accept for the two mirrors (playbook contract): no user name or
+// password, which would reach the server's command lines, no query or fragment, and
+// for the release mirror no final slash, which the engine drops.
+const ODOO_SOURCE_URL = /^(https?|git):\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/;
+const RELEASE_MIRROR = /^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*[^\s?#@/])?$/;
 
 /**
  * Whether this process runs job processors and the startup sweep. Off in
@@ -58,7 +68,31 @@ export function loadEngineConfig(
   if (workers !== undefined && workers !== 'true' && workers !== 'false')
     errors.push('ZILL_ENGINE_WORKERS must be true or false');
 
+  // Optional mirrors, unset in production; empty is unset. Never echoed: an
+  // invalid URL may hold a password.
+  const odooSourceUrl = env.ZILL_ODOO_SOURCE_URL || undefined;
+  if (odooSourceUrl && !isUrl(odooSourceUrl, ODOO_SOURCE_URL))
+    errors.push(
+      'ZILL_ODOO_SOURCE_URL must be an https://, http:// or git:// URL without a user name, password, query or fragment',
+    );
+  const releaseMirror = env.ZILL_RELEASE_MIRROR
+    ? env.ZILL_RELEASE_MIRROR.replace(/\/+$/, '')
+    : undefined;
+  if (releaseMirror !== undefined && !isUrl(releaseMirror, RELEASE_MIRROR))
+    errors.push(
+      'ZILL_RELEASE_MIRROR must be an https:// or http:// URL without a user name, password, query or fragment',
+    );
+
   if (errors.length || !redis)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
-  return { redis, ansibleDir, playbookTimeoutMs: timeout * 1000 };
+  return {
+    redis,
+    ansibleDir,
+    playbookTimeoutMs: timeout * 1000,
+    odooSourceUrl,
+    releaseMirror,
+  };
 }
+
+const isUrl = (value: string, rule: RegExp) =>
+  rule.test(value) && URL.canParse(value);

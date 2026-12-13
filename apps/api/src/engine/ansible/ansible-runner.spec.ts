@@ -8,6 +8,7 @@ import { SshExec } from '../ssh/ssh-exec.js';
 import {
   AnsibleRunner,
   inventory,
+  mirrorVars,
   type Target,
   varsFile,
 } from './ansible-runner.js';
@@ -315,6 +316,24 @@ describe('AnsibleRunner', () => {
         playbook: 'server_bootstrap',
       }),
     ).rejects.toThrow('Invalid host');
+  });
+});
+
+describe('mirrorVars', () => {
+  it('passes each mirror the engine has as its playbook variable, and none without', () => {
+    expect(mirrorVars({})).toEqual({});
+    expect(
+      mirrorVars({
+        odooSourceUrl: 'git://mirror/odoo.git',
+        releaseMirror: 'http://mirror/github',
+      }),
+    ).toEqual({
+      zill_odoo_repo: 'git://mirror/odoo.git',
+      zill_release_mirror: 'http://mirror/github',
+    });
+    expect(mirrorVars({ releaseMirror: 'http://mirror/github' })).toEqual({
+      zill_release_mirror: 'http://mirror/github',
+    });
   });
 });
 

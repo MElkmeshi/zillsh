@@ -80,6 +80,10 @@ The engine reads its environment only in `engine.config.ts`:
 | `ZILL_ANSIBLE_DIR`      | The folder holding `ansible.cfg` and `playbooks/`: `infra/ansible` in the repo, wherever the image puts it in production  |
 | `ZILL_PLAYBOOK_TIMEOUT` | Seconds before a playbook run is killed. Default 3600: a first deploy on a busy server can build packages for 30 minutes |
 | `ZILL_ENGINE_WORKERS`   | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false` |
+| `ZILL_ODOO_SOURCE_URL`  | Optional, unset in production: where Odoo's code is cloned from in place of GitHub, passed as `zill_odoo_repo`. An `https://`, `http://` or `git://` URL without a user name, password, query or fragment |
+| `ZILL_RELEASE_MIRROR`   | Optional, unset in production: a base URL in place of `https://github.com` for the release files, passed as `zill_release_mirror`. An `https://` or `http://` URL, same rules; a final slash is dropped |
+
+`compose.dev.yml` sets both to its mirror service, for `api` and `dev`. Empty is unset.
 
 The engine runs `ansible-playbook`, `ssh`, `ssh-keygen` and `ssh-keyscan` from `PATH`, and gives them only `PATH` and `HOME` from its own environment. Its private folders (`zill-run-*`, `zill-ssh-*`) go in the system's temporary folder. What a host must provide for that, in Docker or in a native install, is in "Running the API" in [docs/api/README.md](../../../../docs/api/README.md#running-the-api).
 
