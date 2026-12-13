@@ -134,7 +134,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
 4. ~~A compact dashboard, like Linear (M15; owner, 2026-12-11).~~ Done.
-5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), ~~M17 domains~~ (done: T-083 to T-085, [decision 0009](decisions/0009-domains.md)), M18 instance tools (**running**, [decision 0010](decisions/0010-instance-tools.md)), then T-095 local mirrors for the test server (the owner's idea, for faster deploy tests), M19 several backup storages (planned, [decision 0011](decisions/0011-backup-storages.md)).
+5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), ~~M17 domains~~ (done: T-083 to T-085, [decision 0009](decisions/0009-domains.md)), M18 instance tools (**running**, [decision 0010](decisions/0010-instance-tools.md)), then T-095 local mirrors for the test server (the owner's idea, for faster deploy tests), T-096 an About page (version, licenses, links, system info; the update button later), M19 several backup storages (planned, [decision 0011](decisions/0011-backup-storages.md)).
 6. Cloud provider integrations, after a brainstorm.
 7. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
 8. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
@@ -251,6 +251,10 @@ The owner rejected [decision 0003](decisions/0003-versions-and-updates.md)'s ima
   - **More events can be chosen,** beyond today's alerts: build succeeded, backup failed and restore finished.
   - **Same rules as today:** HTTPS only, no private addresses, retries on failure. New: URLs stored encrypted, since a Slack webhook URL is itself a secret.
   - **Areas:** api (destinations, delivery), web (a "Notifications" section in the team's Settings).
+
+## Later: updates from the About page
+
+The owner's About page (T-096) gets an update button with Zillsh's first release: it checks GitHub's releases for a newer version and, at first, says how to update in each install mode.
 
 ## Later: log in to Odoo as any user
 

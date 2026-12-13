@@ -34,17 +34,18 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-089 Stop and Start, removal choices, database details and the log's history in the API and engine](T-089-api-engine-instance-tools.md) | api, engine | T-088 |
 | [T-090 The Database tab, the log viewer, Stop and Start, and the removal dialog](T-090-web-instance-tools.md) | web | T-089 |
 
-## Before M19: test speed (the owner, 2026-12-13)
+## Before M19: test speed and an About page (the owner, 2026-12-13)
 
 | Task | Area | Depends on |
 |---|---|---|
 | [T-095 Local mirrors for the test server's downloads](T-095-platform-dev-mirrors.md) | platform, ansible, engine | T-090 |
+| [T-096 An About page, with Zillsh's version, licenses, links and system info](T-096-about-page.md) | platform, api, web | T-095 |
 
 ## M19: several backup storages ([decision 0011](../decisions/0011-backup-storages.md))
 
 | Task | Area | Depends on |
 |---|---|---|
-| [T-091 rclone in the control plane](T-091-platform-rclone-control-plane.md) | platform | T-095 |
+| [T-091 rclone in the control plane](T-091-platform-rclone-control-plane.md) | platform | T-096 |
 | [T-092 Backups over SFTP, and a backup folder on a managed server](T-092-ansible-sftp-backups.md) | ansible | T-091 |
 | [T-093 Several backup storages in the API and engine](T-093-api-engine-backup-storages.md) | api, engine | T-092 |
 | [T-094 Several backup storages in the dashboard](T-094-web-backup-storages.md) | web | T-093 |
