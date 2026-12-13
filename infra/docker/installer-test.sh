@@ -692,7 +692,7 @@ check_native_install() {
   check 'Docker is not installed' inside '! command -v docker && ! dpkg -s docker-ce >/dev/null 2>&1'
   check 'zillsh-api and zillsh-web are active, enabled, and run as zillsh' units_ok
   check 'the API listens on 127.0.0.1:3001 only' listens_only_local 3001
-  check 'Node 26.14.0, pnpm as package.json names it, ansible-core 2.22.1 on CPython 3.13.18' native_versions
+  check 'Node 26.14.0, pnpm as package.json names it, ansible-core 2.22.1 on CPython 3.13.18, rclone 1.76.0 on the API'"'"'s PATH' native_versions
   check '/opt/zillsh is zillsh'"'"'s, and nothing in it is world-writable' \
     inside '[ "$(stat -c %U /opt/zillsh)" = zillsh ] && [ -z "$(find /opt/zillsh -perm -o+w ! -type l -print -quit)" ]'
   check 'Redis wants the password, keeps an append-only file and never evicts' redis_ok
