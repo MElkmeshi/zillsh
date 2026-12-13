@@ -1,6 +1,19 @@
 "use client";
 
-import { ArrowUpRight, Copy, DatabaseBackup, Globe, Layers, RefreshCw, RotateCw, Server, Terminal, Trash2 } from "lucide-react";
+import {
+  ArrowUpRight,
+  Copy,
+  DatabaseBackup,
+  Globe,
+  Layers,
+  Play,
+  RefreshCw,
+  RotateCw,
+  Server,
+  Square,
+  Terminal,
+  Trash2,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -12,6 +25,7 @@ import { FailureBanner } from "@/components/kit/failure-banner";
 import { EditionPill, ProductionPill } from "@/components/kit/instance-pills";
 import { RecordPage } from "@/components/kit/record-page";
 import type { RecordTab } from "@/components/kit/record-tabs";
+import { StatusBanner } from "@/components/kit/status-banner";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { RemoveInstanceDialog } from "@/components/remove-instance-dialog";
 import { UpdateNowDialog, useUpdateNow } from "@/components/update-now";
@@ -43,6 +57,7 @@ export function instanceTabs(base: string, production: boolean, role: Role): Rec
     { label: "Metrics", href: `${base}/metrics` },
     { label: "Backups", href: `${base}/backups` },
     { label: "Domains", href: `${base}/domains` },
+    { label: "Database", href: `${base}/database` },
     { label: "Settings", href: `${base}/settings` },
   ].filter((tab) => tab !== false);
 }
@@ -57,12 +72,17 @@ export function instanceTabs(base: string, production: boolean, role: Role): Rec
  * and why, with Retry for those who may Update now: it queues an Update now with
  * the failed update's module upgrade, and after a failed creation shows the new
  * database's admin login first, as Update now does.
+ *
+ * Stop… (asked first) and Start are in the menu for owners and admins. While it
+ * is stopped, a band under the tabs says so, with Start, and what the API refuses
+ * on a stopped instance is disabled with the reason.
  */
 export function InstanceRecord({
   teamId,
   role,
   instance,
   failure = null,
+  hasBackupStorage = false,
   children,
 }: {
   teamId: string;
@@ -70,15 +90,18 @@ export function InstanceRecord({
   instance: Instance;
   /** Where and why its latest update failed, when it did. */
   failure?: RunFailure | null;
+  /** Whether the team has backup storage, for a final backup before a removal. */
+  hasBackupStorage?: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const backUp = useApiCall();
   const restart = useApiCall();
+  const start = useApiCall();
   // Shown on the tab it was raised on only, so it does not follow the user around.
   const [notice, setNoticeOn] = useState<{ text: string; on: string }>();
-  const [open, setOpen] = useState<"update" | "restart" | "copy" | "remove" | null>(null);
+  const [open, setOpen] = useState<"update" | "restart" | "stop" | "copy" | "remove" | null>(null);
   const dialog = (name: NonNullable<typeof open>) => ({
     open: open === name,
     onOpenChange: (next: boolean) => setOpen(next ? name : null),
@@ -86,6 +109,9 @@ export function InstanceRecord({
 
   const base = `/teams/${teamId}/instances/${instance.id}`;
   const removing = instance.status === "removing";
+  const stopped = instance.status === "stopped";
+  // What the API refuses on a stopped instance (409 stopped) says why it is disabled.
+  const whileStopped = stopped ? { disabled: true, reason: "Start the instance first" } : {};
   const manage = canManageInstances(role);
   const hydrated = useHydrated();
   const retry = useUpdateNow(teamId, instance);
@@ -120,10 +146,43 @@ export function InstanceRecord({
     restart.run(() => api.POST("/teams/{teamId}/instances/{instanceId}/restart", restartPath), restarted);
   }
 
+  /** Start asks nothing: it only brings back what was running. */
+  function startInstance() {
+    setNoticeOn(undefined);
+    start.run(
+      () => api.POST("/teams/{teamId}/instances/{instanceId}/start", restartPath),
+      () => {
+        setNoticeOn({ text: `A start of ${instance.name} is queued.`, on: pathname });
+        router.refresh();
+      },
+    );
+  }
+
   const menu: MenuItem[] = [
-    ...(manage ? [{ label: "Restart", icon: RotateCw, onClick: startRestart, disabled: restart.pending || removing }] : []),
+    ...(manage
+      ? [
+          {
+            label: "Restart",
+            icon: RotateCw,
+            onClick: startRestart,
+            disabled: restart.pending || removing,
+            ...whileStopped,
+          },
+          stopped
+            ? { label: "Start", icon: Play, onClick: startInstance, disabled: start.pending || removing }
+            : {
+                label: "Stop…",
+                icon: Square,
+                onClick: () => {
+                  setNoticeOn(undefined);
+                  setOpen("stop");
+                },
+                disabled: removing,
+              },
+        ]
+      : []),
     ...(manage && !instance.production
-      ? [{ label: "Copy database from…", icon: Copy, onClick: () => setOpen("copy"), disabled: removing }]
+      ? [{ label: "Copy database from…", icon: Copy, onClick: () => setOpen("copy"), disabled: removing, ...whileStopped }]
       : []),
     ...(canBackUp(role)
       ? [{ label: "Back up now", icon: DatabaseBackup, onClick: startBackup, disabled: backUp.pending || removing }]
@@ -142,7 +201,9 @@ export function InstanceRecord({
   ];
   // The command menu's Open shell is the Shell tab, where the role may open one.
   usePageActions(
-    canOpenShell(role, instance.production) ? [{ label: "Open shell", icon: Terminal, href: `${base}/shell` }] : [],
+    canOpenShell(role, instance.production)
+      ? [{ label: "Open shell", icon: Terminal, href: `${base}/shell`, ...whileStopped }]
+      : [],
   );
 
   return (
@@ -151,7 +212,7 @@ export function InstanceRecord({
         breadcrumb: [{ label: "Instances", href: `/teams/${teamId}/instances` }, { label: instance.name }],
         actions: {
           secondary: manage
-            ? [{ label: "Update now", icon: RefreshCw, onClick: () => setOpen("update"), disabled: removing }]
+            ? [{ label: "Update now", icon: RefreshCw, onClick: () => setOpen("update"), disabled: removing, ...whileStopped }]
             : [],
           primary: { label: "Open Odoo", icon: ArrowUpRight, href: instance.url, disabled: removing },
           menu,
@@ -190,6 +251,21 @@ export function InstanceRecord({
       }}
       tabs={instanceTabs(base, instance.production, role)}
     >
+      {stopped && (
+        <StatusBanner
+          status={statusWords.instance.stopped}
+          title={`${instance.name} is stopped`}
+          description="Odoo and its scheduled actions are off until it starts; its site answers that it is unavailable."
+          action={
+            manage && (
+              <Button type="button" variant="outline" disabled={!hydrated || start.pending} onClick={startInstance}>
+                <Play aria-hidden />
+                {start.pending ? "Starting…" : "Start"}
+              </Button>
+            )
+          }
+        />
+      )}
       {failed && failure && !removing && (
         <FailureBanner
           title={failed.trigger === "create" ? "The creation failed" : "The last update failed"}
@@ -200,7 +276,8 @@ export function InstanceRecord({
               <Button
                 type="button"
                 variant="outline"
-                disabled={!hydrated || retry.pending}
+                disabled={!hydrated || retry.pending || stopped}
+                title={stopped ? "Start the instance first" : undefined}
                 onClick={() => retry.start(failed.upgrade)}
               >
                 {retry.pending ? "Retrying…" : "Retry"}
@@ -209,9 +286,9 @@ export function InstanceRecord({
           }
         />
       )}
-      {(retry.error ?? backUp.error ?? restart.error) && (
+      {(retry.error ?? backUp.error ?? restart.error ?? start.error) && (
         <Alert variant="destructive" className="mt-4">
-          <AlertDescription>{retry.error ?? backUp.error ?? restart.error}</AlertDescription>
+          <AlertDescription>{retry.error ?? backUp.error ?? restart.error ?? start.error}</AlertDescription>
         </Alert>
       )}
       {notice?.on === pathname && (
@@ -234,9 +311,28 @@ export function InstanceRecord({
           {...dialog("restart")}
         />
       )}
+      {manage && (
+        <ConfirmDialog
+          title={`Stop ${instance.name}?`}
+          description={`Odoo and its scheduled actions stop until someone starts ${instance.name} again, and its site answers that it is unavailable. Its database and files stay as they are.`}
+          confirmLabel="Stop"
+          onConfirm={async () => {
+            await orThrow(api.POST("/teams/{teamId}/instances/{instanceId}/stop", restartPath));
+            setNoticeOn({ text: `A stop of ${instance.name} is queued.`, on: pathname });
+            router.refresh();
+          }}
+          {...dialog("stop")}
+        />
+      )}
       {manage && !instance.production && <CopyDatabaseDialog teamId={teamId} instance={instance} {...dialog("copy")} />}
       {canRemoveInstance(role, instance.production) && (
-        <RemoveInstanceDialog teamId={teamId} instance={instance} {...dialog("remove")} />
+        <RemoveInstanceDialog
+          teamId={teamId}
+          instance={instance}
+          hasDatabase={instance.currentUpdate !== null}
+          hasBackupStorage={hasBackupStorage}
+          {...dialog("remove")}
+        />
       )}
     </RecordPage>
   );

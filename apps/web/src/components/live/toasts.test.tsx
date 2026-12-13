@@ -111,3 +111,23 @@ test("toasts a domains run's outcome, but not its queueing", async () => {
   expect(screen.queryByText("Domain www.shop.test added to shop")).toBeNull();
   expect(screen.getByRole("link", { name: "View Applying the domains of shop failed" }).getAttribute("href")).toBe(link);
 });
+
+test("toasts a Stop, a Start and a removal's end, which says where kept parts went, but not a removal's queueing", async () => {
+  render(<LiveToasts />);
+  const removed =
+    "scratch removed; database kept as zill_x_removed_20261213, owned by postgres; filestore kept in /opt/zill/removed/x-20261213/filestore, owned by root";
+  arrive({ id: "21", kind: "instance.stopped", message: "Stop of shop succeeded" });
+  arrive({ id: "22", kind: "instance.start_failed", message: "Start of shop failed" });
+  arrive({ id: "23", kind: "instance.removal_queued", message: "Removal of scratch queued" });
+  arrive({ id: "24", kind: "instance.removed", message: removed });
+
+  expect(await screen.findByText(removed)).toBeDefined();
+  expect(screen.queryByText("Removal of scratch queued")).toBeNull();
+  const typeOf = (message: string) =>
+    [...document.querySelectorAll("[data-sonner-toast]")]
+      .find((toast) => toast.textContent?.includes(message))
+      ?.getAttribute("data-type");
+  expect(typeOf("Stop of shop succeeded")).toBe("success");
+  expect(typeOf("Start of shop failed")).toBe("error");
+  expect(typeOf(removed)).toBe("success");
+});

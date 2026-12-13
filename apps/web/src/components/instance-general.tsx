@@ -42,10 +42,13 @@ export function InstanceGeneral({
   teamId,
   instance,
   canSwitchProduction,
+  stopped = false,
 }: {
   teamId: string;
   instance: Instance;
   canSwitchProduction: boolean;
+  /** A stopped instance's switch waits for Start, as the API refuses it. */
+  stopped?: boolean;
 }) {
   const router = useRouter();
   const id = useId();
@@ -100,7 +103,7 @@ export function InstanceGeneral({
           <Switch
             id={`${id}-production`}
             checked={instance.production}
-            disabled={!canSwitchProduction}
+            disabled={!canSwitchProduction || stopped}
             onCheckedChange={(next) => setSwitching(next)}
             aria-describedby={`${id}-production-hint`}
           />
@@ -108,7 +111,11 @@ export function InstanceGeneral({
             <FieldLabel htmlFor={`${id}-production`}>Production</FieldLabel>
             <FieldDescription id={`${id}-production-hint`}>
               On: mail is sent, a backup runs daily and the stricter rules apply.
-              {canSwitchProduction ? " Switching it asks first." : " Only owners switch it."}
+              {!canSwitchProduction
+                ? " Only owners switch it."
+                : stopped
+                  ? " Start the instance first to switch it."
+                  : " Switching it asks first."}
             </FieldDescription>
           </FieldContent>
         </Field>

@@ -23,8 +23,10 @@ export default function ShellPage({ params }: Props) {
 
 async function Shell({ params }: Props) {
   const { teamId, instanceId } = await params;
-  const [team, { production }] = await Promise.all([getTeam(teamId), getInstance(teamId, instanceId)]);
+  const [team, { production, status }] = await Promise.all([getTeam(teamId), getInstance(teamId, instanceId)]);
   if (!canOpenShell(team.role, production))
     return <PageMessage>Developers cannot open a shell on production.</PageMessage>;
+  // The API refuses a shell while the instance is stopped; the band above offers Start.
+  if (status === "stopped") return <PageMessage>Start the instance first to open a shell.</PageMessage>;
   return <InstanceShell teamId={teamId} instanceId={instanceId} />;
 }

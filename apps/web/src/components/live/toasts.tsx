@@ -10,14 +10,23 @@ import { useLiveEvents } from "./use-live-events";
 type Activity = components["schemas"]["ActivityDto"];
 
 /**
- * The outcomes worth a toast: TOAST_KINDS in docs/api/events.md. Queued kinds and
- * the echoes of a click (production switched, a repository attached or detached)
- * update the page; nothing toasts.
+ * The outcomes worth a toast: TOAST_KINDS in docs/api/events.md, and a
+ * removal's end, whose message says where the kept database and filestore went.
+ * Queued kinds and the echoes of a click (production switched, a repository
+ * attached or detached) update the page; nothing toasts.
  */
 const TOAST_KINDS = new Set<Activity["kind"]>([
   "update.succeeded",
   "update.failed",
   "instance.created",
+  "instance.restarted",
+  "instance.restart_failed",
+  "instance.stopped",
+  "instance.stop_failed",
+  "instance.started",
+  "instance.start_failed",
+  "instance.removed",
+  "instance.removal_failed",
   "settings.applied",
   "settings.failed",
   "domains.applied",
@@ -33,7 +42,8 @@ const TOAST_KINDS = new Set<Activity["kind"]>([
 const MAX_TOASTS = 3;
 
 /**
- * Toasts the current team's finished updates, new instances, settings and domains runs, backups and restores and its alerts,
+ * Toasts the current team's finished updates, new instances, restarts, Stops,
+ * Starts and removals, settings and domains runs, backups and restores and its alerts,
  * each with a link to it, for jobs started in this tab too. At most three: a new
  * one dismisses the oldest.
  */
@@ -43,7 +53,12 @@ export function LiveToasts() {
   useLiveEvents((event) => {
     if (event.type !== "activity" || !TOAST_KINDS.has(event.activity.kind)) return;
     const { id, kind, message, link } = event.activity;
-    const show = kind.endsWith(".succeeded") || kind.endsWith(".applied") ? toast.success : kind.endsWith(".failed") ? toast.error : toast.warning;
+    // A failure is an error, an alert a warning; every other outcome went as asked.
+    const show = kind.endsWith("failed")
+      ? toast.error
+      : kind === "alert.raised" || kind === "server.unreachable"
+        ? toast.warning
+        : toast.success;
     const forget = () => {
       shown.current = shown.current.filter((other) => other !== id);
     };
