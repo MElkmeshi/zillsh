@@ -5192,6 +5192,46 @@
         ]
       }
     },
+    "/about": {
+      "get": {
+        "operationId": "AboutController_get",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": false,
+            "in": "query",
+            "description": "The current team: the answer counts its servers and instances. Another team's id is 404",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The About page, for any signed-in user: Zillsh's version and build, how it is installed, what it runs on, the current team's counts and the licenses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AboutDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "teamId is not one of your teams"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "about"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -9076,6 +9116,143 @@
           "activity",
           "production",
           "productionTotal"
+        ]
+      },
+      "PackageDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "@nestjs/core"
+          },
+          "version": {
+            "type": "string",
+            "example": "12.0.1"
+          },
+          "license": {
+            "type": "string",
+            "example": "MIT",
+            "description": "Its license as its package.json says, an SPDX expression or 'Unknown'"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "license"
+        ]
+      },
+      "ServerToolDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Odoo"
+          },
+          "license": {
+            "type": "string",
+            "example": "LGPL-3.0",
+            "description": "An SPDX expression"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://github.com/odoo/odoo"
+          }
+        },
+        "required": [
+          "name",
+          "license",
+          "url"
+        ]
+      },
+      "AboutDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "0.1.0",
+            "description": "Zillsh's version, from the root package.json"
+          },
+          "commit": {
+            "type": "string",
+            "nullable": true,
+            "example": "a5c1cd1",
+            "description": "The short git commit Zillsh was built from. Null in development, or when the build was not given one"
+          },
+          "builtAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the API was built. Null in development"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "docker",
+              "native",
+              "development"
+            ],
+            "description": "How Zillsh is installed: with Docker, without it (native), or a development stack"
+          },
+          "node": {
+            "type": "string",
+            "example": "26.14.0",
+            "description": "The API's Node.js"
+          },
+          "postgres": {
+            "type": "string",
+            "example": "18.7",
+            "description": "Zillsh's own PostgreSQL, the control plane's database"
+          },
+          "redis": {
+            "type": "string",
+            "nullable": true,
+            "example": "8.12.1",
+            "description": "Zillsh's Redis. Null when it does not answer"
+          },
+          "ansibleCore": {
+            "type": "string",
+            "nullable": true,
+            "example": "2.22.1",
+            "description": "The ansible-core that runs the playbooks. Null when it cannot be run"
+          },
+          "servers": {
+            "type": "number",
+            "nullable": true,
+            "description": "The current team's servers. Null without teamId"
+          },
+          "instances": {
+            "type": "number",
+            "nullable": true,
+            "description": "The current team's instances. Null without teamId"
+          },
+          "packages": {
+            "description": "Every package the API ships in production, by name, as its build listed them (scripts/build-info.mjs). Empty without that list, as in a test run",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackageDto"
+            }
+          },
+          "serverTools": {
+            "description": "What Zillsh installs on the servers it manages, with each one's license (infra/ansible/server-tools.yml)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerToolDto"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "commit",
+          "builtAt",
+          "mode",
+          "node",
+          "postgres",
+          "redis",
+          "ansibleCore",
+          "servers",
+          "instances",
+          "packages",
+          "serverTools"
         ]
       },
       "HealthStatus": {

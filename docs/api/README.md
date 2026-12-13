@@ -198,6 +198,20 @@ Each attention item has a `kind`, `details`, `since`, a dashboard `link`, and th
 | `server.failed` | A server's bootstrap failed (status `failed`) | when its last bootstrap finished | the server |
 | `alert.unreachable`, `alert.disk`, `alert.memory` | An alert is open on a server | when it opened | the server |
 
+## About
+
+`GET /about?teamId=` answers the dashboard's About page, for any signed-in user. It never holds a path, a host name or a secret.
+
+| Field | What |
+|---|---|
+| `version` | Zillsh's one version, the root `package.json`'s |
+| `commit`, `builtAt` | The short commit and the date of the API's build, which `scripts/build-info.mjs` writes to `build-info.json` beside its `dist/`. Null in development. `commit` is also null when the build wasn't given `ZILL_COMMIT`, as a build by hand may not be |
+| `mode` | `ZILL_MODE`: `docker` (`compose.prod.yml`), `native` (a native install's unit), or `development` when unset |
+| `node`, `postgres`, `redis`, `ansibleCore` | Versions: the API's Node, Zillsh's own PostgreSQL and Redis, and the ansible-core that runs the playbooks. `redis` is null when Redis doesn't answer within 5 seconds, `ansibleCore` when `ansible-playbook` can't be run |
+| `servers`, `instances` | With `teamId`, one of the user's teams, that team's counts; another team's id is 404. Without it, null |
+| `packages` | Each package the API ships in production, `name`, `version` and `license`, by name, as its build listed them; empty without a build list, as in a test run. The dashboard adds its own packages from its build |
+| `serverTools` | What Zillsh installs on managed servers, `name`, `license` and `url`, from `infra/ansible/server-tools.yml` |
+
 ## Running the API
 
 Docker mode runs the API in its image (`infra/docker/api.Dockerfile`). A native install (decision 0005) runs the same build from `/opt/zillsh` as the `zillsh` user, under systemd.
@@ -222,6 +236,7 @@ Each reads its settings from the environment. A missing or invalid one stops the
 | `NODE_ENV` | `production` in every install (the image sets it): production-only checks apply, and `ZILL_SETUP_TOKEN` is refused |
 | `ZILL_SETUP_TOKEN` | Development and tests only: a setup token that never expires |
 | `ACTIVITY_RECHECK_MS` | How often an open event stream re-checks its user's membership. Default `60000` |
+| `ZILL_MODE` | How Zillsh is installed, for `GET /about`: `docker`, which `compose.prod.yml` sets, or `native`, which a native install's unit sets. Unset, `development` |
 | `REDIS_URL`, `ZILL_ANSIBLE_DIR`, `ZILL_PLAYBOOK_TIMEOUT`, `ZILL_ENGINE_WORKERS` | The engine's, listed in [its brief](../../apps/api/src/engine/AGENTS.md#configuration) |
 
 The engine also needs, from the API's process:

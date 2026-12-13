@@ -22,7 +22,15 @@ export interface ApiConfig {
   activityRecheckMs: number;
   /** Development and tests only: a setup token that never expires (ZILL_SETUP_TOKEN). */
   setupToken?: string;
+  /**
+   * How Zillsh is installed (ZILL_MODE), for the About page: compose.prod.yml
+   * says docker, a native install's unit native. Unset, development.
+   */
+  mode: InstallMode;
 }
+
+export const INSTALL_MODES = ['docker', 'native', 'development'] as const;
+export type InstallMode = (typeof INSTALL_MODES)[number];
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   const errors: string[] = [];
@@ -73,6 +81,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   if (setupToken && production)
     errors.push('ZILL_SETUP_TOKEN must not be set when NODE_ENV is production');
 
+  const mode = (env.ZILL_MODE || 'development') as InstallMode;
+  if (!INSTALL_MODES.includes(mode))
+    errors.push('ZILL_MODE must be docker or native');
+
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
   return {
@@ -86,5 +98,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     thisServerHost,
     activityRecheckMs,
     setupToken,
+    mode,
   };
 }
