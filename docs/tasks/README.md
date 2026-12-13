@@ -34,6 +34,15 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-089 Stop and Start, removal choices, database details and the log's history in the API and engine](T-089-api-engine-instance-tools.md) | api, engine | T-088 |
 | [T-090 The Database tab, the log viewer, Stop and Start, and the removal dialog](T-090-web-instance-tools.md) | web | T-089 |
 
+## M19: several backup storages ([decision 0011](../decisions/0011-backup-storages.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-091 rclone in the control plane](T-091-platform-rclone-control-plane.md) | platform | T-090 |
+| [T-092 Backups over SFTP, and a backup folder on a managed server](T-092-ansible-sftp-backups.md) | ansible | T-091 |
+| [T-093 Several backup storages in the API and engine](T-093-api-engine-backup-storages.md) | api, engine | T-092 |
+| [T-094 Several backup storages in the dashboard](T-094-web-backup-storages.md) | web | T-093 |
+
 ## M15: a compact dashboard
 
 From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).

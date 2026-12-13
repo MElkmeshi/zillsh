@@ -12,6 +12,7 @@ Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 - [0008-owner-batch-2026-12-11.md](0008-owner-batch-2026-12-11.md): the owner's nine features and two bugs of 2026-12-11 as M16 to M19, in that order, with the answers for the later ones, and M16's design: fresh add forms, server edit, a branch list and Retry.
 - [0009-domains.md](0009-domains.md): several domains per instance, each unique, serving or redirecting, each with its own certificate that never fails a run; a domains run without restarting Odoo; Check DNS through the instance's own check path; a daily expiry probe (M17, the coordinator's calls while the owner was away).
 - [0010-instance-tools.md](0010-instance-tools.md): Stop and Start, removal that can keep the database and filestore, take a final backup or delete backups, a Database tab with sizes and connection details, and the log viewer; logging in as a user left for later (M18).
+- [0011-backup-storages.md](0011-backup-storages.md): several backup storages per team (S3, SFTP, and a folder on a managed server set up as SFTP), one default, each instance's storage, old backups staying where they are, retention per storage (M19).
 - [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
 
 ## Who decides
