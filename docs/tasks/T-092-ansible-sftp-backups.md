@@ -2,7 +2,7 @@
 id: T-092
 title: Backups over SFTP, and a backup folder on a managed server
 area: ansible
-status: ready
+status: in_progress
 depends_on: [T-091]
 ---
 
