@@ -5,11 +5,27 @@ import { teamUrl } from "./test-user";
 // and both builds' licenses. When ZILL_E2E_SCREENSHOTS names a folder under
 // test-results/, also its screenshots at 1440 and 768, light and dark.
 
-// The clipboard is only for a secure context, which http://web:3000 is not.
-test.use({ launchOptions: { args: [`--unsafely-treat-insecure-origin-as-secure=${process.env.ZILL_E2E_BASE_URL}`] } });
+// The clipboard is only for a secure context, which http://web:3000 is not: this flag
+// makes it one. Chromium's headless shell, Playwright's default, ignores the flag; the
+// full Chromium, in the same image, honors it.
+test.use({
+  channel: "chromium",
+  launchOptions: { args: [`--unsafely-treat-insecure-origin-as-secure=${process.env.ZILL_E2E_BASE_URL}`] },
+});
 
 const folder = process.env.ZILL_E2E_SCREENSHOTS;
 const about = (page: Page) => page.locator("#sidebar").getByRole("navigation", { name: "Main" }).getByRole("link", { name: "About" });
+
+/** Clicks Copy, again until the page has hydrated, and reads what it put on the clipboard. */
+async function copySystemInfo(page: Page) {
+  expect(await page.evaluate(() => window.isSecureContext)).toBe(true);
+  const copy = page.getByRole("region", { name: "System info" }).getByRole("button", { name: "Copy system info" });
+  await expect(async () => {
+    await copy.click();
+    await expect(copy).toHaveText("Copied", { timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  return page.evaluate(() => navigator.clipboard.readText());
+}
 
 test("About opens from the sidebar's foot: the version line, Copy, and both builds' licenses", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -23,10 +39,7 @@ test("About opens from the sidebar's foot: the version line, Copy, and both buil
   const zillsh = page.getByRole("region", { name: "Zillsh" });
   await expect(zillsh.getByText(/^\d+\.\d+\.\d+ · (development|[0-9a-f]{7,40} · built \d{1,2} [A-Z][a-z]{2} \d{4})$/)).toBeVisible();
 
-  const info = page.getByRole("region", { name: "System info" });
-  await info.getByRole("button", { name: "Copy system info" }).click();
-  await expect(info.getByRole("button", { name: "Copy system info" })).toHaveText("Copied");
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  const copied = await copySystemInfo(page);
   expect(copied).toMatch(/^Zillsh: \d+\.\d+\.\d+\nCommit: \S+\n/);
   expect(copied).toMatch(/\nInstall: Development\nNode\.js: [\d.]+\nPostgreSQL: [\d.]+\nRedis: [\d.]+\nansible-core: [\d.]+\n/);
   expect(copied).toMatch(/\nServers: \d+\nInstances: \d+$/);
@@ -51,8 +64,7 @@ test("About opens from the sidebar's foot: the version line, Copy, and both buil
   await page.goto("/teams");
   await about(page).click();
   await expect(page).toHaveURL(/\/about$/);
-  await page.getByRole("button", { name: "Copy system info" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain("Servers:");
+  expect(await copySystemInfo(page)).not.toContain("Servers:");
 });
 
 test("screenshots, at 1440 and 768, light and dark", async ({ page }) => {
