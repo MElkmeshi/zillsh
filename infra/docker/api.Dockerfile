@@ -1,5 +1,20 @@
 # Production image of the API and engine: the built app, its production
-# dependencies, Ansible, an SSH client and the playbooks. Built by compose.prod.yml.
+# dependencies, Ansible, an SSH client, rclone and the playbooks. Built by
+# compose.prod.yml.
+
+# rclone, for the API to prune, delete and download backups over SFTP (decision
+# 0011): the .deb of its GitHub release for the machine built for, which Docker
+# checks against its SHA-256. The servers' version. It is pinned in four places,
+# changed together in one task: here, infra/docker/dev.Dockerfile, install.sh
+# (native mode) and infra/ansible/roles/backup/defaults/main.yml (the servers).
+FROM scratch AS rclone-amd64
+ADD --checksum=sha256:9db7ee9b725bce7cdd195b9183449a4c6fb93cad3e6578e70b87c0bc7f6062e9 \
+    https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-amd64.deb /rclone.deb
+FROM scratch AS rclone-arm64
+ADD --checksum=sha256:c486d404ecbc4bb3d54052a0efaf9e652cf0d2c645e4523f7a2aefa112fe029c \
+    https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-arm64.deb /rclone.deb
+FROM rclone-${TARGETARCH} AS rclone
+
 FROM node:26.14.0-trixie-slim AS build
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -26,6 +41,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && python3 -m venv /opt/ansible \
  && /opt/ansible/bin/pip install --no-cache-dir "ansible-core==${ANSIBLE_CORE_VERSION}"
+RUN --mount=type=bind,from=rclone,source=/rclone.deb,target=/tmp/rclone.deb dpkg -i /tmp/rclone.deb
 ENV PATH=/app/node_modules/.bin:/opt/ansible/bin:$PATH \
     NODE_ENV=production \
     ZILL_ANSIBLE_DIR=/opt/zill/ansible

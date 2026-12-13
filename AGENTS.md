@@ -152,7 +152,7 @@ These hold in every area and are never simplified away.
 The platform area owns everything at the root that no app owns: `package.json`, `pnpm-workspace.yaml`, `.gitignore`, `.editorconfig`, `.env.example`, `compose.dev.yml`, `compose.prod.yml`, `infra/docker/`, `scripts/`, and CI once a remote exists (open decision 13).
 
 - `compose.dev.yml` serves development. Postgres and Redis publish no host ports. App ports come from environment variables, so two checkouts can run at once.
-- `compose.prod.yml` installs the control plane. Containers run as non-root users. The API image contains Ansible, an SSH client and the playbooks.
+- `compose.prod.yml` installs the control plane. Containers run as non-root users. The API image contains Ansible, an SSH client, rclone and the playbooks.
 - `install.sh` installs the control plane on Ubuntu 24.04 or 26.04, in one of two modes, chosen once ([decision 0005](docs/decisions/0005-install-without-docker.md)):
   - `--mode docker`, the default, runs `compose.prod.yml`.
   - `--mode native` runs the systemd units `zillsh-api` and `zillsh-web` as the user `zillsh`, with the settings in `/etc/zillsh/zillsh.env`. Its tools are pinned in `install.sh` to Docker mode's versions.
