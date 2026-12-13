@@ -3,6 +3,7 @@ node_modules/
 dist/
 .next/
 coverage/
+build-info.json
 
 # environment and secrets
 .env

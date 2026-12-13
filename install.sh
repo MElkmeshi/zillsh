@@ -793,6 +793,8 @@ fetch_code() {
   fi
 }
 zgit() { if [[ $mode == native ]]; then as_zillsh git "$@"; else git "$@"; fi; }
+# The commit Zillsh is built from, for its About page (ZILL_COMMIT), or nothing.
+built_commit() { zgit -C "$DIR" rev-parse --short HEAD 2>>"$LOG" || true; }
 
 env_get() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
 
@@ -1269,10 +1271,17 @@ EOF
 }
 
 build_native() {
+  local app commit
+  commit=$(built_commit)
   as_zillsh pnpm install --frozen-lockfile >>"$LOG" 2>&1 ||
     die "Could not install Zillsh's dependencies (pnpm install). The details are in $LOG."
   as_zillsh pnpm --filter @zill/api build >>"$LOG" 2>&1 || die "Could not build Zillsh's API. The details are in $LOG."
   as_zillsh pnpm --filter @zill/web build >>"$LOG" 2>&1 || die "Could not build Zillsh's dashboard. The details are in $LOG."
+  # The version, the commit, the build date and the licenses, for the About page.
+  for app in api web; do
+    as_zillsh env "ZILL_COMMIT=$commit" node scripts/build-info.mjs "apps/$app" >>"$LOG" 2>&1 ||
+      die "Could not write the build information of Zillsh's $app. The details are in $LOG."
+  done
 }
 
 # The units: the API on 127.0.0.1:3001, migrating first, and the dashboard on
@@ -1295,6 +1304,8 @@ WorkingDirectory=$DIR/apps/api
 # Read by systemd itself: no secret is on a command line.
 EnvironmentFile=$NATIVE_ENV
 Environment=PATH=$API_PATH
+# How Zillsh is installed, for the About page; compose.prod.yml says docker.
+Environment=ZILL_MODE=native
 # Pending migrations first, as the Docker image applies them.
 ExecStartPre=$TOOLS/node/bin/node dist/cli.js migrate
 ExecStart=$TOOLS/node/bin/node dist/main.js
@@ -1450,7 +1461,7 @@ main() {
     else
       step 'Building and starting Zillsh'
     fi
-    compose up -d --build --wait
+    ZILL_COMMIT=$(built_commit) compose up -d --build --wait
   fi
 
   # The dashboard is checked from this server: an address behind NAT may not

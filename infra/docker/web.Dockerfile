@@ -13,6 +13,14 @@ RUN pnpm --filter @zill/web build \
  && pnpm --filter @zill/web deploy --prod /out \
  && cp -r apps/web/.next /out/.next \
  && rm -rf /out/.next/cache
+# Zillsh's version, the commit (install.sh passes it), the build date, its license
+# and the packages' licenses, for the About page. Last, so a new commit rebuilds
+# nothing else.
+COPY LICENSE ./
+COPY scripts/build-info.mjs scripts/
+ARG ZILL_COMMIT=
+RUN --mount=type=cache,id=pnpm-store,target=/src/.pnpm-store \
+    node scripts/build-info.mjs apps/web /out/build-info.json
 
 FROM node:26.14.0-trixie-slim
 ENV NODE_ENV=production \
