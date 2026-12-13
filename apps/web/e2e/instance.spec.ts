@@ -67,7 +67,19 @@ test("each tab is its own URL and survives a reload", async ({ page }) => {
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect
     .poll(() => tabs.allTextContents())
-    .toEqual(["Overview", "Repositories", "Updates", "Logs", "Mail", "Shell", "Metrics", "Backups", "Domains", "Settings"]);
+    .toEqual([
+      "Overview",
+      "Repositories",
+      "Updates",
+      "Logs",
+      "Mail",
+      "Shell",
+      "Metrics",
+      "Backups",
+      "Domains",
+      "Database",
+      "Settings",
+    ]);
 
   // What each tab shows, to know the right page is open.
   const shows: [string, string, () => Locator][] = [
@@ -83,6 +95,7 @@ test("each tab is its own URL and survives a reload", async ({ page }) => {
       "/domains",
       () => page.getByRole("row").filter({ has: page.getByRole("link", { name: "shop.zill.test", exact: true }) }),
     ],
+    ["Database", "/database", () => page.getByRole("region", { name: "Connection" })],
     ["Settings", "/settings", () => page.getByRole("region", { name: "Danger zone" })],
     ["Overview", "", () => page.getByRole("region", { name: "Last update" })],
   ];
@@ -113,7 +126,7 @@ test("an update's page, under the Updates tab, shows its commits, upgrade and lo
   await expect(page.getByLabel("Update log").filter({ visible: true })).not.toBeEmpty();
 });
 
-test('the "⋯" menu lists Restart, Copy database from… and Back up now, then Remove instance last, in red', async ({
+test('the "⋯" menu lists Restart, Stop…, Copy database from… and Back up now, then Remove instance last, in red', async ({
   page,
 }) => {
   await page.goto(instancePath);
@@ -124,7 +137,13 @@ test('the "⋯" menu lists Restart, Copy database from… and Back up now, then 
 
   await page.getByRole("button", { name: "More actions" }).click();
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveText(["Restart", "Copy database from…", "Back up now", "Remove instance…"]);
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Restart",
+    "Stop…",
+    "Copy database from…",
+    "Back up now",
+    "Remove instance…",
+  ]);
   const remove = menu.getByRole("menuitem", { name: "Remove instance…" });
   await expect(remove).toHaveAttribute("data-destructive", "");
   // A separator sets it apart, and it is red: its text has more red than green or blue.
@@ -138,7 +157,9 @@ test('the "⋯" menu lists Restart, Copy database from… and Back up now, then 
   // It asks first, in the same dialog as the danger zone on Settings; nothing is removed here.
   await remove.click();
   const dialog = page.getByRole("alertdialog", { name: "Remove shop?" });
-  await expect(dialog.getByRole("button", { name: "Remove instance", exact: true })).toBeVisible();
+  // Its boxes, and a button that names what will happen: off production, no final backup by default.
+  await expect(dialog.getByRole("button", { name: "Remove shop", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "Keep the database" })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
 

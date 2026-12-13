@@ -10,8 +10,9 @@ export function sampleAddons(...args: string[]) {
 }
 
 // The e2e service reaches the test server as ubuntu with the dev key (see AGENTS.md).
-export function onTestServer(command: string, input: string) {
-  execFileSync(
+// Returns what the command printed.
+export function onTestServer(command: string, input = "") {
+  return execFileSync(
     "ssh",
     [
       ...["-i", process.env.ZILL_TESTSERVER_KEY!],
@@ -20,7 +21,42 @@ export function onTestServer(command: string, input: string) {
       command,
     ],
     { input },
-  );
+  ).toString();
+}
+
+/**
+ * curl to an instance at `url`, its address (http, or https once it has a
+ * certificate), through the test server's Nginx: its host name resolves
+ * nowhere. Returns what curl printed.
+ */
+export function instanceCurl(url: string, path: string, args: string[] = []) {
+  const { protocol, hostname } = new URL(url);
+  const target =
+    protocol === "https:"
+      ? ["-k", "--connect-to", `${hostname}:443:testserver:443`, `https://${hostname}${path}`]
+      : ["-H", `Host: ${hostname}`, `http://testserver${path}`];
+  return execFileSync("curl", ["-sS", ...args, ...target], { maxBuffer: 64 * 1024 * 1024 }).toString();
+}
+
+/** Odoo's JSON-RPC at `/jsonrpc` on the instance at `url`: the answer's result, or its error. */
+function jsonRpc(url: string, service: string, method: string, args: RpcValue[]) {
+  const body = JSON.stringify({ jsonrpc: "2.0", method: "call", params: { service, method, args } });
+  return JSON.parse(
+    instanceCurl(url, "/jsonrpc", ["-H", "Content-Type: application/json", "--data-binary", body]),
+  ) as { result?: RpcValue; error?: { data?: { message?: string } } };
+}
+
+/**
+ * Makes Odoo log an error, with its traceback: as admin, a call to `method`,
+ * which res.partner doesn't have. Odoo logs "Exception during request
+ * handling." at ERROR, then the traceback, whose last line names the method.
+ */
+export function odooError(url: string, instanceId: string, password: string, method: string) {
+  const db = `zill_${instanceId}`;
+  const uid = jsonRpc(url, "common", "login", [db, "admin", password]).result;
+  if (typeof uid !== "number" || !uid) throw new Error(`Cannot log in to ${url} as admin`);
+  const answer = jsonRpc(url, "object", "execute_kw", [db, uid, password, "res.partner", method, [[]]]);
+  if (!answer.error?.data?.message?.includes(method)) throw new Error(`Odoo answered ${method}: ${JSON.stringify(answer)}`);
 }
 
 /** The test server's host key fingerprint, as `ssh-keygen -lf` prints it: SHA256:… */
@@ -61,7 +97,7 @@ export async function trustAndBootstrap(page: Page, name: string) {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
-/** One of an instance's tabs: Overview, Repositories, Updates, Logs, Mail, Shell, Metrics, Backups, Domains or Settings. */
+/** One of an instance's tabs: Overview, Repositories, Updates, Logs, Mail, Shell, Metrics, Backups, Domains, Database or Settings. */
 export function instanceTab(page: Page, name: string) {
   return page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name, exact: true });
 }
