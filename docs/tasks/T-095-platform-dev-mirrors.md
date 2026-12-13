@@ -2,7 +2,7 @@
 id: T-095
 title: Local mirrors for the test server's downloads
 area: platform, ansible, engine
-status: ready
+status: in_progress
 depends_on: [T-090]
 ---
 
