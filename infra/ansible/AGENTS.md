@@ -58,7 +58,10 @@ infra/ansible/
 │  │                     stop and start (tasks/stop_run.yml, tasks/start_run.yml, the site in tasks/site.yml, the page in
 │  │                     files/zillsh-stopped.html) and remove (tasks/remove.yml); the checks of the engine's lists and
 │  │                     texts, and each domain's result, in filter_plugins/odoo_instance.py
-│  └─ backup/            rclone (tasks/main.yml); back up and restore an instance (tasks/backup.yml, tasks/restore.yml)
+│  └─ backup/            rclone (tasks/main.yml); back up and restore an instance (tasks/backup.yml, tasks/restore.yml),
+│                        to S3 or SFTP (the storage's checks in tasks/check_storage.yml, its credentials in
+│                        tasks/credentials.yml); a backup folder on the server (tasks/folder_present.yml,
+│                        tasks/folder_absent.yml, the folder's chain in filter_plugins/backup.py)
 └─ tests/
    ├─ fixtures/sample_addons/   the test repository: one module, zill_sample
    ├─ sample-addons.sh          publishes it on the test server
