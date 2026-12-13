@@ -416,7 +416,7 @@ test("a queued run says Queued", () => {
   expect(document.querySelector("[data-domains-run]")!.textContent).toContain("Queued");
 });
 
-test("a failed run shows the banner with its step and error; Retry gets the missing certificate, which runs it again", async () => {
+test("a failed run shows the banner with its step and error; Retry applies the domains again", async () => {
   post.mockResolvedValue({ data: { runId: "r14" }, response: { ok: true, status: 202 } });
   renderTab({ run: run("failed", "nginx: [emerg] host not found\nnginx: configuration file test failed"), failedStep: "Check the Nginx configuration" });
   const banner = screen.getByRole("region", { name: "The last domains run failed" });
@@ -424,18 +424,21 @@ test("a failed run shows the banner with its step and error; Retry gets the miss
   expect(banner.textContent).toContain("nginx: [emerg] host not found");
   expect(banner.textContent).not.toContain("configuration file test failed");
   await act(async () => fireEvent.click(within(banner).getByRole("button", { name: "Retry" })));
-  expect(post).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/domains/{domainId}/renew", path("d4"));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/domains/apply", {
+    params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
+  });
   expect(refresh).toHaveBeenCalled();
 });
 
-test("no Retry where it would force a renewal or isn't allowed: every certificate issued, no Let's Encrypt, a developer", () => {
+test("Retry for every failed run, with or without Let's Encrypt or a missing certificate; not for a developer", async () => {
+  post.mockResolvedValue({ data: { runId: "r15" }, response: { ok: true, status: 202 } });
   const failed = run("failed", "Zillsh could not run the playbook: the server is unreachable");
-  renderTab({ run: failed, domains: rows.slice(0, 3) });
   const banner = () => screen.getByRole("region", { name: "The last domains run failed" });
-  expect(within(banner()).queryByRole("button")).toBeNull();
-  cleanup();
-  renderTab({ run: failed, letsEncrypt: false });
-  expect(within(banner()).queryByRole("button")).toBeNull();
+  renderTab({ run: failed, domains: rows.slice(0, 3), letsEncrypt: false });
+  await act(async () => fireEvent.click(within(banner()).getByRole("button", { name: "Retry" })));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/domains/apply", {
+    params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
+  });
   cleanup();
   renderTab({ run: failed, canChange: false });
   expect(banner().textContent).toContain("the server is unreachable");

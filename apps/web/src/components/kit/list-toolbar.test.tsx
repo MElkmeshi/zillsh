@@ -47,3 +47,25 @@ test("ListToolbar puts the search first, then filters, then the count", () => {
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "web" } });
   expect(screen.getByRole("searchbox")).toHaveProperty("value", "web");
 });
+
+test("ListToolbar's search has a clear button once it has text, which empties it and keeps the focus there", () => {
+  render(<Toolbar />);
+  const search = screen.getByRole("searchbox", { name: "Search servers" });
+  expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+  fireEvent.change(search, { target: { value: "web" } });
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+  expect(search).toHaveProperty("value", "");
+  expect(document.activeElement).toBe(search);
+  expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+});
+
+test("ListToolbar's own controls take the right end, in place of a count", () => {
+  render(
+    <ListToolbar
+      search={{ placeholder: "Search the log", value: "", onChange: () => {} }}
+      end={<button type="button">Resume</button>}
+    />,
+  );
+  const end = screen.getByRole("button", { name: "Resume" }).parentElement!;
+  expect(end.className).toContain("ml-auto");
+});

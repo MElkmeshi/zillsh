@@ -182,6 +182,14 @@ export const shortcutGroups: { title: string; rows: ShortcutRow[] }[] = [
       { label: "Search the list", keys: ["/"] },
     ],
   },
+  {
+    // The instance's Logs tab listens for these itself (instance-log.tsx).
+    title: "In an instance's log",
+    rows: [
+      { label: "Next error", keys: ["N"] },
+      { label: "Previous error", keys: ["⇧", "N"] },
+    ],
+  },
 ];
 
 /** The `?` dialog: every shortcut, by where it works. */

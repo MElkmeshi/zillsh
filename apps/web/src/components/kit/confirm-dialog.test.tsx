@@ -58,6 +58,32 @@ test("ConfirmDialog shows why the action failed and stays open; Cancel comes fir
   expect(screen.getByRole("alertdialog")).toBeDefined();
 });
 
+test("ConfirmDialog shows its choices between the description and the typed name, wider", () => {
+  render(
+    <ConfirmDialog
+      title="Remove shop?"
+      description="Its site is deleted."
+      confirmLabel="Remove shop"
+      destructive
+      typeToConfirm="shop"
+      wide
+      onConfirm={() => {}}
+      open
+    >
+      <label>
+        <input type="checkbox" /> Keep the database
+      </label>
+    </ConfirmDialog>,
+  );
+  const dialog = screen.getByRole("alertdialog", { name: "Remove shop?" });
+  expect(dialog.className).toContain("sm:max-w-lg");
+  const description = screen.getByText("Its site is deleted.");
+  const choice = screen.getByRole("checkbox", { name: "Keep the database" });
+  const typed = screen.getByRole("textbox", { name: "Type shop to confirm" });
+  expect(description.compareDocumentPosition(choice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(choice.compareDocumentPosition(typed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 test("ConfirmDialog opens without a trigger when controlled, as from a menu item", async () => {
   const onOpenChange = vi.fn();
   render(

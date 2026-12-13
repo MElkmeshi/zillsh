@@ -101,6 +101,7 @@ export function SettingsFile({
   initial,
   canEdit,
   hasDatabase,
+  stopped = false,
 }: {
   teamId: string;
   instance: { id: string; name: string; serverId: string; production: boolean };
@@ -111,6 +112,8 @@ export function SettingsFile({
   canEdit: boolean;
   /** Whether an update has created the instance's database: the API refuses a save before. */
   hasDatabase: boolean;
+  /** A stopped instance: the API refuses a save until it starts. */
+  stopped?: boolean;
 }) {
   const meta = FILES[kind];
   const id = useId();
@@ -142,7 +145,7 @@ export function SettingsFile({
   const path = { teamId, instanceId: instance.id, kind };
   const applying = file.pending !== null;
   const noDatabase = !hasDatabase || refusedNoDatabase;
-  const editable = canEdit && !noDatabase && !applying;
+  const editable = canEdit && !noDatabase && !stopped && !applying;
   const dirty = editable && draft !== file.text;
   const pendingText =
     file.pending && applyingText?.versionId === file.pending.versionId ? applyingText.text : null;
@@ -387,8 +390,10 @@ export function SettingsFile({
           Odoo restarted with this {meta.name}.
         </Notice>
       )}
-      {noDatabase && (
+      {noDatabase ? (
         <Notice tone="neutral">Available once the instance&apos;s first update has created its database</Notice>
+      ) : (
+        stopped && canEdit && <Notice tone="neutral">Start the instance first to change it</Notice>
       )}
       {answers}
       {logOpen && runId && (

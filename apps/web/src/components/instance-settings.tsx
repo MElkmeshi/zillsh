@@ -5,7 +5,7 @@ import { RemoveInstanceDialog } from "@/components/remove-instance-dialog";
 import { SettingsFile, type SettingsKind } from "@/components/settings-file";
 import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
-import { getInstance } from "@/lib/instance";
+import { getInstance, hasBackupStorage } from "@/lib/instance";
 import { canChangeSettings, canRemoveInstance, canSwitchProduction } from "@/lib/roles";
 
 /**
@@ -15,7 +15,13 @@ import { canChangeSettings, canRemoveInstance, canSwitchProduction } from "@/lib
  * the danger zone. The files' sections are forms of their own.
  */
 export async function InstanceSettings({ teamId, instanceId }: { teamId: string; instanceId: string }) {
-  const [team, instance] = await Promise.all([getTeam(teamId), getInstance(teamId, instanceId)]);
+  const [team, instance, storage] = await Promise.all([
+    getTeam(teamId),
+    getInstance(teamId, instanceId),
+    hasBackupStorage(teamId),
+  ]);
+  const hasDatabase = instance.currentUpdate !== null;
+  const stopped = instance.status === "stopped";
   const client = serverApi((await cookies()).toString());
   const read = async (kind: SettingsKind) => {
     const { data, response } = await client.GET("/teams/{teamId}/instances/{instanceId}/settings/{kind}", {
@@ -29,12 +35,18 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
     teamId,
     instance: { id: instance.id, name: instance.name, serverId: instance.serverId, production: instance.production },
     canEdit: canChangeSettings(team.role),
-    hasDatabase: instance.currentUpdate !== null,
+    hasDatabase,
+    stopped,
   };
 
   return (
     <div className="flex flex-col">
-      <InstanceGeneral teamId={teamId} instance={instance} canSwitchProduction={canSwitchProduction(team.role)} />
+      <InstanceGeneral
+        teamId={teamId}
+        instance={instance}
+        canSwitchProduction={canSwitchProduction(team.role)}
+        stopped={stopped}
+      />
       <SettingsFile
         {...file}
         kind="odoo-conf"
@@ -55,11 +67,13 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
             {
               title: "Remove instance",
               description:
-                "Deletes its database, files and site from its server, with its repositories and updates. Its backups stay in the team's storage.",
+                "Deletes its site, repositories and updates, and its database and filestore unless kept. A final backup can go first, or its backups with it.",
               action: (
                 <RemoveInstanceDialog
                   teamId={teamId}
                   instance={{ id: instance.id, name: instance.name, production: instance.production }}
+                  hasDatabase={hasDatabase}
+                  hasBackupStorage={storage}
                   trigger="Remove instance…"
                 />
               ),

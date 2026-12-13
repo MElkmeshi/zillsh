@@ -55,7 +55,19 @@ const instance: components["schemas"]["InstanceDetailDto"] = {
 const labels = (production: boolean, role: "owner" | "admin" | "developer") =>
   instanceTabs(base, production, role).map((tab) => tab.label);
 
-const all = ["Overview", "Repositories", "Updates", "Logs", "Mail", "Shell", "Metrics", "Backups", "Domains", "Settings"];
+const all = [
+  "Overview",
+  "Repositories",
+  "Updates",
+  "Logs",
+  "Mail",
+  "Shell",
+  "Metrics",
+  "Backups",
+  "Domains",
+  "Database",
+  "Settings",
+];
 
 test.each([
   [false, "owner", all],
@@ -78,6 +90,7 @@ test("each tab is its own URL under the instance", () => {
     `${base}/metrics`,
     `${base}/backups`,
     `${base}/domains`,
+    `${base}/database`,
     `${base}/settings`,
   ]);
 });
@@ -89,9 +102,13 @@ async function openMenu() {
   );
 }
 
-function renderRecord(role: "owner" | "admin" | "developer", overrides: Partial<typeof instance> = {}) {
+function renderRecord(
+  role: "owner" | "admin" | "developer",
+  overrides: Partial<typeof instance> = {},
+  hasBackupStorage = false,
+) {
   render(
-    <InstanceRecord teamId="t1" role={role} instance={{ ...instance, ...overrides }}>
+    <InstanceRecord teamId="t1" role={role} instance={{ ...instance, ...overrides }} hasBackupStorage={hasBackupStorage}>
       <p>The tab</p>
     </InstanceRecord>,
   );
@@ -122,19 +139,19 @@ test("the page bar (crumbs without the team; Update now, Open Odoo, then the men
   expect(screen.getByText("The tab")).toBeDefined();
 
   // On production: no copy into it; an owner may remove it.
-  expect(await openMenu()).toEqual(["Restart", "Back up now", "---", "Remove instance…"]);
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "Back up now", "---", "Remove instance…"]);
   expect(screen.getByRole("menuitem", { name: "Remove instance…" }).hasAttribute("data-destructive")).toBe(true);
 });
 
-test("off production the menu offers Restart, then Copy database from…, and Remove last", async () => {
+test("off production the menu offers Restart and Stop…, then Copy database from…, and Remove last", async () => {
   renderRecord("admin");
   expect(within(document.querySelector("[data-record-header]") as HTMLElement).getByText("Community")).toBeDefined();
-  expect(await openMenu()).toEqual(["Restart", "Copy database from…", "Back up now", "---", "Remove instance…"]);
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "Copy database from…", "Back up now", "---", "Remove instance…"]);
 });
 
 test("an admin on production can't remove it; a developer gets Open Odoo only", async () => {
   renderRecord("admin", { production: true });
-  expect(await openMenu()).toEqual(["Restart", "Back up now"]);
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "Back up now"]);
   cleanup();
 
   renderRecord("developer");
@@ -261,35 +278,123 @@ test("Copy database from… lists the instances on the same server and version, 
   await vi.waitFor(() => expect(push).toHaveBeenCalledWith(`${base}/updates/u3`));
 });
 
-test("removing a production instance asks for its name and sends it", async () => {
-  del.mockResolvedValue({ data: { runId: "r1" }, response: { ok: true, status: 202 } });
-  renderRecord("owner", { production: true });
+const removalCall = (body: object) => [
+  "/teams/{teamId}/instances/{instanceId}",
+  { params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } }, body },
+];
+const none = { keepDatabase: false, keepFilestore: false, finalBackup: false, deleteBackups: false };
+const withDatabase = { currentUpdate: { id: "u1", finishedAt: "2026-12-10T10:05:00Z" } } as unknown as Partial<typeof instance>;
+
+async function openRemoval() {
   await openMenu();
   await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Remove instance…" })));
-  const dialog = screen.getByRole("alertdialog", { name: "Remove shop?" });
-  const confirm = within(dialog).getByRole("button", { name: "Remove instance" });
+  return screen.getByRole("alertdialog", { name: "Remove shop?" });
+}
+const box = (dialog: HTMLElement, name: string) => within(dialog).getByRole("checkbox", { name });
+const checked = (element: HTMLElement) => element.getAttribute("aria-checked") === "true";
+
+test("removing a production instance: a final backup first by default, its name typed, and the button names the removal", async () => {
+  del.mockResolvedValue({ data: { runId: "r1", backupId: "b1" }, response: { ok: true, status: 202 } });
+  renderRecord("owner", { production: true, ...withDatabase }, true);
+  const dialog = await openRemoval();
+  expect(within(dialog).getAllByRole("checkbox").map(checked)).toEqual([false, false, true, false]);
+  // A final backup and deleting the backups exclude each other.
+  expect(box(dialog, "Delete its backups").hasAttribute("data-disabled")).toBe(true);
+  expect(dialog.textContent).toContain("Not with a final backup.");
+
+  fireEvent.click(box(dialog, "Keep the database"));
+  fireEvent.click(box(dialog, "Keep the filestore"));
+  const confirm = within(dialog).getByRole("button", { name: "Back up and remove shop, keep its database and filestore" });
   expect(confirm).toHaveProperty("disabled", true);
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Type shop to confirm" }), { target: { value: "shop" } });
   await act(async () => fireEvent.click(confirm));
-  expect(del).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}", {
-    params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
-    body: { confirmName: "shop" },
-  });
+  expect(del).toHaveBeenCalledWith(
+    ...removalCall({ confirmName: "shop", keepDatabase: true, keepFilestore: true, finalBackup: true, deleteBackups: false }),
+  );
   expect(push).toHaveBeenCalledWith("/teams/t1/instances");
 });
 
-test("removing an instance off production needs no typed name", async () => {
-  del.mockResolvedValue({ data: { runId: "r1" }, response: { ok: true, status: 202 } });
+test("removing an instance off production needs no typed name; deleting its backups turns off the final backup", async () => {
+  del.mockResolvedValue({ data: { runId: "r1", backupId: null }, response: { ok: true, status: 202 } });
+  renderRecord("admin", withDatabase, true);
+  const dialog = await openRemoval();
+  expect(within(dialog).queryByRole("textbox")).toBeNull();
+  expect(checked(box(dialog, "Take a final backup first"))).toBe(false);
+  fireEvent.click(box(dialog, "Delete its backups"));
+  expect(box(dialog, "Take a final backup first").hasAttribute("data-disabled")).toBe(true);
+  expect(dialog.textContent).toContain("Not while its backups are deleted.");
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Remove shop and its backups" })));
+  expect(del).toHaveBeenCalledWith(...removalCall({ ...none, deleteBackups: true }));
+});
+
+test("without backup storage or a database, no final backup, and without a database nothing to keep", async () => {
+  del.mockResolvedValue({ data: { runId: "r1", backupId: null }, response: { ok: true, status: 202 } });
+  renderRecord("owner", { production: true, ...withDatabase }, false);
+  let dialog = await openRemoval();
+  expect(checked(box(dialog, "Take a final backup first"))).toBe(false);
+  expect(box(dialog, "Take a final backup first").hasAttribute("data-disabled")).toBe(true);
+  expect(dialog.textContent).toContain("The team has no backup storage.");
+  expect(within(dialog).getByRole("button", { name: "Remove shop" })).toBeDefined();
+  cleanup();
+
+  renderRecord("admin", {}, true);
+  dialog = await openRemoval();
+  expect(box(dialog, "Take a final backup first").hasAttribute("data-disabled")).toBe(true);
+  expect(box(dialog, "Keep the database").hasAttribute("data-disabled")).toBe(true);
+  expect(dialog.textContent).toContain("It has no database to back up.");
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Remove shop" })));
+  expect(del).toHaveBeenCalledWith(...removalCall(none));
+});
+
+test("Stop… asks first, then queues it and says so", async () => {
+  post.mockResolvedValue({ data: { runId: "r5" }, response: { ok: true, status: 202 } });
   renderRecord("admin");
   await openMenu();
-  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Remove instance…" })));
-  const dialog = screen.getByRole("alertdialog", { name: "Remove shop?" });
-  expect(within(dialog).queryByRole("textbox")).toBeNull();
-  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Remove instance" })));
-  expect(del).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}", {
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Stop…" })));
+  expect(post).not.toHaveBeenCalled();
+  const confirm = await screen.findByRole("alertdialog", { name: "Stop shop?" });
+  expect(confirm.textContent).toContain("Its database and files stay as they are.");
+  await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: "Stop" })));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/stop", {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
-    body: {},
   });
+  expect((await screen.findByRole("status")).textContent).toBe("A stop of shop is queued.");
+  expect(refresh).toHaveBeenCalled();
+});
+
+test("a stopped instance: its status, a band with Start, Start in the menu at once, and what the API refuses disabled with why", async () => {
+  post.mockResolvedValue({ data: { runId: "r6" }, response: { ok: true, status: 202 } });
+  renderRecord("owner", { status: "stopped" });
+  const header = document.querySelector("[data-record-header]") as HTMLElement;
+  expect(within(header).getByText("Stopped")).toBeDefined();
+  const band = screen.getByRole("region", { name: "shop is stopped" });
+  expect(band.textContent).toContain("Odoo and its scheduled actions are off until it starts");
+  expect(screen.getByRole("button", { name: "Update now" })).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", { name: "Update now" }).getAttribute("title")).toBe("Start the instance first");
+
+  expect(await openMenu()).toEqual([
+    "RestartStart the instance first",
+    "Start",
+    "Copy database from…Start the instance first",
+    "Back up now",
+    "---",
+    "Remove instance…",
+  ]);
+  expect(screen.getByRole("menuitem", { name: "Restart" }).hasAttribute("data-disabled")).toBe(true);
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Start" })));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  const startCall = ["/teams/{teamId}/instances/{instanceId}/start", { params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } } }];
+  expect(post).toHaveBeenCalledWith(...startCall);
+  expect((await screen.findByRole("status")).textContent).toBe("A start of shop is queued.");
+
+  post.mockClear();
+  await act(async () => fireEvent.click(within(band).getByRole("button", { name: "Start" })));
+  expect(post).toHaveBeenCalledWith(...startCall);
+});
+
+test("a developer sees the stopped band without Start", () => {
+  renderRecord("developer", { status: "stopped" });
+  expect(within(screen.getByRole("region", { name: "shop is stopped" })).queryByRole("button")).toBeNull();
 });
 
 /** What the command menu reads: the page's actions, in its order. */
@@ -302,10 +407,10 @@ test.each([
   [
     "owner",
     false,
-    "Update now, Open Odoo, Restart, Copy database from…, Back up now, Open shell, Remove instance…",
+    "Update now, Open Odoo, Restart, Stop…, Copy database from…, Back up now, Open shell, Remove instance…",
   ],
-  ["owner", true, "Update now, Open Odoo, Restart, Back up now, Open shell, Remove instance…"],
-  ["admin", true, "Update now, Open Odoo, Restart, Back up now, Open shell"],
+  ["owner", true, "Update now, Open Odoo, Restart, Stop…, Back up now, Open shell, Remove instance…"],
+  ["admin", true, "Update now, Open Odoo, Restart, Stop…, Back up now, Open shell"],
   ["developer", false, "Open Odoo, Open shell"],
   ["developer", true, "Open Odoo"],
 ] as const)("the command menu's actions for an %s (production: %s): its bar's, for the role, and Open shell", (role, production, offered) => {

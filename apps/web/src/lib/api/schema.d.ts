@@ -580,6 +580,22 @@ export interface paths {
         patch: operations["InstancesController_change"];
         trace?: never;
     };
+    "/teams/{teamId}/instances/{instanceId}/database": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InstancesController_database"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/instances/{instanceId}/repositories": {
         parameters: {
             query?: never;
@@ -708,6 +724,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/instances/{instanceId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InstancesController_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InstancesController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/instances/{instanceId}/copy": {
         parameters: {
             query?: never;
@@ -766,6 +814,22 @@ export interface paths {
         get: operations["DomainsController_list"];
         put?: never;
         post: operations["DomainsController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/domains/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DomainsController_apply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -844,6 +908,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["DevtoolsController_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/log/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DevtoolsController_downloadLog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1249,7 +1329,7 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             /** @description Short, built from names every member sees */
             message: string;
             /** @description A dashboard path */
@@ -1482,7 +1562,7 @@ export interface components {
             /** @example shop */
             name: string;
             /** @enum {string} */
-            status: "creating" | "updating" | "running" | "failed" | "removing";
+            status: "creating" | "updating" | "running" | "stopped" | "failed" | "removing";
             production: boolean;
             /**
              * @description enterprise when an Enterprise repository is attached
@@ -1637,7 +1717,7 @@ export interface components {
             /** @example shop */
             name: string;
             /** @enum {string} */
-            status: "creating" | "updating" | "running" | "failed" | "removing";
+            status: "creating" | "updating" | "running" | "stopped" | "failed" | "removing";
             production: boolean;
             /**
              * @description enterprise when an Enterprise repository is attached
@@ -1720,6 +1800,26 @@ export interface components {
              * @example shop
              */
             confirmName?: string;
+            /**
+             * @description Keep the database: renamed zill_<id>_removed_<yyyymmdd>, owned by postgres, so no instance can use it. Its role is still dropped
+             * @default false
+             */
+            keepDatabase: boolean;
+            /**
+             * @description Keep the filestore: moved to /opt/zill/removed/<id>-<yyyymmdd>/filestore, root's, mode 0700. The rest of the home is still deleted
+             * @default false
+             */
+            keepFilestore: boolean;
+            /**
+             * @description Take a backup first, to the team's storage, and remove only once it succeeded: if it fails, the instance stays as it was. 400 when the team has no backup storage, or with deleteBackups; 409 no_database without a database. The dashboard defaults it on for Production; the API never does
+             * @default false
+             */
+            finalBackup: boolean;
+            /**
+             * @description After a successful removal, delete the instance's backups from the team's storage, and their records. 400 with finalBackup
+             * @default false
+             */
+            deleteBackups: boolean;
         };
         RemovalDto: {
             /**
@@ -1727,6 +1827,70 @@ export interface components {
              * @description The run removing it
              */
             runId: string;
+            /**
+             * Format: uuid
+             * @description With finalBackup: the backup taken first, listed with the others while it runs. Null without one
+             */
+            backupId: string | null;
+        };
+        InstanceConflictDto: {
+            /** @example 409 */
+            statusCode: number;
+            /** @example Conflict */
+            error: string;
+            /** @example Something is running on this instance: save once it finishes */
+            message: string;
+            /**
+             * @description conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed. stopped: the instance is stopped, start it first
+             * @enum {string}
+             */
+            code: "conflict" | "no_database" | "busy" | "removing" | "server_not_ready" | "stopped";
+        };
+        InstanceSizeDto: {
+            /**
+             * Format: date
+             * @description The reading's day, in UTC
+             * @example 2026-12-13
+             */
+            day: string;
+            /**
+             * @description The database's size in bytes (pg_database_size)
+             * @example 2463918
+             */
+            databaseBytes: number;
+            /**
+             * @description The filestore's size in bytes (du -sb)
+             * @example 5120731
+             */
+            filestoreBytes: number;
+        };
+        DatabaseDto: {
+            /** @example zill_k3x9m2pa */
+            name: string;
+            /**
+             * @description The Postgres role that owns it: the instance's Linux user
+             * @example zill_k3x9m2pa
+             */
+            role: string;
+            /**
+             * @description The server's Postgres major version, as its bootstrap reported it; null before one
+             * @example 16
+             */
+            postgresVersion: string | null;
+            /**
+             * @description Postgres answers on the local socket only
+             * @example local socket
+             */
+            host: string;
+            /** @example 5432 */
+            port: number;
+            /**
+             * @description Connects to it over SSH as the management user; in the web shell, `psql` alone does
+             * @example sudo -u zill_k3x9m2pa psql zill_k3x9m2pa
+             */
+            connectCommand: string;
+            /** @description The daily readings of the last 30 days, today included, oldest first. The last one is the size now. Empty until the first reading */
+            sizes: components["schemas"]["InstanceSizeDto"][];
         };
         RepositoryDto: {
             /** @example r4n8q2xd */
@@ -1937,18 +2101,12 @@ export interface components {
              */
             runId: string;
         };
-        InstanceConflictDto: {
-            /** @example 409 */
-            statusCode: number;
-            /** @example Conflict */
-            error: string;
-            /** @example Something is running on this instance: save once it finishes */
-            message: string;
+        StopStartDto: {
             /**
-             * @description conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed
-             * @enum {string}
+             * Format: uuid
+             * @description The instance_stop or instance_start run: its log is the server's run
              */
-            code: "conflict" | "no_database" | "busy" | "removing" | "server_not_ready";
+            runId: string;
         };
         CopyDto: {
             /**
@@ -2185,18 +2343,18 @@ export interface components {
              */
             runId: string | null;
         };
-        ChangeDomainDto: {
-            /** @description true makes it the main domain: the instance's host name, serving. The former main domain stays, serving. false is refused on the main domain */
-            main?: boolean;
-            /** @description true: a 301 to the main domain. Refused on the main domain, which always serves */
-            redirect?: boolean;
-        };
         DomainRunDto: {
             /**
              * Format: uuid
              * @description The queued domains run. Null for a removal before an update created the database
              */
             runId: string | null;
+        };
+        ChangeDomainDto: {
+            /** @description true makes it the main domain: the instance's host name, serving. The former main domain stays, serving. false is refused on the main domain */
+            main?: boolean;
+            /** @description true: a 301 to the main domain. Refused on the main domain, which always serves */
+            redirect?: boolean;
         };
         WebhookResultDto: {
             /**
@@ -2206,8 +2364,10 @@ export interface components {
             updateId: string | null;
         };
         LogDto: {
-            /** @description Oldest first, as journalctl prints them */
+            /** @description Oldest first, as journalctl prints them (short-iso) */
             lines: string[];
+            /** @description The oldest line's journal cursor: send it as before for the lines before them. Null when nothing older is left (or, with grep, nothing older matches) */
+            cursor: string | null;
         };
         MailSummaryDto: {
             id: string;
@@ -3244,7 +3404,7 @@ export interface operations {
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
                 /** @description One kind (`update.failed`) or a group, the part before the dot (`update`) */
-                kind?: "update" | "instance" | "repository" | "settings" | "domains" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+                kind?: "update" | "instance" | "repository" | "settings" | "domains" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
@@ -4045,7 +4205,7 @@ export interface operations {
                 offset?: number;
                 /** @description Case-insensitive search for this text; what it searches is in the response description */
                 q?: string;
-                status?: "creating" | "updating" | "running" | "failed" | "removing";
+                status?: "creating" | "updating" | "running" | "stopped" | "failed" | "removing";
             };
             header?: never;
             path: {
@@ -4174,7 +4334,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Being removed from its server; then it is deleted with its repositories and updates */
+            /** @description Being removed from its server, after its final backup when asked; then it is deleted with its repositories and updates. Activity names where the kept database and filestore went */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -4183,7 +4343,7 @@ export interface operations {
                     "application/json": components["schemas"]["RemovalDto"];
                 };
             };
-            /** @description A production instance without confirmName equal to the instance's name */
+            /** @description A production instance without confirmName equal to the instance's name; finalBackup with deleteBackups, or without the team's backup storage */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4204,12 +4364,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Already being removed */
+            /** @description Already being removed (no code). code no_database: finalBackup on an instance without a database. server_not_ready: its server is new */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
             };
         };
     };
@@ -4259,8 +4421,38 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The instance is being removed */
+            /** @description The instance is being removed. code stopped: a change that queues an update, on a stopped instance */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_database: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How to reach its database, and its daily sizes of the last 30 days. Every role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatabaseDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4656,7 +4848,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Being removed, or its database is being created by an update not finished yet */
+            /** @description Being removed, or its database is being created by an update not finished yet. code stopped: it is stopped, start it first */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4733,7 +4925,99 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description code busy: something runs on the instance (an update, a settings change, a restart, a backup, a restore). no_database: no update has created its database yet. removing: it is being removed */
+            /** @description code busy: something runs on the instance (an update, a settings change, a restart, a stop or start, a domains run, a backup, a restore). no_database: no update has created its database yet. removing: it is being removed. stopped: it is stopped, start it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+        };
+    };
+    InstancesController_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stop, for the roles of Restart: the instance_stop run, which shuts Odoo down and disables its unit, so a reboot doesn't start it, and makes its site answer every domain with Zillsh's 503 page. The instance is stopped once the run succeeds: instance.stopped, or instance.stop_failed */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StopStartDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code stopped: it is stopped already. busy, no_database, removing and server_not_ready: as for a restart */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+        };
+    };
+    InstancesController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Start, for the roles of Restart: the instance_start run, which serves Odoo again, enables and starts its unit and waits for Odoo. The instance is running once the run succeeds (instance.started); a stopped one is running after a failed run too (instance.start_failed), unless the server couldn't be reached. On an instance that isn't stopped, it makes sure Odoo runs, without restarting it; a failed run leaves its status */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StopStartDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code busy, no_database, removing and server_not_ready: as for a restart */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4783,7 +5067,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description This instance is production, or the source is on another server, runs another version or has no database */
+            /** @description This instance is production, or the source is on another server, runs another version or has no database. code stopped: this instance is stopped, start it first */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5005,6 +5289,52 @@ export interface operations {
                 content?: never;
             };
             /** @description The name is a domain of an instance already, or the instance has 20 domains: a plain message, without code. code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+        };
+    };
+    DomainsController_apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A domains run that applies the domains again as they are, with no renewals: Retry after a failed run */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainRunDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or not one of this instance's domains */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code busy: something runs on the instance (an update, a settings change, a restart, a domains run, a backup, a restore). removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap. no_database: no update has created its database yet */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5244,8 +5574,12 @@ export interface operations {
     DevtoolsController_log: {
         parameters: {
             query?: {
-                /** @description 1 to 2000, 200 when left out */
+                /** @description 200 when left out, or 2000 with before */
                 lines?: number;
+                /** @description The lines before this cursor, a previous answer's cursor, URL-encoded */
+                before?: string;
+                /** @description Only lines matching it, searched on the server (journalctl --grep): a regular expression, case-insensitive when all lowercase. 400 when it is not a valid one */
+                grep?: string;
             };
             header?: never;
             path: {
@@ -5256,6 +5590,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The newest lines, or with before the ones before them. Every role */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5263,6 +5598,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LogDto"];
                 };
+            };
+            /** @description A parameter out of its limits; grep not a valid regular expression; before not a cursor of this instance's log */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not in your team, or no such instance */
             404: {
@@ -5273,6 +5615,43 @@ export interface operations {
             };
             /** @description The server could not be reached */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DevtoolsController_downloadLog: {
+        parameters: {
+            query: {
+                range: "1h" | "24h" | "7d";
+            };
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The log of the last hour, day or week as a file (Content-Disposition: attachment; filename="<name>-<range>.log"), oldest line first. At most 50 MB: a longer one ends with a line saying it stopped there. Every role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description range is not 1h, 24h or 7d */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or no such instance */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5387,6 +5766,13 @@ export interface operations {
             };
             /** @description Not in your team, or no such instance */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code stopped: the instance is stopped, start it first. Without a code: its server has no trusted host key yet */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -21,6 +21,17 @@ export const getInstance = cache(async (teamId: string, instanceId: string) => {
 });
 
 /**
+ * Whether the team has backup storage, where a final backup before a removal
+ * goes. Not found while it has none. Asked once per request.
+ */
+export const hasBackupStorage = cache(async (teamId: string) => {
+  const { response } = await serverApi((await cookies()).toString()).GET("/teams/{teamId}/backup-storage", {
+    params: { path: { teamId } },
+  });
+  return response.ok;
+});
+
+/**
  * Where and why update `updateId` of an instance failed, from the end of its log
  * (the API gives no failed step or error of its own): one call for the log's
  * length, one for its last FAILURE_TAIL characters. For server components.

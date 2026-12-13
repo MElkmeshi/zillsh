@@ -91,7 +91,7 @@ test("production has no Copy database from…; an admin can neither switch nor r
   const shop = sharedInstance("shop");
   await page.goto(shop.path);
   await page.getByRole("button", { name: "More actions" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Restart", "Back up now", "Remove instance…"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Restart", "Stop…", "Back up now", "Remove instance…"]);
   await page.keyboard.press("Escape");
 
   const teamId = shop.path.split("/")[2];
@@ -99,7 +99,7 @@ test("production has no Copy database from…; an admin can neither switch nor r
   const adminPage = await other.newPage();
   await adminPage.goto(shop.path);
   await adminPage.getByRole("button", { name: "More actions" }).click();
-  await expect(adminPage.getByRole("menuitem")).toHaveText(["Restart", "Back up now"]);
+  await expect(adminPage.getByRole("menuitem")).toHaveText(["Restart", "Stop…", "Back up now"]);
   await adminPage.keyboard.press("Escape");
 
   await instanceTab(adminPage, "Settings").click();
@@ -191,7 +191,7 @@ test("removing shop-test is only in the ⋯ menu and the danger zone, opens the 
   // Not production: no name to type.
   const dialog = page.getByRole("alertdialog", { name: "Remove shop-test?" });
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Remove instance", exact: true }).click();
+  await dialog.getByRole("button", { name: "Remove shop-test", exact: true }).click();
   await expect(page).toHaveURL(/\/instances$/);
   // A production instance's link reads "shop Production": its tag is in it.
   const row = (name: string) =>
@@ -213,7 +213,9 @@ test("removing a production instance asks for its name, typed", async ({ page })
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Remove instance…" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Remove shop?" });
-  const confirm = dialog.getByRole("button", { name: "Remove instance", exact: true });
+  // A final backup first is on by default for production, once the team has backup
+  // storage (e2e/backups.spec.ts sets it, after this project).
+  const confirm = dialog.getByRole("button", { name: /^(Back up and remove|Remove) shop$/ });
   await expect(confirm).toBeDisabled();
   await dialog.getByRole("textbox", { name: "Type shop to confirm" }).fill("shop");
   await expect(confirm).toBeEnabled();

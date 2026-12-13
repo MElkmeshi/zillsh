@@ -15,6 +15,7 @@ const expected: Record<string, { tone: string; shape: string }> = {
   bootstrapping: { tone: "warning", shape: "busy" },
   queued: { tone: "warning", shape: "queued" },
   removing: { tone: "warning", shape: "busy" },
+  stopped: { tone: "neutral", shape: "stopped" },
   restoring: { tone: "warning", shape: "busy" },
   "backing up": { tone: "warning", shape: "busy" },
   "in progress": { tone: "warning", shape: "busy" },
@@ -69,7 +70,7 @@ test("every word status-pill.tsx knows: a glyph of its kind's shape and the word
 
 test("each kind of status has a shape of its own, so none depends on color", () => {
   const shapes = new Set(Object.values(expected).map(({ shape }) => shape));
-  expect(shapes).toEqual(new Set(["filled", "busy", "queued", "failed", "unreachable", "attention"]));
+  expect(shapes).toEqual(new Set(["filled", "busy", "queued", "failed", "unreachable", "attention", "stopped"]));
   const drawings = new Set<string>();
   for (const shape of [...shapes, "hollow"]) {
     const word = Object.keys(expected).find((key) => expected[key].shape === shape) ?? "new";
@@ -77,7 +78,12 @@ test("each kind of status has a shape of its own, so none depends on color", () 
     drawings.add(document.querySelector("[data-status] svg")!.innerHTML);
     cleanup();
   }
-  expect(drawings.size).toBe(7);
+  expect(drawings.size).toBe(8);
+});
+
+test("a stopped instance is grey, with a stop glyph of its own, unlike a hollow New", () => {
+  expect(look(statusWords.instance.stopped)).toMatchObject({ tone: "neutral", shape: "stopped" });
+  expect(document.querySelector("[data-status] svg rect")).not.toBeNull();
 });
 
 test("a word not listed, such as New, is grey with a hollow circle", () => {

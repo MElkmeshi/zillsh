@@ -1,55 +1,152 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { api } from "@/lib/api/client";
 import { orThrow } from "@/lib/api/error-message";
 
+type Choices = { keepDatabase: boolean; keepFilestore: boolean; finalBackup: boolean; deleteBackups: boolean };
+
 /**
- * Removes an instance from its server, with its database, files, repositories
- * and updates. A production instance asks for its name, typed, and sends it as
- * `confirmName`. Opened from the record's "⋯" menu or its danger zone; once
- * queued, the Instances list opens.
+ * What the confirm button says: the removal as chosen. "Remove shop",
+ * "Back up and remove shop, keep its database and filestore", "Remove shop and
+ * its backups".
+ */
+export function removalLabel(name: string, choices: Choices): string {
+  const kept = [choices.keepDatabase && "database", choices.keepFilestore && "filestore"].filter(Boolean);
+  return [
+    choices.finalBackup ? `Back up and remove ${name}` : `Remove ${name}`,
+    kept.length > 0 && `, keep its ${kept.join(" and ")}`,
+    choices.deleteBackups && (kept.length > 0 ? ", delete its backups" : " and its backups"),
+  ]
+    .filter(Boolean)
+    .join("");
+}
+
+/**
+ * Removes an instance from its server, with its site, repositories and updates,
+ * as chosen in four boxes (decision 0010, point 4): keep its database or its
+ * filestore on the server, take a final backup first, or delete its backups.
+ * A final backup is on by default for production, and needs the team's backup
+ * storage and a database; it and deleting the backups exclude each other. A
+ * production instance asks for its name, typed. Opened from the record's "⋯"
+ * menu or its danger zone; once queued, the Instances list opens, and the
+ * removal's end, in Activity and a toast, says where kept parts went.
  */
 export function RemoveInstanceDialog({
   teamId,
   instance,
+  hasDatabase,
+  hasBackupStorage,
   trigger,
   open,
   onOpenChange,
 }: {
   teamId: string;
   instance: { id: string; name: string; production: boolean };
+  /** Whether an update has created its database yet. */
+  hasDatabase: boolean;
+  /** Whether the team has backup storage, for a final backup. */
+  hasBackupStorage: boolean;
   trigger?: ReactNode;
   open?: boolean;
   onOpenChange?(open: boolean): void;
 }) {
   const router = useRouter();
+  const id = useId();
+  const initial = (): Choices => ({
+    keepDatabase: false,
+    keepFilestore: false,
+    finalBackup: instance.production && hasBackupStorage && hasDatabase,
+    deleteBackups: false,
+  });
+  const [choices, setChoices] = useState(initial);
+
+  // Each box, with why it is disabled when it is: then its reason shows in place of its description.
+  const boxes: { key: keyof Choices; label: string; description: string; disabled?: string }[] = [
+    {
+      key: "keepDatabase",
+      label: "Keep the database",
+      description: "Renamed on its server so no instance uses it, and owned by postgres.",
+      disabled: hasDatabase ? undefined : "It has no database yet.",
+    },
+    {
+      key: "keepFilestore",
+      label: "Keep the filestore",
+      description: "Moved aside on its server, under /opt/zill/removed, and owned by root.",
+    },
+    {
+      key: "finalBackup",
+      label: "Take a final backup first",
+      description: "To the team's storage. If it fails, the instance stays as it was.",
+      disabled: !hasBackupStorage
+        ? "The team has no backup storage."
+        : !hasDatabase
+          ? "It has no database to back up."
+          : choices.deleteBackups
+            ? "Not while its backups are deleted."
+            : undefined,
+    },
+    {
+      key: "deleteBackups",
+      label: "Delete its backups",
+      description: "From the team's storage, once it is removed.",
+      disabled: choices.finalBackup ? "Not with a final backup." : undefined,
+    },
+  ];
+
   return (
     <ConfirmDialog
       title={`Remove ${instance.name}?`}
       description={
         instance.production
-          ? `${instance.name} is a production instance. Its database, files and site are deleted from its server, with its repositories and updates. Its backups stay in the team's storage.`
-          : `Its database, files and site are deleted from its server, with its repositories and updates. Its backups stay in the team's storage.`
+          ? `${instance.name} is a production instance. Its site, repositories and updates are deleted, and its database and filestore unless kept.`
+          : "Its site, repositories and updates are deleted, and its database and filestore unless kept."
       }
-      confirmLabel="Remove instance"
+      confirmLabel={removalLabel(instance.name, choices)}
       destructive
+      wide
       typeToConfirm={instance.production ? instance.name : undefined}
       trigger={trigger}
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        // Each opening starts from the defaults.
+        if (next) setChoices(initial());
+        onOpenChange?.(next);
+      }}
       onConfirm={async () => {
         await orThrow(
           api.DELETE("/teams/{teamId}/instances/{instanceId}", {
             params: { path: { teamId, instanceId: instance.id } },
-            body: instance.production ? { confirmName: instance.name } : {},
+            body: { ...(instance.production && { confirmName: instance.name }), ...choices },
           }),
         );
         router.push(`/teams/${teamId}/instances`);
         router.refresh();
       }}
-    />
+    >
+      <FieldGroup className="gap-3">
+        {boxes.map(({ key, label, description, disabled }) => (
+          <Field key={key} orientation="horizontal" data-disabled={disabled !== undefined}>
+            <Checkbox
+              id={`${id}-${key}`}
+              checked={choices[key]}
+              disabled={disabled !== undefined}
+              onCheckedChange={(on) => setChoices((now) => ({ ...now, [key]: on }))}
+              aria-describedby={`${id}-${key}-hint`}
+            />
+            <FieldContent>
+              <FieldLabel htmlFor={`${id}-${key}`} className="font-normal">
+                {label}
+              </FieldLabel>
+              <FieldDescription id={`${id}-${key}-hint`}>{disabled ?? description}</FieldDescription>
+            </FieldContent>
+          </Field>
+        ))}
+      </FieldGroup>
+    </ConfirmDialog>
   );
 }

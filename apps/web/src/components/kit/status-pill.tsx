@@ -23,6 +23,8 @@ const toneOf: Record<string, Tone> = {
   bootstrapping: "warning",
   queued: "warning",
   removing: "warning",
+  // Stopped by someone, on purpose: grey, with a glyph of its own (decision 0010).
+  stopped: "neutral",
   restoring: "warning",
   "backing up": "warning",
   "in progress": "warning",
@@ -49,7 +51,7 @@ const toneOf: Record<string, Tone> = {
 };
 
 /** The glyph's shape: each kind of status has its own, so a status never depends on color. */
-export type Shape = "filled" | "busy" | "queued" | "failed" | "unreachable" | "attention" | "hollow";
+export type Shape = "filled" | "busy" | "queued" | "failed" | "unreachable" | "attention" | "stopped" | "hollow";
 
 const busy = new Set([
   "creating",
@@ -85,11 +87,13 @@ export function statusLook(status: string): { tone: Tone; shape: Shape } {
           ? "attention"
           : word === "unreachable"
             ? "unreachable"
-            : tone === "critical"
-              ? "failed"
-              : tone === "good"
-                ? "filled"
-                : "hollow";
+            : word === "stopped"
+              ? "stopped"
+              : tone === "critical"
+                ? "failed"
+                : tone === "good"
+                  ? "filled"
+                  : "hollow";
   return { tone, shape };
 }
 
@@ -139,6 +143,14 @@ function Glyph({ shape, className }: { shape: Shape; className?: string }) {
           <circle cx="7" cy="7" r="5.25" />
           <path d="M7 4.25v3.25" />
           <circle cx="7" cy="9.75" r="0.4" fill="currentColor" />
+        </svg>
+      );
+    case "stopped":
+      // A ring around a square, as a player's stop button.
+      return (
+        <svg {...common}>
+          <circle cx="7" cy="7" r="5.25" />
+          <rect x="5" y="5" width="4" height="4" rx="0.5" fill="currentColor" stroke="none" />
         </svg>
       );
     case "attention":
@@ -204,6 +216,7 @@ export const statusWords = {
     creating: "Creating",
     updating: "Updating",
     running: "Running",
+    stopped: "Stopped",
     failed: "Failed",
     removing: "Removing",
   } satisfies Record<Schemas["InstanceDto"]["status"], string>,

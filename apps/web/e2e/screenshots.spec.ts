@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { sharedInstance } from "./helpers";
+import { instanceStatus, odooError, sharedInstance } from "./helpers";
 import { fileNameOf, firstRowLink, openPage, pagesToWalk, teamPath } from "./pages";
 import { admin, firstTeam } from "./test-user";
 
@@ -182,4 +182,66 @@ test("the Domains tab and its Add dialog, at 1440 and 768", async ({ page }) => 
       await expect(dialog).toBeHidden();
     });
   }
+});
+
+// T-090's: shop's Database tab, with e2e/instance-tools.spec.ts's reading; its log with
+// an error highlighted; the removal dialog over shop, production; and shop stopped,
+// then started again. Each at 1440 and 768. Run on its own:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-090 e2e npx playwright test --project screenshots --no-deps -g "Database tab"
+test("the Database tab, the log with an error, the removal dialog and a stopped instance, at 1440 and 768", async ({
+  page,
+}) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  test.setTimeout(15 * 60_000);
+  const shop = sharedInstance("shop");
+  const api = `/api/teams/${shop.path.split("/")[2]}/instances/${shop.id}`;
+  const { url } = (await (await page.request.get(api)).json()) as { url: string };
+  // A fresh error, among the newest lines the log shows.
+  odooError(url, shop.id, shop.adminPassword, `zill_e2e_screenshot_${Date.now()}`);
+
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await test.step(`the Database tab, at ${width}`, async () => {
+      await openPage(page, `${shop.path}/database`);
+      await expect(page.getByRole("figure", { name: "Database" })).toBeVisible();
+      await shootBoth(page, "database", width);
+    });
+
+    await test.step(`the log with an error highlighted, at ${width}`, async () => {
+      await openPage(page, `${shop.path}/logs`);
+      const log = page.getByRole("log", { name: "Odoo log" });
+      await expect(log).toContainText("Exception during request handling.");
+      await page.keyboard.press("Shift+N");
+      await expect(log.locator("[data-current]")).toBeVisible();
+      await shootBoth(page, "log-error", width);
+    });
+
+    await test.step(`the removal dialog, at ${width}`, async () => {
+      await openPage(page, shop.path);
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Remove instance…" }).click();
+      const dialog = page.getByRole("alertdialog", { name: "Remove shop?" });
+      await expect(dialog.getByRole("checkbox", { name: "Take a final backup first" })).toBeVisible();
+      await shootBoth(page, "remove-dialog", width);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toBeHidden();
+    });
+  }
+
+  await test.step("shop stopped, at 1440 and 768, then started again", async () => {
+    expect((await page.request.post(`${api}/stop`)).status()).toBe(202);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPage(page, shop.path);
+    await instanceStatus(page, "Stopped", 5);
+    for (const width of [1440, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.getByRole("region", { name: "shop is stopped" })).toBeVisible();
+      await shootBoth(page, "stopped", width);
+    }
+    expect((await page.request.post(`${api}/start`)).status()).toBe(202);
+    await instanceStatus(page, "Running", 5);
+  });
 });
