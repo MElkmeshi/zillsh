@@ -1,0 +1,9 @@
+# Development only (T-095): uv on the test server fetches packages, and the Python
+# versions Odoo runs on, through the mirror service's cache. uv still checks each
+# Python download against its own checksums. Mounted at /etc/uv/uv.toml by compose.dev.yml.
+python-install-mirror = "http://mirror/github/astral-sh/python-build-standalone/releases/download"
+
+[[index]]
+name = "zillsh-dev-mirror"
+url = "http://mirror/pypi/simple/"
+default = true

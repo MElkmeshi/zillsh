@@ -93,6 +93,13 @@ The `dev` service starts Postgres and Redis on its own. Start `testserver` yours
 | Zillsh's public address | `ZILL_PUBLIC_URL` (`http://localhost:<ZILL_WEB_PORT>`) in `dev` and `api`; webhook URLs are built from it |
 | S3 store for backups (dev only) | service `s3` at `http://s3:7070`, bucket `zill-backups`, region `us-east-1`, keys `zill-dev` / `zill-dev-secret-key`: `ZILL_DEV_S3_*` in `dev`, `api` and `e2e` |
 | pnpm's package store | `.pnpm-store/` in your checkout (git-ignored), so `dc down -v` never touches another checkout |
+| The test server's downloads (dev only) | service `mirror`, started with `testserver`: Ubuntu's packages (apt's proxy `mirror:3142`), PyPI (`http://mirror/pypi/simple/`), GitHub's release files (`http://mirror/github/…`) and Odoo's code (`git://mirror/odoo.git`). `ZILL_ODOO_SOURCE_URL` and `ZILL_RELEASE_MIRROR` in `dev` and `api` point the playbooks at it |
+
+**The mirror's cache** is a host folder, `~/.cache/zillsh-dev` unless `ZILL_DEV_CACHE` in `.env` says otherwise. Every checkout shares it and `dc down -v` keeps it, so only the first run of a download goes to the internet. It keeps Odoo 17.0, the version the tests deploy; to deploy another on the test server, list it in `ZILL_DEV_ODOO_VERSIONS` (see `.env.example`). `dc logs mirror` shows each request, with `HIT` or `MISS`. To empty the cache, after `dc down`, use a container, since its files may be root's:
+
+```sh
+dc run --rm --no-deps --entrypoint sh mirror -c 'rm -rf /cache/nginx /cache/git'
+```
 
 **Browser tests** run in the `e2e` service: the official Playwright image **v1.65.2**, so `@playwright/test` in `apps/web` must be exactly `1.65.2`. Change both together. It runs as uid 1000 in `apps/web`, reaches the dashboard at `ZILL_E2E_BASE_URL` (`http://web:3000`), and has `ssh` and the dev key, so tests can add keys to the test server. Keys added to `/home/ubuntu/.ssh/authorized_keys` on the test server work as on a real server.
 
