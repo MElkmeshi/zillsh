@@ -26,9 +26,10 @@ x-backend: &backend
     # How people and git providers reach Zillsh: webhook URLs are built from it.
     ZILL_PUBLIC_URL: ${ZILL_PUBLIC_URL:-http://localhost:${ZILL_WEB_PORT:-3000}}
     # Development: Odoo's code and GitHub's release files come from the mirror service.
-    # Unset in production, where the playbooks fetch them from GitHub.
-    ZILL_ODOO_SOURCE_URL: git://mirror/odoo.git
-    ZILL_RELEASE_MIRROR: http://mirror/github
+    # Unset in production, where the playbooks fetch them from GitHub. A dev stack that
+    # manages real servers, which can't reach the mirror, blanks both in .env (.env.example).
+    ZILL_ODOO_SOURCE_URL: ${ZILL_ODOO_SOURCE_URL-git://mirror/odoo.git}
+    ZILL_RELEASE_MIRROR: ${ZILL_RELEASE_MIRROR-http://mirror/github}
     <<: &dev-s3
       # The development S3 store (the s3 service), for backup tests only.
       ZILL_DEV_S3_ENDPOINT: http://s3:7070
