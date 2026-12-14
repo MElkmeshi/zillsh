@@ -5604,6 +5604,75 @@
         ]
       }
     },
+    "/about/update": {
+      "get": {
+        "operationId": "UpdateController_state",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Zillsh's own update, for any signed-in user: the running version, the newest release and whether it is newer, whether this install can update itself, whether you may, and the updater's last status. The newest release and the status are shown to the first account and to owners and admins of any team only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZillshUpdateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "about"
+        ]
+      },
+      "post": {
+        "operationId": "UpdateController_request",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestZillshUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Update: request.json, written for the host updater, which starts on it within seconds. Follow it in GET /about/update's status. The update restarts Zillsh",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZillshUpdateRequestDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "version is not a vX.Y.Z, not the newest release the last check found, or not newer than the running version; or no release is known yet"
+          },
+          "403": {
+            "description": "Only the first account may update Zillsh"
+          },
+          "409": {
+            "description": "This install has no updater (updatable is false), an update is running, or one was asked for and the updater hasn't started it yet"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "about"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -10106,6 +10175,147 @@
           "instances",
           "packages",
           "serverTools"
+        ]
+      },
+      "UpdaterStatusDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "succeeded",
+              "failed"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "nullable": true,
+            "example": "v0.12.0",
+            "description": "The release it updates, or updated, to. Null when the request named none"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "example": "v0.11.0",
+            "description": "What ran when it started"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-14T17:52:21Z"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-14T17:54:03Z",
+            "description": "Null while running"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "description": "One line for the dashboard, never a secret. It may name the backup it made and the installer log"
+          }
+        },
+        "required": [
+          "state",
+          "version",
+          "from",
+          "startedAt",
+          "finishedAt",
+          "message"
+        ]
+      },
+      "ZillshUpdateDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "0.11.0",
+            "description": "Zillsh's running version, as GET /about has it: the root package.json's, without a v"
+          },
+          "latest": {
+            "type": "string",
+            "nullable": true,
+            "example": "v0.12.0",
+            "description": "The newest release, a vX.Y.Z tag of Zillsh's repository, as the last successful check found it. Null before the first check, when the check is off, when the repository has no release, and for a user who is neither the first account nor an owner or admin of any team"
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the last successful check ran. Null when latest is unknown: before the first check, when the check is off, or hidden from this user"
+          },
+          "updateAvailable": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether latest is newer than the running version: \"Update available\". Null when latest is unknown, as for checkedAt"
+          },
+          "updatable": {
+            "type": "boolean",
+            "description": "Whether this install can update itself: its host updater's folder (ZILL_UPDATE_DIR) exists and the API can write to it. False in development, and with Docker without the installer"
+          },
+          "mayUpdate": {
+            "type": "boolean",
+            "description": "Whether this user may press Update: only the first account, the oldest account still there, may"
+          },
+          "status": {
+            "nullable": true,
+            "description": "The updater's last status.json: the update running, or the last one, which stays until the next. Null when there is none, and hidden as latest is",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdaterStatusDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "latest",
+          "checkedAt",
+          "updateAvailable",
+          "updatable",
+          "mayUpdate",
+          "status"
+        ]
+      },
+      "RequestZillshUpdateDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "v0.12.0",
+            "description": "The release to update to: the newest, GET /about/update's latest, and newer than the running version"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "ZillshUpdateRequestDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "v0.12.0"
+          },
+          "requestedBy": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The first account"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "version",
+          "requestedBy",
+          "requestedAt"
         ]
       },
       "HealthStatus": {

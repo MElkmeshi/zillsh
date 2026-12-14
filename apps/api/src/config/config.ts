@@ -1,6 +1,7 @@
 // The api's environment, validated once at startup.
 // The engine reads its own variables in src/engine/engine.config.ts.
 import { isIP } from 'node:net';
+import { isAbsolute } from 'node:path';
 import { HOST as HOST_NAME } from '../engine/ssh/rules.js';
 
 export interface ApiConfig {
@@ -27,6 +28,19 @@ export interface ApiConfig {
    * says docker, a native install's unit native. Unset, development.
    */
   mode: InstallMode;
+  /**
+   * The host updater's folder (ZILL_UPDATE_DIR, decision 0012), where the API
+   * writes request.json and reads status.json. Unset: no updater, as in
+   * development, or with Docker without the installer.
+   */
+  updateDir?: string;
+  /**
+   * Zillsh's repository (ZILL_REPO_URL), whose vX.Y.Z tags are its releases.
+   * Never logged or echoed whole: it may hold credentials.
+   */
+  repoUrl?: string;
+  /** False when ZILL_UPDATE_CHECK is off: no daily check for a newer release. */
+  updateCheck: boolean;
 }
 
 export const INSTALL_MODES = ['docker', 'native', 'development'] as const;
@@ -85,6 +99,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   if (!INSTALL_MODES.includes(mode))
     errors.push('ZILL_MODE must be docker or native');
 
+  const updateDir = env.ZILL_UPDATE_DIR || undefined;
+  if (updateDir && !isAbsolute(updateDir))
+    errors.push('ZILL_UPDATE_DIR must be an absolute path');
+  // A URL that isn't http(s), such as the installer test's local path, gets no
+  // check, and is no error.
+  const repoUrl = env.ZILL_REPO_URL || undefined;
+  const updateCheck = env.ZILL_UPDATE_CHECK || 'on';
+  if (updateCheck !== 'on' && updateCheck !== 'off')
+    errors.push('ZILL_UPDATE_CHECK must be on or off');
+
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
   return {
@@ -99,5 +123,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     activityRecheckMs,
     setupToken,
     mode,
+    updateDir,
+    repoUrl,
+    updateCheck: updateCheck === 'on',
   };
 }
