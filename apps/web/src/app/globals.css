@@ -134,9 +134,11 @@
 /*
  * The compact design's look (M15, docs/superpowers/specs/2026-12-11-compact-dashboard-design.md):
  * Paper for the content, dialogs and menus; Rail for the sidebar, list headers and code;
- * Line for every hairline; Ink, Ink 2 and Ink 3 for text; one accent, indigo #4338CA, as
- * --primary. Every token has a dark-mode pair below. Ink 2 meets 4.5:1 on Paper, Rail,
- * Hover and Selected in both themes; Ink 3 is for placeholders and disabled text only.
+ * Line for every hairline; Ink, Ink 2 and Ink 3 for text; one accent, green #13704C, as
+ * --primary (the owner, 2026-12-14). Every token has a dark-mode pair below. Ink 2 meets
+ * 4.5:1 on Paper, Rail, Hover and Selected in both themes; Ink 3 is for placeholders and
+ * disabled text only. The green meets 4.5:1 with its foreground and on Paper, Rail, Hover
+ * and Selected in both themes: 6.1:1 with white in the light one, 7.3:1 with #111318 in the dark.
  */
 :root {
   --background: #ffffff; /* Paper */
@@ -145,7 +147,7 @@
   --card-foreground: #171a21;
   --popover: #ffffff;
   --popover-foreground: #171a21;
-  --primary: #4338ca; /* Indigo */
+  --primary: #13704c; /* Green */
   --primary-foreground: #ffffff;
   --secondary: #f0f1f4;
   --secondary-foreground: #171a21;
@@ -156,7 +158,7 @@
   --destructive: #b42318;
   --border: #e6e8ec; /* Line */
   --input: #d0d5dd; /* a field's edge: stronger than Line, so fields stay findable */
-  --ring: #4338ca;
+  --ring: #13704c;
   --rail: #f5f6f8; /* Rail */
   --hover: #f0f1f4; /* Hover */
   --selected: #eef0ff; /* Selected */
@@ -204,7 +206,7 @@
   --card-foreground: #e8eaee;
   --popover: #111318;
   --popover-foreground: #e8eaee;
-  --primary: #8b93f8;
+  --primary: #4db586; /* #13704C's hue, lighter: OKLCH 0.70 0.12 161 */
   --primary-foreground: #111318;
   --secondary: #1a1d24;
   --secondary-foreground: #e8eaee;
@@ -215,7 +217,7 @@
   --destructive: #f97066;
   --border: rgb(255 255 255 / 7%);
   --input: rgb(255 255 255 / 14%);
-  --ring: #8b93f8;
+  --ring: #4db586;
   --rail: #0c0e12;
   --hover: #1a1d24;
   --selected: #1e2140;
@@ -255,7 +257,7 @@
   html {
     @apply font-sans;
   }
-  /* Keyboard focus, wherever a component sets none of its own: the indigo ring. */
+  /* Keyboard focus, wherever a component sets none of its own: the green ring. */
   :where(a, summary, [tabindex]):focus-visible {
     @apply rounded-md outline-2 outline-offset-2 outline-ring;
   }

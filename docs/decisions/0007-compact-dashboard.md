@@ -31,6 +31,8 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, li
 5. **A status is a glyph and its word,** with no tinted pill. Each word keeps today's color, and each kind of status has its own shape.
 6. **A top bar comes back, beside the sidebar (owner, after using T-076's dashboard).** It holds the search in the middle and, at the right, Live, the bell and the profile menu. Each page keeps its own page bar under it. See the spec's amendment.
 
+**Changed 2026-12-14 (owner):** point 2's one accent is green, `#13704C`, in place of indigo ([T-097](../tasks/T-097-web-primary-green.md)).
+
 ## Consequences
 
 - **Decision 0004 is amended:**
