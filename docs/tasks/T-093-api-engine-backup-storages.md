@@ -16,6 +16,10 @@ A team has several backup storages of three kinds, with one default. Each instan
 
 - [Decision 0011](../decisions/0011-backup-storages.md): all of it.
 - **T-092's playbooks:** `zill_storage_kind`, the `zill_sftp_*` variables and `backup_folder`, in `docs/architecture/playbook-contract.md`.
+- **What T-092 found, for the engine:**
+  - pass `zill_sftp_port` as a number, and `zill_sftp_host_key` as `<type> <key>`
+  - take a server folder's `zill_sftp_path` from `backup_folder`'s result `path` (`/backups`)
+  - every instance's server reaches the folder's server on its SSH port: a firewall that admits only the control plane blocks those backups, so the failure message should say so
 - **T-091:** rclone 1.76.0 is in the API and dev images.
 - `apps/api/src/modules/backups/`:
   - `entities.ts`: `backup_storages`, keyed by team
