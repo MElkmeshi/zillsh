@@ -12,10 +12,18 @@
 # again upgrades Zillsh in place and keeps its settings and data; it can also
 # change them (decision 0002, as amended).
 #
+# It installs the latest release, the repository's newest tag vX.Y.Z, unless
+# --ref names a branch or tag, and that release's own installer does the install
+# (decision 0012). It also installs the updater: a copy of that installer, run as
+# /usr/local/lib/zillsh/update by systemd when the dashboard asks for an update.
+#
 # Its one request outside the install: when the server's own address is private,
 # it asks https://checkip.amazonaws.com for the public one. ZILLSH_TEST_LOOKUP_URL
 # replaces that URL, for the installer test only (infra/docker/installer-test.sh).
 set -euo pipefail
+
+# This script's file, or nothing when it runs from standard input (curl | bash).
+readonly SELF=${BASH_SOURCE[0]:-}
 
 readonly DIR=/opt/zillsh
 readonly LOG=/var/log/zillsh-install.log
@@ -26,11 +34,16 @@ readonly LOOKUP_URL=${ZILLSH_TEST_LOOKUP_URL:-https://checkip.amazonaws.com}
 readonly THIS_SERVER_MARK=zillsh-this-server
 
 # Without Docker (decision 0005): the zillsh user runs the API and the dashboard
-# from $DIR as systemd units, with the settings in $NATIVE_ENV and the pinned
-# tools below in $TOOLS.
+# from $DIR as systemd units, with the settings in $NATIVE_ENV, its home in
+# $ZILLSH_HOME and the pinned tools below in $TOOLS.
 readonly NATIVE_ENV=/etc/zillsh/zillsh.env
 readonly ZILLSH_HOME=/var/lib/zillsh
 readonly TOOLS=/usr/local/lib/zillsh
+# The updater (decision 0012), in both modes: the API asks for an update by
+# writing request.json in $UPDATE_DIR, which zillsh-update.path watches. Then
+# zillsh-update.service runs $UPDATER as root: this script, which backs up
+# Zillsh's database to $BACKUPS and runs the installer of the release asked for.
+readonly UPDATE_DIR=$ZILLSH_HOME/update BACKUPS=$ZILLSH_HOME/backups UPDATER=$TOOLS/update
 readonly API_PORT=3001
 readonly DB_PORT=5433 # beside the 5432 of a bootstrap's PostgreSQL ("This server")
 readonly API_PATH=$TOOLS/ansible/bin:$TOOLS/node/bin:$TOOLS/rclone/bin:/usr/bin:/bin
@@ -61,8 +74,9 @@ declare -rA SHA256=(
   [rclone-aarch64]=c486d404ecbc4bb3d54052a0efaf9e652cf0d2c645e4523f7a2aefa112fe029c
 )
 
-# Settings: from flags, from a previous run's .env, or from the questions.
-mode='' domain='' proxy='' email='' address='' this_server='' repo='' ref=main yes=false
+# Settings: from flags, from a previous run's .env, or from the questions. The
+# repository and the ref are settled by choose_code.
+mode='' domain='' proxy='' email='' address='' this_server='' repo='' ref='' yes=false
 database_url='' database='' # without Docker: the URL, and installer or own
 env_file=$DIR/.env          # where the settings are: $NATIVE_ENV without Docker
 given=' ' # the flags given, as " --mode --domain … "
@@ -100,14 +114,38 @@ Usage: install.sh [options]    (as root)
   --yes                  Take the defaults, or the saved settings, for anything
                          not given, and don't ask.
   --repo URL             The git repository (https://github.com/herawais/zillsh.git).
-  --ref NAME             The branch or tag (main).
+                         A later run keeps the one the first run used.
+  --ref NAME             A branch or tag to install. By default, the latest
+                         release: the repository's newest tag vX.Y.Z, by version,
+                         or main until the first release.
   -h, --help             Show this help.
 
-Running the installer again upgrades Zillsh in place. It keeps the file where
-the settings and secrets are saved, /opt/zillsh/.env with Docker or
-/etc/zillsh/zillsh.env without, and Zillsh's data. To change the settings, pass
-them as flags, or answer "y" when it asks.
+The installer of the release it installs does the install: this one fetches
+it, and runs it with the same options and --ref, unless it is this one.
+
+Running the installer again upgrades Zillsh in place, to the latest release
+unless --ref names another. It keeps the file where the settings and secrets
+are saved, /opt/zillsh/.env with Docker or /etc/zillsh/zillsh.env without, and
+Zillsh's data. To change the settings, pass them as flags, or answer "y" when
+it asks. Each run records what it installed in that file, as ZILL_REF.
+
+It also installs the updater, which the dashboard starts through systemd
+(zillsh-update.path) to update to a newer release: it backs up Zillsh's
+database to /var/lib/zillsh/backups, then runs that release's installer, as a
+later run does. Its log is the installer's, /var/log/zillsh-install.log.
 EOF
+  installed_here
+}
+
+# What is installed here, when this user may read the settings (as root).
+installed_here() {
+  local file found
+  for file in "$NATIVE_ENV" "$DIR/.env"; do
+    [[ -r $file ]] || continue
+    found=$(sed -n 's/^ZILL_REF=//p' "$file" | tail -n 1)
+    [[ -z $found ]] || printf '\nInstalled here: %s.\n' "$found"
+    return 0
+  done
 }
 
 say() { printf '%s\n' "$*"; }
@@ -157,7 +195,8 @@ parse_args() {
   [[ -z $domain ]] || valid_domain "$domain" || die "--domain: $domain is not a domain name."
   if flag --address; then valid_address "$address" || die "--address: $address is not an IP address or host name."; fi
   [[ -z $email || $email == ?*@?*.?* ]] || die "--email: $email is not an email address."
-  [[ -n $ref ]] || die '--ref needs a branch or tag.'
+  if flag --ref; then [[ -n $ref && $ref != -* ]] || die '--ref needs a branch or tag.'; fi
+  if flag --repo; then [[ -n $repo && $repo != -* ]] || die '--repo needs a git URL.'; fi
   if flag --database-url; then
     valid_database_url "$database_url" || die '--database-url: that is not a postgres:// URL with a user, a host and a database.'
   fi
@@ -247,6 +286,58 @@ detect_address() {
     address=$route address_source=lookup-failed
     say "Address: $address, this server's own. It is private, and ${LOOKUP_URL#*://} gave no public address."
   fi
+}
+
+# --- The code: the latest release, by its own installer (decision 0012) ---------
+
+# The newest release among `git ls-remote --tags --refs` lines: the highest tag
+# vX.Y.Z by version, not by name (v0.10.0 after v0.9.0), or nothing.
+newest_release() {
+  sed -n 's|^[0-9a-f]*[[:space:]]refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' | sort -V | tail -n 1
+}
+
+# choose_code ARG…: sets $repo, from --repo, the saved settings or the default,
+# and $ref, from --ref or else that repository's latest release (main before
+# the first). Unless this is that ref's own installer, it fetches that one, and
+# when it differs from this script, runs it with the same ARGs and --ref, and
+# exits with its status. ZILLSH_RELEASE_INSTALLER, set for it, stops a loop.
+choose_code() {
+  local tags tmp status=0
+  if [[ -z $repo ]]; then
+    if [[ -r $env_file ]]; then repo=$(env_get ZILL_REPO_URL); fi
+    # An install older than ZILL_REPO_URL fetched from its checkout's origin.
+    if [[ -z $repo && -d $DIR/.git ]]; then repo=$(zgit -C "$DIR" remote get-url origin 2>/dev/null) || repo=''; fi
+    repo=${repo:-$DEFAULT_REPO}
+  fi
+  if ! command -v git >/dev/null; then
+    step 'Installing git, which fetches Zillsh'
+    apt_install ca-certificates git
+  fi
+  if ! flag --ref; then
+    tags=$(git ls-remote --tags --refs "$repo" 2>>"$LOG") || die "Could not list the tags of $repo. The details are in $LOG."
+    ref=$(newest_release <<<"$tags")
+    if [[ -n $ref ]]; then
+      say "Installing $ref, the latest release of $repo."
+    else
+      ref=main
+      say "$repo has no release yet: installing main."
+    fi
+  fi
+  [[ -z ${ZILLSH_RELEASE_INSTALLER:-} ]] || return 0
+  tmp=$(mktemp -d)
+  if ! git clone --quiet --no-local --depth 1 --filter=blob:none --no-checkout --branch "$ref" "$repo" "$tmp/code" >>"$LOG" 2>&1 ||
+    ! git -C "$tmp/code" show HEAD:install.sh >"$tmp/install.sh" 2>>"$LOG"; then
+    rm -rf "$tmp"
+    die "Could not fetch $ref from $repo. The details are in $LOG."
+  fi
+  if [[ -f $SELF ]] && cmp -s "$SELF" "$tmp/install.sh"; then
+    rm -rf "$tmp"
+    return 0
+  fi
+  say "Running the installer of $ref."
+  ZILLSH_RELEASE_INSTALLER=$ref bash "$tmp/install.sh" "$@" --ref "$ref" </dev/null || status=$?
+  rm -rf "$tmp"
+  exit "$status"
 }
 
 # --- Questions -----------------------------------------------------------------
@@ -456,7 +547,7 @@ confirm() { # HEADING
   asking || return 0
   local reply
   show_settings "$1"
-  tell "  Code:     ${repo:-$DEFAULT_REPO}, $ref"
+  tell "  Code:     $repo, $ref"
   ask reply 'Continue? [Y/n] ' y
   case ${reply,,} in
     y | yes) ;;
@@ -787,11 +878,25 @@ install_docker() {
   die "Docker does not answer. See: systemctl status docker"
 }
 
+# Puts $ref's code in $code, which is $DIR, except without Docker on a later
+# run: then it is a new checkout beside the running one, $DIR.new, which
+# start_native builds and then moves into $DIR's place, so a failed build
+# leaves the running Zillsh as it was. With Docker the images are built before
+# any container is replaced, and $previous is the commit the running ones came
+# from, for a failed build to go back to.
+code=$DIR previous=''
 fetch_code() {
-  if [[ -d $DIR/.git ]]; then
+  if [[ $mode == native && -d $DIR/.git ]]; then
+    code=$DIR.new
+    rm -rf "$code" "$DIR.old" # an interrupted run's
+    step "Fetching $ref into $code, beside the running Zillsh"
+    install -d -m 0755 -o zillsh -g zillsh "$code"
+    zgit clone --quiet --branch "$ref" "$repo" "$code"
+  elif [[ -d $DIR/.git ]]; then
     step "Updating $DIR to $ref"
-    zgit -C "$DIR" fetch --quiet "${repo:-$(zgit -C "$DIR" remote get-url origin)}" "$ref"
-    zgit -C "$DIR" checkout --quiet --detach FETCH_HEAD ||
+    previous=$(git -C "$DIR" rev-parse HEAD)
+    git -C "$DIR" fetch --quiet "$repo" "$ref"
+    git -C "$DIR" checkout --quiet --detach FETCH_HEAD ||
       die "Could not check out $ref in $DIR: undo your changes to its files (git -C $DIR status), then run the installer again."
   elif [[ -e $DIR && -n $(ls -A "$DIR") ]]; then
     die "$DIR exists but is not a Zillsh checkout. Move it away, then run the installer again."
@@ -799,12 +904,35 @@ fetch_code() {
     step "Fetching Zillsh into $DIR"
     # Without Docker, the checkout is the zillsh user's, who builds it.
     if [[ $mode == native ]]; then install -d -m 0755 -o zillsh -g zillsh "$DIR"; fi
-    zgit clone --quiet --branch "$ref" "${repo:-$DEFAULT_REPO}" "$DIR"
+    zgit clone --quiet --branch "$ref" "$repo" "$DIR"
   fi
 }
 zgit() { if [[ $mode == native ]]; then as_zillsh git "$@"; else git "$@"; fi; }
 # The commit Zillsh is built from, for its About page (ZILL_COMMIT), or nothing.
-built_commit() { zgit -C "$DIR" rev-parse --short HEAD 2>>"$LOG" || true; }
+built_commit() { zgit -C "$code" rev-parse --short HEAD 2>>"$LOG" || true; }
+
+# The new code takes the running one's place. ZILL_REF records it first: a
+# failure from here on may come after migrations, as the updater reads it.
+# Without Docker, the new checkout moves into $DIR; the running units keep
+# their files until they restart, and the old checkout goes after that.
+go_live() {
+  env_set ZILL_REF "$ref"
+  [[ $code != "$DIR" ]] || return 0
+  mv "$DIR" "$DIR.old"
+  mv "$code" "$DIR"
+  code=$DIR
+}
+
+# With Docker: the images, built before any container is replaced. A failed
+# build puts $DIR back on the running images' commit.
+build_images() {
+  ZILL_COMMIT=$(built_commit) compose build && return 0
+  if [[ -n $previous ]]; then
+    git -C "$DIR" checkout --quiet --detach "$previous"
+    die "Could not build Zillsh's images: the build's output is above. The running Zillsh is unchanged, and $DIR is back on its code."
+  fi
+  die "Could not build Zillsh's images: the build's output is above."
+}
 
 env_get() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
 
@@ -1044,10 +1172,10 @@ box() {
 
 # --- Without Docker (decision 0005) ------------------------------------------------
 
-# as_zillsh COMMAND…: as the zillsh user, in $DIR, with its home and Zillsh's
+# as_zillsh COMMAND…: as the zillsh user, in $code, with its home and Zillsh's
 # Node, and nothing else from root's environment.
 as_zillsh() {
-  (cd "$DIR" && runuser -u zillsh -- env -i HOME="$ZILLSH_HOME" PATH="$TOOLS/node/bin:/usr/bin:/bin" \
+  (cd "$code" && runuser -u zillsh -- env -i HOME="$ZILLSH_HOME" PATH="$TOOLS/node/bin:/usr/bin:/bin" \
     LANG=C.UTF-8 CI=true NEXT_TELEMETRY_DISABLED=1 "$@")
 }
 
@@ -1167,10 +1295,7 @@ EOF
   apt_install redis-server
 }
 
-# PostgreSQL 18 from PGDG. The package makes a cluster "main" on port 5432 when
-# it finds none: it goes, so a bootstrap's PostgreSQL ("This server") gets 5432.
-install_postgres() {
-  local had_main=false
+pgdg_repository() {
   apt_repository pgdg https://www.postgresql.org/media/keys/ACCC4CF8.asc \
     https://apt.postgresql.org/pub/repos/apt "$VERSION_CODENAME-pgdg"
   install_file /etc/apt/preferences.d/zillsh-pgdg 0644 root:root <<'EOF'
@@ -1181,6 +1306,13 @@ Package: postgresql postgresql-client postgresql-contrib postgresql-doc
 Pin: release o=apt.postgresql.org
 Pin-Priority: -1
 EOF
+}
+
+# PostgreSQL 18 from PGDG. The package makes a cluster "main" on port 5432 when
+# it finds none: it goes, so a bootstrap's PostgreSQL ("This server") gets 5432.
+install_postgres() {
+  local had_main=false
+  pgdg_repository
   if [[ -d /etc/postgresql/18/main ]]; then had_main=true; fi
   apt_install postgresql-18
   if ! $had_main && [[ -d /etc/postgresql/18/main ]]; then
@@ -1196,18 +1328,25 @@ install_native() {
   install_ansible
   install_rclone
   install_redis
-  if [[ $database == installer ]]; then install_postgres; fi
+  if [[ $database == installer ]]; then
+    install_postgres
+  else # your own database: PostgreSQL 18's client alone, whose pg_dump the updater backs it up with
+    pgdg_repository
+    apt_install postgresql-client-18
+  fi
   if ! id -u zillsh >/dev/null 2>&1; then
     useradd --system --user-group --home-dir "$ZILLSH_HOME" --no-create-home --shell /usr/sbin/nologin \
       --comment Zillsh zillsh
   fi
-  install -d -m 0750 -o zillsh -g zillsh "$ZILLSH_HOME"
+  # The zillsh user's home is root's, group-writable with the sticky bit: zillsh
+  # makes and changes its own files there, but never the updater's folders.
+  install -d -m 1770 -o root -g zillsh "$ZILLSH_HOME"
 }
 
 install_pnpm() { # at the version package.json names
   local version tmp node_path=$TOOLS/node/bin:/usr/bin:/bin
-  version=$(sed -n 's/.*"packageManager": *"pnpm@\([^"+]*\).*/\1/p' "$DIR/package.json")
-  [[ -n $version ]] || die "Could not read pnpm's version from $DIR/package.json."
+  version=$(sed -n 's/.*"packageManager": *"pnpm@\([^"+]*\).*/\1/p' "$code/package.json")
+  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Could not read pnpm's version from $code/package.json."
   [[ $(env PATH="$node_path" "$TOOLS/node/bin/pnpm" --version 2>/dev/null) != "$version" ]] || return 0
   step "Installing pnpm $version"
   tmp=$(mktemp -d)
@@ -1304,14 +1443,23 @@ build_native() {
   local app commit
   commit=$(built_commit)
   as_zillsh pnpm install --frozen-lockfile >>"$LOG" 2>&1 ||
-    die "Could not install Zillsh's dependencies (pnpm install). The details are in $LOG."
-  as_zillsh pnpm --filter @zill/api build >>"$LOG" 2>&1 || die "Could not build Zillsh's API. The details are in $LOG."
-  as_zillsh pnpm --filter @zill/web build >>"$LOG" 2>&1 || die "Could not build Zillsh's dashboard. The details are in $LOG."
+    build_failed "Could not install Zillsh's dependencies (pnpm install)."
+  as_zillsh pnpm --filter @zill/api build >>"$LOG" 2>&1 || build_failed "Could not build Zillsh's API."
+  as_zillsh pnpm --filter @zill/web build >>"$LOG" 2>&1 || build_failed "Could not build Zillsh's dashboard."
   # The version, the commit, the build date and the licenses, for the About page.
   for app in api web; do
     as_zillsh env "ZILL_COMMIT=$commit" node scripts/build-info.mjs "apps/$app" >>"$LOG" 2>&1 ||
-      die "Could not write the build information of Zillsh's $app. The details are in $LOG."
+      build_failed "Could not write the build information of Zillsh's $app."
   done
+}
+
+# A failed build beside the running Zillsh goes, and leaves that one as it was.
+build_failed() {
+  [[ $code == "$DIR" ]] || {
+    rm -rf "$code"
+    die "$1 The details are in $LOG. The running Zillsh is unchanged."
+  }
+  die "$1 The details are in $LOG."
 }
 
 # The units: the API on 127.0.0.1:3001, migrating first, and the dashboard on
@@ -1385,14 +1533,93 @@ start_native() {
   setup_redis
   if $1; then
     step 'Building Zillsh as zillsh (the first time, this takes several minutes)'
+  elif [[ $code != "$DIR" ]]; then
+    step "Building Zillsh as zillsh, in $code"
   else
     step 'Building Zillsh as zillsh'
   fi
   build_native
   step 'Starting Zillsh: zillsh-api, then zillsh-web'
+  go_live
   write_units
   systemctl restart zillsh-api.service zillsh-web.service ||
     die "Zillsh's units did not start. See: journalctl -u zillsh-api -u zillsh-web"
+  rm -rf "$DIR.old"
+}
+
+# --- The updater (decision 0012) -----------------------------------------------------
+
+# The updater's folders and settings, before Zillsh starts with them.
+# $UPDATE_DIR, where the API writes request.json, is root's and the zillsh
+# group's, mode 0770: without Docker the API runs as zillsh; with Docker its
+# container joins the group (ZILL_UPDATE_GID, compose.prod.yml), and has the
+# folder at the same path. $BACKUPS is root's alone.
+prepare_updates() {
+  if [[ $mode == docker ]]; then
+    getent group zillsh >/dev/null || groupadd --system zillsh
+    install -d -m 0755 "$ZILLSH_HOME"
+    env_set ZILL_UPDATE_GID "$(getent group zillsh | cut -d: -f3)"
+  fi
+  root_dir "$UPDATE_DIR" 0770 zillsh
+  root_dir "$BACKUPS" 0700 root
+  env_set ZILL_UPDATE_DIR "$UPDATE_DIR"
+  env_set ZILL_REPO_URL "$repo"
+}
+
+# root_dir PATH MODE GROUP: a folder of root's. Without Docker it is in the
+# zillsh user's home, where root's own entries are safe from that user (the
+# sticky bit) but one it made first is not: that one is removed, never followed.
+root_dir() {
+  if [[ -L $1 || ! -d $1 || $(stat -c %u "$1") != 0 ]]; then
+    rm -rf -- "$1"
+    mkdir -- "$1"
+  fi
+  chown "root:$3" -- "$1"
+  chmod "$2" -- "$1"
+}
+
+# The updater, $UPDATER: a copy of this script, which is the release's own
+# installer by now (choose_code), and its units. zillsh-update.path starts
+# zillsh-update.service, as root, whenever request.json is in $UPDATE_DIR.
+install_updater() {
+  if [[ ! -f $SELF ]]; then
+    warn "The updater was not installed: the installer runs from no file. Run the installer again to install it."
+    return 0
+  fi
+  install -d -m 0755 "$TOOLS"
+  install_file "$UPDATER" 0755 root:root <"$SELF"
+  changed=false
+  install_file /etc/systemd/system/zillsh-update.path 0644 root:root <<EOF
+# Written by the Zillsh installer: starts the updater when the dashboard asks
+# for an update (decision 0012).
+[Unit]
+Description=Zillsh update requests
+
+[Path]
+PathExists=$UPDATE_DIR/request.json
+Unit=zillsh-update.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  install_file /etc/systemd/system/zillsh-update.service 0644 root:root <<EOF
+# Written by the Zillsh installer: the updater (decision 0012), started by
+# zillsh-update.path. It takes the version from $UPDATE_DIR/request.json,
+# backs up Zillsh's database and runs that release's installer, as root.
+[Unit]
+Description=Zillsh updater
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$UPDATER
+Environment=HOME=/root LANG=C.UTF-8
+# Zillsh is built on this server: a small one takes a while.
+TimeoutStartSec=2h
+EOF
+  if $changed; then systemctl daemon-reload; fi
+  systemctl enable --now --quiet zillsh-update.path
 }
 
 # --- Main --------------------------------------------------------------------------
@@ -1403,7 +1630,8 @@ main() {
   # Under curl | bash the script is on stdin: questions are asked on the terminal.
   if { : </dev/tty; } 2>/dev/null; then tty=true; fi
 
-  # The mode is chosen once (decision 0005): a later run keeps it.
+  # The mode is chosen once (decision 0005): a later run keeps it. Flags that
+  # don't go with a known mode stop the run here, before anything changes.
   local first=true change=false installed
   installed=$(installed_mode)
   if [[ -n $installed ]]; then
@@ -1412,13 +1640,16 @@ main() {
       die "Zillsh is installed here $(mode_words "$installed"), and the mode is chosen once: the installer doesn't switch it. To run Zillsh $(mode_words "$mode"), back up its data and install it afresh. Nothing was changed."
     fi
     mode=$installed
-  else
-    ask_mode
   fi
-  check_mode
+  if [[ -n $mode ]]; then check_mode; fi
   if [[ $mode == native ]]; then env_file=$NATIVE_ENV; fi
+  # The code to install; its own installer takes over from here (decision 0012).
+  choose_code "$@"
 
   if $first; then
+    ask_mode
+    check_mode
+    if [[ $mode == native ]]; then env_file=$NATIVE_ENV; fi
     $tty || $yes || say 'No terminal to ask on: using the defaults, and the flags given.'
     if [[ $mode == native ]]; then ask_database; fi
     detect_address
@@ -1475,6 +1706,7 @@ main() {
   elif $change; then
     apply_changes
   fi
+  prepare_updates
   if [[ $proxy == nginx ]]; then
     setup_nginx
     if $have_cert; then
@@ -1487,11 +1719,14 @@ main() {
     start_native "$first"
   else
     if $first; then
-      step 'Building and starting Zillsh (the first time, this takes several minutes)'
+      step 'Building Zillsh (the first time, this takes several minutes)'
     else
-      step 'Building and starting Zillsh'
+      step "Building Zillsh's images, beside the running ones"
     fi
-    ZILL_COMMIT=$(built_commit) compose up -d --build --wait
+    build_images
+    step 'Starting Zillsh'
+    go_live
+    compose up -d --wait || die "Zillsh's containers did not all start. See: docker compose -f $DIR/compose.prod.yml ps"
   fi
 
   # The dashboard is checked from this server: an address behind NAT may not
@@ -1520,6 +1755,7 @@ main() {
   esac
 
   setup_this_server
+  install_updater
 
   local link status errors lines
   errors=$(mktemp)
@@ -1560,7 +1796,129 @@ main() {
   else
     say "Settings and secrets: $DIR/.env, readable by root only. Back up ZILL_SECRET_KEY: without it, the secrets Zillsh stores cannot be read."
   fi
-  say "Run the installer again to upgrade, or to change its settings. Log: $LOG"
+  say "Installed: $ref. Run the installer again to upgrade to the latest release, or to change the settings. Log: $LOG"
 }
 
-main "$@"
+# --- The updater's run (decision 0012) -----------------------------------------------
+
+# Run as $UPDATER by zillsh-update.service, as root, once the API has written
+# $UPDATE_DIR/request.json. It takes only the version from the request, which
+# must be a release (vX.Y.Z, a tag of the install's repository) newer than the
+# running one. Then it backs up Zillsh's database, runs that release's
+# installer as a later run would (--yes --ref), checks health, and says how it
+# went in status.json, which never holds a secret. It works in $UPDATE_DIR, by
+# name, once that is the folder the installer made.
+update_from_request() {
+  local request wanted='' running='' from started backup url tags outcome=0
+  local pattern='"version"[[:space:]]*:[[:space:]]*"(v[0-9]+\.[0-9]+\.[0-9]+)"'
+  if ! cd "$UPDATE_DIR" || [[ $(stat -c '%u %G %a' .) != '0 zillsh 770' ]]; then
+    die "$UPDATE_DIR is not the folder the installer made, root's and the zillsh group's: no update."
+  fi
+  [[ -e request.json || -L request.json ]] || exit 0 # started by hand: nothing asked
+  # At most 4 KiB, never shown (a FIFO times out), then gone: one request is one update.
+  request=$(timeout 5 head -c 4096 request.json 2>/dev/null) || request=''
+  rm -rf -- request.json
+  started=$(utc_now)
+  if [[ $request =~ $pattern ]]; then wanted=${BASH_REMATCH[1]}; fi
+  mode=$(installed_mode)
+  if [[ $mode == native ]]; then env_file=$NATIVE_ENV; fi
+  if [[ -n $mode ]]; then from=$(env_get ZILL_REF); else from=''; fi
+  # What runs: the release ZILL_REF names, or else (a branch, or an install
+  # older than ZILL_REF) its code's version.
+  if [[ $from =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    running=$from
+  elif [[ -n $mode ]]; then
+    running=$(sed -n 's/^  "version": "\([0-9]*\.[0-9]*\.[0-9]*\)",$/v\1/p' "$DIR/package.json" | head -n 1)
+    from=${from:-$running}
+  fi
+  update_status running "Checking ${wanted:-the request}."
+  [[ -n $mode && -n $running ]] || update_failed "Zillsh's installation here is incomplete: run the installer again. Nothing was changed."
+  [[ -n $wanted ]] || update_failed 'The request names no version of the form vX.Y.Z. Nothing was changed.'
+  newer "$wanted" "$running" || update_failed "$wanted is not newer than $from, which runs here. Nothing was changed."
+  url=$(env_get ZILL_REPO_URL)
+  tags=$(GIT_TERMINAL_PROMPT=0 timeout 120 git ls-remote --tags --refs "$url" "refs/tags/$wanted" 2>>"$LOG") ||
+    update_failed "Could not reach Zillsh's repository to check $wanted. Nothing was changed."
+  grep -qE "^[0-9a-f]+[[:space:]]refs/tags/${wanted//./\\.}\$" <<<"$tags" ||
+    update_failed "$wanted is not a release of Zillsh's repository. Nothing was changed."
+
+  backup=zillsh-${from//[^A-Za-z0-9._-]/-}-$(date -u +%Y%m%dT%H%M%SZ).dump
+  update_status running "Backing up Zillsh's database to $BACKUPS/$backup."
+  backup_database "$backup" 2>>"$LOG" ||
+    update_failed "Could not back up Zillsh's database, so nothing was changed. The details are in $LOG."
+  update_status running "Updating from $from to $wanted, after backing up Zillsh's database to $BACKUPS/$backup."
+  (cd / && main --yes --ref "$wanted") </dev/null >>"$LOG" 2>&1 || outcome=$?
+  if ((outcome == 0)) && wait_for 30 "http://127.0.0.1:$WEB_PORT/api/health"; then
+    update_status succeeded "Updated from $from to $wanted. Zillsh's database as it was is in $BACKUPS/$backup."
+  elif [[ $(env_get ZILL_REF) == "$wanted" ]]; then
+    update_status failed "The update to $wanted failed after it started, so Zillsh's database may have changed. To go back, restore $BACKUPS/$backup and install $from. The details are in $LOG."
+  else
+    update_status failed "The update to $wanted failed before anything changed: $from still runs. The details are in $LOG."
+  fi
+}
+
+update_failed() { # MESSAGE: the update ends here, as status.json says
+  update_status failed "$1"
+  exit 0
+}
+
+# update_status STATE MESSAGE: status.json, as decision 0012 has it, replaced
+# whole: written beside it, then renamed over it. Also in the journal and the log.
+update_status() {
+  local tmp ended=''
+  [[ $1 == running ]] || ended=$(utc_now)
+  tmp=$(mktemp status.json.XXXXXX)
+  printf '{"state":%s,"version":%s,"from":%s,"startedAt":%s,"finishedAt":%s,"message":%s}\n' \
+    "$(json_string "$1")" "$(json_string "$wanted")" "$(json_string "$from")" "$(json_string "$started")" \
+    "$(json_string "$ended")" "$(json_string "$2")" >"$tmp"
+  chmod 0644 "$tmp"
+  mv -f "$tmp" status.json
+  printf 'The updater: %s: %s\n' "$1" "$2" | tee -a "$LOG"
+}
+
+json_string() { # TEXT: as a JSON string, or null when empty
+  local text=${1//[[:cntrl:]]/}
+  text=${text//\\/\\\\}
+  if [[ -n $text ]]; then printf '"%s"' "${text//\"/\\\"}"; else printf null; fi
+}
+utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+newer() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | tail -n 1) == "$1" ]]; } # A B: whether A is newer
+
+# backup_database NAME: Zillsh's database, by pg_dump in its custom format, into
+# $BACKUPS/NAME: with Docker from its container; without, from the installer's
+# cluster or with PostgreSQL 18's client from your own, whose URL reaches it in
+# the environment, never on a command line. A failed one leaves no file.
+backup_database() {
+  (
+    cd "$BACKUPS" && [[ $(stat -c '%u %g %a' .) == '0 0 700' ]] || exit 1
+    set -o noclobber
+    if [[ $mode == docker ]]; then
+      compose exec -T postgres pg_dump -U zill -d zill -Fc >"$1"
+    elif [[ $(env_get ZILL_DATABASE) == installer ]]; then
+      (cd / && exec runuser -u postgres -- pg_dump --cluster 18/zillsh -Fc zill) >"$1"
+    else
+      DATABASE_URL=$(env_get DATABASE_URL) python3 -I -c "$(pg_dump_script)" >"$1"
+    fi
+  ) || {
+    rm -f -- "$BACKUPS/$1"
+    return 1
+  }
+}
+
+# pg_dump with your own database's URL as libpq's PG* variables.
+pg_dump_script() {
+  cat <<'PYTHON'
+import os
+from urllib.parse import parse_qs, unquote, urlsplit
+
+url = urlsplit(os.environ.pop("DATABASE_URL"))
+env = dict(os.environ, PGHOST=url.hostname or "", PGPORT=str(url.port or 5432),
+           PGUSER=unquote(url.username or ""), PGPASSWORD=unquote(url.password or ""),
+           PGDATABASE=unquote(url.path[1:]))
+for sslmode in parse_qs(url.query).get("sslmode", [])[-1:]:
+    env["PGSSLMODE"] = sslmode
+os.execve("/usr/lib/postgresql/18/bin/pg_dump", ["pg_dump", "-Fc"], env)
+PYTHON
+}
+
+# Run as $UPDATER, this script is the updater; otherwise, the installer.
+if [[ $SELF == "$UPDATER" ]]; then update_from_request; else main "$@"; fi
