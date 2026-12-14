@@ -82,6 +82,22 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-107 The signing key, the users, the login link and its Activity](T-107-api-engine-login-as.md) | api, engine | T-106 |
 | [T-108 "Log in as…" on the instance page](T-108-web-login-as.md) | web | T-107 |
 
+## M23: creating servers on Hetzner and DigitalOcean ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-109 Fake Hetzner and DigitalOcean APIs, and a cloud server to create](T-109-platform-fake-hetzner-digitalocean.md) | platform | T-103 |
+| [T-110 Hetzner and DigitalOcean: connect, create a server, remove it](T-110-api-engine-cloud-providers.md) | api, engine | T-104, T-109 |
+| [T-111 Hetzner and DigitalOcean in Integrations, Add server and the removal](T-111-web-cloud-providers.md) | web | T-110, T-105 |
+
+## M24: cleanup, the owner's items 11 to 14 ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-112 A shared wheel cache on each server, and uv's checksum pinned](T-112-ansible-wheel-cache-and-uv-checksum.md) | ansible | |
+| [T-113 A failed run's step and error in the API, and one time per log line](T-113-api-engine-failed-step-and-log.md) | api, engine | |
+| [T-114 The failure banner from the API, and the Live word in Ink](T-114-web-failure-fields-and-live-word.md) | web | T-113 |
+
 
 ## M15: a compact dashboard
 
