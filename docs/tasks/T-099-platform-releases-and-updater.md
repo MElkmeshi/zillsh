@@ -2,7 +2,7 @@
 id: T-099
 title: Releases, the installer on the latest release, and the host updater
 area: platform
-status: todo
+status: in_progress
 depends_on: []
 ---
 
