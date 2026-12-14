@@ -73,10 +73,10 @@ The light theme, with its dark pair. Names are the roles; the CSS variables keep
 | Ink 3 | `#8C92A0` | `#6B717D` | Placeholders, disabled, tertiary meta |
 | Hover | `#F0F1F4` | `#1A1D24` | Row and item hover |
 | Green | `#13704C` | `#4DB586` | The primary button, focus rings, the selected item's marker, links |
-| Selected | `#E7F6ED` | `#16291F` | A selected row or nav item |
+| Selected | `#E3ECE7` | `#262F2A` | A selected row or nav item |
 
 - **Green replaced indigo (`#4338CA`, dark `#8B93F8`) on 2026-12-14 (owner, [T-097](../../tasks/T-097-web-primary-green.md)).** The dark pair is the same hue, lighter. Each meets 4.5:1 with its foreground (white; `#111318`) and as text on Paper, Rail, Hover and Selected.
-- **Selected is tinted on the green's hue since 2026-12-14** (owner, [T-098](../../tasks/T-098-web-green-leftovers.md)), in place of indigo's `#EEF0FF` and `#1E2140`. Ink, Ink 2 and the green meet 4.5:1 on it in both themes.
+- **Selected is a grey green, on the green's hue, since 2026-12-14** (owner, [T-098](../../tasks/T-098-web-green-leftovers.md)), in place of indigo's `#EEF0FF` and `#1E2140`. It has less chroma than the good status's surface, so a selected item never reads as "good". Ink, Ink 2 and the green meet 4.5:1 on it in both themes.
 - **Green appears only:**
   - on the one primary button of a page or dialog
   - on focus rings
