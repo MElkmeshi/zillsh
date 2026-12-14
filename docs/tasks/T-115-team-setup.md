@@ -2,7 +2,7 @@
 id: T-115
 title: Team setup when a team is created
 area: api+web
-status: todo
+status: in_progress
 depends_on: []
 ---
 
