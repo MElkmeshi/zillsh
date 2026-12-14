@@ -18,8 +18,9 @@ export type BackupRow = components["schemas"]["BackupDto"] & {
 
 /**
  * A page of an instance's backups, newest first, searched (by host name) and
- * filtered by status on the server through ?q= and ?status=. Each finished one
- * has a "⋯" with Download, for owners and admins, and Restore…, for owners.
+ * filtered by status on the server through ?q= and ?status=, each with the
+ * storage that holds it. Each finished one has a "⋯" with Download, for owners
+ * and admins, and Restore…, for owners.
  */
 export function BackupsList({
   teamId,
@@ -65,6 +66,8 @@ export function BackupsList({
         columns={[
           { header: "Time", cell: (backup) => backup.label },
           { header: "Kind", cell: (backup) => (backup.kind === "manual" ? "Manual" : "Scheduled") },
+          // Where it is: each backup stays in the storage it went to (decision 0011, point 6).
+          { header: "Storage", cell: (backup) => backup.storageName },
           { header: "Database", cell: (backup) => backup.database, align: "end" },
           { header: "Files", cell: (backup) => backup.files, align: "end" },
           { header: "Status", cell: (backup) => <StatusPill status={statusWords.backup[backup.status]} /> },
