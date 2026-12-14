@@ -576,7 +576,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TeamNameDto"
+                "$ref": "#/components/schemas/CreateTeamDto"
               }
             }
           }
@@ -591,6 +591,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "An invalid field, or Let's Encrypt without tlsEmail: no team is created"
           }
         },
         "security": [
@@ -6144,13 +6147,30 @@
           "tlsEmail"
         ]
       },
-      "TeamNameDto": {
+      "CreateTeamDto": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "baseDomain": {
+            "type": "string",
+            "example": "zill.example.com",
+            "description": "Instances without a domain of their own get <name>.<baseDomain>. Existing instances keep their host name"
+          },
+          "tls": {
+            "type": "string",
+            "enum": [
+              "none",
+              "letsencrypt"
+            ]
+          },
+          "tlsEmail": {
+            "type": "string",
+            "format": "email",
+            "description": "Let's Encrypt account email"
           }
         },
         "required": [
