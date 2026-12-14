@@ -74,6 +74,8 @@ describe('backup and restore jobs', () => {
   let teamId: string;
   let serverId: string;
   let prefix: string;
+  /** The team's default, on the dev S3 store. */
+  let s3Id: string;
 
   const team = (path: string) => `/teams/${teamId}${path}`;
   const settled = async (runId: string, minutes: number) => {
@@ -175,11 +177,13 @@ describe('backup and restore jobs', () => {
       .send({ baseDomain: 'zill.test' })
       .expect(200);
     prefix = `t031-${Date.now()}`;
-    await request(ctx.http)
-      .put(team('/backup-storage'))
-      .set('Cookie', owner)
-      .send({ ...storage, prefix })
-      .expect(200);
+    s3Id = (
+      await request(ctx.http)
+        .post(team('/backup-storages'))
+        .set('Cookie', owner)
+        .send({ name: 'Backups', kind: 's3', s3: { ...storage, prefix } })
+        .expect(201)
+    ).body.id;
     serverId = (
       await request(ctx.http)
         .post(team('/servers'))
@@ -215,10 +219,10 @@ describe('backup and restore jobs', () => {
         stopped.id,
       ]);
       await db.query(
-        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, kind, key, status, created_at)
-         VALUES ($1, $2, $2, 'x', 'x', 'scheduled', 'k1', 'success', now() - interval '1 hour'),
-                ($1, $3, $3, 'x', 'x', 'scheduled', 'k2', 'success', now() - interval '25 hours')`,
-        [teamId, recent.id, fresh.id],
+        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, storage_id, kind, key, status, created_at)
+         VALUES ($1, $2, $2, 'x', 'x', $4, 'scheduled', 'k1', 'success', now() - interval '1 hour'),
+                ($1, $3, $3, 'x', 'x', $4, 'scheduled', 'k2', 'success', now() - interval '25 hours')`,
+        [teamId, recent.id, fresh.id, s3Id],
       );
 
       const schedule = workers.get(BackupSchedule);
@@ -245,16 +249,16 @@ describe('backup and restore jobs', () => {
       const key = `${prefix}/retention/${instance.id}/${String(i).padStart(2, '0')}`;
       keys.push(key);
       await db.query(
-        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, kind, key, status, created_at)
-         VALUES ($1, $2, $2, 'retention', 'x', 'scheduled', $3, 'success', $4)`,
-        [teamId, instance.id, key, new Date(now - i * DAY)],
+        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, storage_id, kind, key, status, created_at)
+         VALUES ($1, $2, $2, 'retention', 'x', $5, 'scheduled', $3, 'success', $4)`,
+        [teamId, instance.id, key, new Date(now - i * DAY), s3Id],
       );
     }
     const manual = `${prefix}/retention/${instance.id}/manual`;
     await db.query(
-      `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, kind, key, status, created_at)
-       VALUES ($1, $2, $2, 'retention', 'x', 'manual', $3, 'success', $4)`,
-      [teamId, instance.id, manual, new Date(now - 80 * DAY)],
+      `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, storage_id, kind, key, status, created_at)
+       VALUES ($1, $2, $2, 'retention', 'x', $5, 'manual', $3, 'success', $4)`,
+      [teamId, instance.id, manual, new Date(now - 80 * DAY), s3Id],
     );
     for (const key of [...keys, manual])
       for (const file of ['database.dump', 'filestore.tar.gz'])
@@ -266,7 +270,9 @@ describe('backup and restore jobs', () => {
           }),
         );
 
-    const policy = await db.manager.findOneByOrFail(BackupStorage, { teamId });
+    const policy = await db.manager.findOneByOrFail(BackupStorage, {
+      id: s3Id,
+    });
     await workers.get(InstanceBackup).applyRetention(instance.id, policy);
 
     const rows: { key: string }[] = await db.query(
@@ -307,7 +313,7 @@ describe('backup and restore jobs', () => {
   });
 
   it(
-    'backs up a production instance and restores its data',
+    'backs up a production instance and restores its data, to S3 and to a server folder over SFTP',
     async () => {
       // The earlier tests' jobs never run: drop them, and forget their runs.
       // Scheduler jobs (metrics, the backup schedule) carry no run and stay.
@@ -466,6 +472,174 @@ describe('backup and restore jobs', () => {
         { timeout: 10_000, interval: 200 },
       );
 
+      // T-093: a backup folder on the test server, set up by backup_folder.
+      const folder = '/srv/zillsh-backups';
+      const added = (
+        await request(ctx.http)
+          .post(team('/backup-storages'))
+          .set('Cookie', owner)
+          .send({
+            name: 'Here',
+            kind: 'server_folder',
+            serverFolder: { serverId, folder },
+          })
+          .expect(201)
+      ).body as { id: string; runId: string };
+      const folderId = added.id;
+      const setUp = await settled(added.runId, 5);
+      expect(setUp.status, setUp.log.slice(-3000)).toBe('success');
+      const storageOf = async () =>
+        (
+          await request(ctx.http)
+            .get(team(`/backup-storages/${folderId}`))
+            .set('Cookie', owner)
+            .expect(200)
+        ).body as {
+          status: string;
+          isDefault: boolean;
+          backups: number;
+          serverFolder: { path: string };
+        };
+      await vi.waitFor(
+        async () => expect((await storageOf()).status).toBe('ready'),
+        { timeout: 10_000, interval: 200 },
+      );
+      expect((await storageOf()).serverFolder.path).toBe('/backups');
+      // Test connection: over SFTP from Zillsh, as zillsh-backup, with the server's host key.
+      const tested = (
+        await request(ctx.http)
+          .post(team(`/backup-storages/${folderId}/test`))
+          .set('Cookie', owner)
+          .expect(200)
+      ).body as { ok: boolean; error: string | null };
+      expect(tested).toMatchObject({ ok: true, error: null });
+
+      // The instance picks it: its next backup goes there, over SFTP.
+      await request(ctx.http)
+        .patch(team(`/instances/${id}`))
+        .set('Cookie', owner)
+        .send({ backupStorageId: folderId })
+        .expect(200);
+      await sql(`UPDATE res_company SET name = 'In the folder' WHERE id = 1`);
+      const inFolder = (
+        await request(ctx.http)
+          .post(team(`/instances/${id}/backups`))
+          .set('Cookie', owner)
+          .expect(202)
+      ).body as { id: string; runId: string; storageId: string };
+      expect(inFolder.storageId).toBe(folderId);
+      const toFolder = await settled(inFolder.runId, 10);
+      expect(toFolder.status, toFolder.log.slice(-3000)).toBe('success');
+      const [folderBackup] = await db.query(
+        'SELECT key, database_bytes, filestore_bytes FROM backups WHERE id = $1',
+        [inFolder.id],
+      );
+      expect(folderBackup.key).toMatch(
+        new RegExp(`^${teamId}/${id}/\\d{8}T\\d{6}Z$`),
+      );
+      const inside = `${folder}/backups/${folderBackup.key}`;
+      expect(
+        await onServer(`sudo -n sh -c 'stat -c "%U %a %s %n" ${inside}/*'`),
+      ).toBe(
+        [
+          `zillsh-backup 600 ${folderBackup.database_bytes} ${inside}/database.dump`,
+          `zillsh-backup 600 ${folderBackup.filestore_bytes} ${inside}/filestore.tar.gz`,
+        ].join('\n'),
+      );
+      // Its files stream through the API.
+      const download = (
+        await request(ctx.http)
+          .get(team(`/backups/${inFolder.id}/download`))
+          .set('Cookie', owner)
+          .expect(200)
+      ).body as { database: string; streamed: boolean };
+      expect(download).toMatchObject({
+        streamed: true,
+        expiresInSeconds: null,
+      });
+      const dump = await request(ctx.http)
+        .get(download.database)
+        .set('Cookie', owner)
+        .buffer(true)
+        .parse((res, done) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect(dump.headers['content-length']).toBe(folderBackup.database_bytes);
+      expect((dump.body as Buffer).length).toBe(
+        Number(folderBackup.database_bytes),
+      );
+      // pg_dump's custom format.
+      expect((dump.body as Buffer).subarray(0, 5).toString()).toBe('PGDMP');
+
+      // Restored from the folder, then from the old S3 backup: the default
+      // is still the S3 storage, and its backup still restores.
+      await sql(`UPDATE res_company SET name = 'After both' WHERE id = 1`);
+      const restoreFrom = async (backupId: string) => {
+        const { runId } = (
+          await request(ctx.http)
+            .post(team(`/backups/${backupId}/restore`))
+            .set('Cookie', owner)
+            .send({ instanceId: id, confirm: hostname })
+            .expect(202)
+        ).body as { runId: string };
+        const done = await settled(runId, 10);
+        expect(done.status, done.log.slice(-3000)).toBe('success');
+        return sql('SELECT name FROM res_company WHERE id = 1');
+      };
+      expect(await restoreFrom(inFolder.id)).toBe('In the folder');
+      const storages = (
+        await request(ctx.http)
+          .get(team('/backup-storages'))
+          .set('Cookie', owner)
+          .expect(200)
+      ).body as { id: string; isDefault: boolean }[];
+      expect(storages.filter((s) => s.isDefault).map((s) => s.id)).toEqual([
+        s3Id,
+      ]);
+      expect(await restoreFrom(backup.id)).toBe('Before the backup');
+
+      // Pruning in the folder: the policy's scheduled backups stay, in the
+      // folder too, and the others go, over SFTP from Zillsh.
+      const kept = `${teamId}/${id}`;
+      const pruned: string[] = [];
+      for (let i = 0; i < 20; i++) {
+        const key = `${kept}/r${String(i).padStart(2, '0')}`;
+        pruned.push(key);
+        await db.query(
+          `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, storage_id, kind, key, status, created_at)
+           VALUES ($1, $2, $2, 'shop', 'x', $3, 'scheduled', $4, 'success', $5)`,
+          [teamId, id, folderId, key, new Date(Date.now() - (i + 1) * DAY)],
+        );
+        await onServer(
+          `sudo -n install -d -o zillsh-backup -g zillsh-backup -m 0700 ${folder}/backups/${key} && ` +
+            `sudo -n install -o zillsh-backup -g zillsh-backup -m 0600 /dev/null ${folder}/backups/${key}/database.dump`,
+        );
+      }
+      const policy = await db.manager.findOneByOrFail(BackupStorage, {
+        id: folderId,
+      });
+      await workers.get(InstanceBackup).applyRetention(id, policy);
+      const left: string[] = (
+        await db.query(
+          `SELECT key FROM backups WHERE storage_id = $1 AND kind = 'scheduled' ORDER BY key`,
+          [folderId],
+        )
+      ).map((r: { key: string }) => r.key);
+      expect(left.length).toBeGreaterThanOrEqual(7);
+      expect(left.length).toBeLessThan(20);
+      expect(
+        (
+          await onServer(
+            `sudo -n find ${folder}/backups/${kept} -mindepth 1 -maxdepth 1 -name 'r*' -printf '%f\\n' | sort`,
+          )
+        ).split('\n'),
+      ).toEqual(left.map((key) => key.split('/').at(-1)));
+      // The S3 storage's backup is its own: it stays.
+      expect(await objects(`${prefix}/${teamId}/${id}/`)).toHaveLength(2);
+
       // Removed, the instance's backup stays, with its id, name and host name.
       const { runId: removal } = (
         await request(ctx.http)
@@ -493,6 +667,38 @@ describe('backup and restore jobs', () => {
           ]),
         { timeout: 10_000, interval: 200 },
       );
+
+      // The folder's storage removed with its backups: backup_folder takes
+      // the user and the backups down, and the storage goes.
+      const holding = (await storageOf()).backups;
+      expect(holding).toBe(left.length + 1);
+      const { runId: down } = (
+        await request(ctx.http)
+          .delete(team(`/backup-storages/${folderId}`))
+          .set('Cookie', owner)
+          .send({ deleteBackups: true })
+          .expect(200)
+      ).body as { runId: string };
+      const takenDown = await settled(down, 5);
+      expect(takenDown.status, takenDown.log.slice(-3000)).toBe('success');
+      await vi.waitFor(
+        () =>
+          request(ctx.http)
+            .get(team(`/backup-storages/${folderId}`))
+            .set('Cookie', owner)
+            .expect(404),
+        { timeout: 10_000, interval: 200 },
+      );
+      expect(
+        await db.query('SELECT id FROM backups WHERE storage_id = $1', [
+          folderId,
+        ]),
+      ).toEqual([]);
+      expect(
+        await onServer(
+          `id zillsh-backup >/dev/null 2>&1 && echo user || echo gone; sudo -n ls -A ${folder}`,
+        ),
+      ).toBe('gone');
     },
     40 * MINUTE,
   );

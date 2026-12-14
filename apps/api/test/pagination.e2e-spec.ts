@@ -3,7 +3,12 @@ import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
 import { ActivityService } from '../src/modules/activity/activity.service.js';
-import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import {
+  createTestApp,
+  defaultStorage,
+  resetDatabase,
+  sessionCookie,
+} from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
 
 // Workers are off in tests (test-env.ts): queued updates stay queued.
@@ -253,7 +258,7 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
       );
 
     // Backups, inserted as the engine would leave them.
-    const backup = (
+    const backup = async (
       t: string,
       instanceId: string | null,
       name: string,
@@ -262,9 +267,17 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
     ) =>
       ctx.dataSource.query(
         `INSERT INTO backups (team_id, instance_id, source_instance_id,
-                              source_name, source_hostname, kind, key, status)
-         VALUES ($1, $2, $3, $4, $5, 'manual', 'k', $6)`,
-        [t, instanceId, instanceId ?? 'gone0000', name, hostname, status],
+                              source_name, source_hostname, storage_id, kind, key, status)
+         VALUES ($1, $2, $3, $4, $5, $7, 'manual', 'k', $6)`,
+        [
+          t,
+          instanceId,
+          instanceId ?? 'gone0000',
+          name,
+          hostname,
+          status,
+          await defaultStorage(ctx.dataSource, t),
+        ],
       );
     await backup(teamA, shop, 'shop', 'shop-prod.zill.test', 'failed');
     await backup(teamA, shop, 'needle-shop', 'needle-shop.zill.test');

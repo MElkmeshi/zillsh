@@ -1,6 +1,11 @@
 import request from 'supertest';
 import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner.js';
-import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import {
+  createTestApp,
+  defaultStorage,
+  resetDatabase,
+  sessionCookie,
+} from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
 
 const password = 'a long enough password';
@@ -120,7 +125,7 @@ describe('team overview', { timeout: 120_000 }, () => {
        VALUES ($1, $2, now() - $3 * interval '1 minute', $4::int, $4::int * 1000, 8000000, $4::int * 2000, 9000000, 4)`,
       [serverId, instanceId, minutesAgo, value],
     );
-  const backup = (
+  const backup = async (
     team: string,
     instanceId: string,
     status: string,
@@ -128,9 +133,15 @@ describe('team overview', { timeout: 120_000 }, () => {
   ) =>
     sql(
       `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname,
-                            kind, key, status, created_at)
-       VALUES ($1, $2, $2, 'n', 'h', 'manual', 'k', $3, now() - $4 * interval '1 minute')`,
-      [team, instanceId, status, minutesAgo],
+                            storage_id, kind, key, status, created_at)
+       VALUES ($1, $2, $2, 'n', 'h', $5, 'manual', 'k', $3, now() - $4 * interval '1 minute')`,
+      [
+        team,
+        instanceId,
+        status,
+        minutesAgo,
+        await defaultStorage(ctx.dataSource, team),
+      ],
     );
   const activity = (team: string, message: string, minutesAgo: number) =>
     sql(
@@ -495,7 +506,7 @@ describe('team overview', { timeout: 120_000 }, () => {
         id: shop,
         name: 'shop',
         memoryUsed: 7000,
-        lastBackup: { at: expect.any(String), storage: null },
+        lastBackup: { at: expect.any(String), storage: 'Backups' },
       }),
     ]);
     const [{ last }] = await sql<{ last: Date }>(
@@ -651,11 +662,11 @@ describe('team overview', { timeout: 120_000 }, () => {
     );
     await sql(
       `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname,
-                            kind, key, status, created_at)
-       SELECT $1, i.id, i.id, i.name, i.hostname, 'scheduled', 'k', 'success', now() - g * interval '1 day'
+                            storage_id, kind, key, status, created_at)
+       SELECT $1, i.id, i.id, i.name, i.hostname, $2, 'scheduled', 'k', 'success', now() - g * interval '1 day'
        FROM instances i CROSS JOIN generate_series(0, 6) g
        WHERE i.team_id = $1 AND i.production`,
-      [teamA],
+      [teamA, await defaultStorage(ctx.dataSource, teamA)],
     );
     await sql(
       `INSERT INTO metrics (server_id, instance_id, at, load1, memory_used, memory_total,

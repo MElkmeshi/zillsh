@@ -134,7 +134,8 @@ export class BackupStoragesController {
   remove(
     @CurrentMembership() me: Membership,
     @Param('storageId', ParseUUIDPipe) id: string,
-    @Body() body: RemoveStorageDto,
+    // A DELETE may come without a body.
+    @Body() body: RemoveStorageDto = {},
   ): Promise<StorageRemovalDto> {
     return this.storages.remove(me.teamId, id, body, me.userId);
   }
