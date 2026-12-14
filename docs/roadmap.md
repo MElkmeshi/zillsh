@@ -288,6 +288,7 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **`backup_folder` hasn't run on 26.04** (OpenSSH 10). On 24.04 a `Match` in a drop-in ends with its file, so `sshd_config`'s global lines stay global (T-092).
 - **"This server" can't hold a server folder for other servers:** its address (`host.docker.internal` or `127.0.0.1`) isn't reachable from them (T-093).
 - **A changed SFTP host key can't be accepted in place.** It needs a small "trust the new key" action (T-093).
+- **An SFTP storage's own key can't be replaced** short of removing the storage. It needs a "New key" action that makes a new key and shows its public part to paste, for a key that may have leaked from a server during a run (the owner, 2026-12-14, confirming one key per storage in decision 0011). It goes well with the host key action above: api, engine and web.
 - **A dead server holding a server folder can't be removed,** and neither can its storage: the same deadlock instances already have (T-093).
 - **A queued restore doesn't make its storage busy** for removal (T-093).
 - **`openapi.json` marks `keepDaily`, `keepWeekly` and `keepMonthly` required** on `NewStorageDto` and `ChangeStorageDto`, though the API treats them as optional. So Make default sends the retention back unchanged (T-094).

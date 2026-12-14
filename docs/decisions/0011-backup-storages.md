@@ -24,7 +24,7 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, wh
    - **On the chosen server,** Zillsh creates an SFTP-only user, `zillsh-backup`, chrooted to the folder, through a drop-in in `/etc/ssh/sshd_config.d/`, checked with `sshd -t` before the reload.
    - **The host key** is the server's own, already recorded by Zillsh.
    - **Removing the storage** removes the user and the drop-in. It never removes the folder's backups unless asked.
-3. **One key per storage,** not one per instance server. This is the coordinator's call, narrowing what the owner's option described. The reason: the key reaches an instance's server only for the length of a run, in a root-only file, as S3 keys do today, so per-server keys add nothing but more keys to manage.
+3. **One key per storage,** not one per instance server. This was the coordinator's call, narrowing what the owner's option described; the owner confirmed it on 2026-12-14, with a "new key" action to come for a storage whose key may have leaked. The reason: the key reaches an instance's server only for the length of a run, in a root-only file, as S3 keys do today, so per-server keys add nothing but more keys to manage.
 4. **SFTP logs in with a key by default, and a password is allowed (owner):**
    - **The key:** Zillsh generates an ed25519 key per storage and shows its public part to add on the SFTP server.
    - **A password** can be entered instead, for boxes that need one.
