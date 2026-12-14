@@ -1,0 +1,52 @@
+# Sets up, or takes down, a backup folder on this server: instances on any server back
+# up into it over SFTP, as the user zillsh-backup, locked into the folder by an sshd
+# drop-in. Contract: docs/architecture/playbook-contract.md, section backup_folder.
+- name: Set up or take down a backup folder
+  hosts: target
+  become: true
+  gather_facts: false
+
+  pre_tasks:
+    - name: Check the engine passed a result file
+      ansible.builtin.assert:
+        that: zill_result_file | default('') | length > 0
+        fail_msg: zill_result_file is required; the engine passes it in vars.json
+        quiet: true
+
+    # Each check names its variable; the message lists every one that fails.
+    - name: Check the backup folder's variables
+      ansible.builtin.assert:
+        that: backup_folder_problems | length == 0
+        fail_msg: "{{ backup_folder_problems | join('; ') }}"
+        quiet: true
+      vars:
+        backup_folder_checks:
+          zill_state must be present or absent: >-
+            {{ zill_state | default('') in ['present', 'absent'] }}
+          zill_backup_folder must be an absolute path such as /srv/zillsh-backups, not /, without . or .. parts: >-
+            {{ zill_backup_folder | default('') is match('^(/(?![.]{1,2}(/|\Z))[A-Za-z0-9._-]+)+\Z') }}
+          zill_sftp_public_key must be an ssh-ed25519, ecdsa-sha2-nistp256/384/521 or ssh-rsa public key, <type> <key> [comment]: >-
+            {{ zill_state | default('') != 'present'
+               or zill_sftp_public_key | default('') | trim
+                  is match('^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa) [A-Za-z0-9+/]+={0,3}( [^\r\n]*)?\Z') }}
+          zill_delete_backups must be true or false: >-
+            {{ zill_delete_backups | default(false) is boolean }}
+        backup_folder_problems: "{{ backup_folder_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
+
+  tasks:
+    # folder_present.yml or folder_absent.yml. Public: the result names the role's path.
+    - name: Set up or take down the backup folder {{ zill_backup_folder }}
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: folder_{{ zill_state }}
+        public: true
+
+  post_tasks:
+    - name: Write the result for the engine
+      ansible.builtin.copy:
+        dest: "{{ zill_result_file }}"
+        mode: "0600"
+        content: "{{ ({'path': backup_folder_sftp_path} if zill_state == 'present' else {}) | to_nice_json }}\n"
+      delegate_to: localhost
+      become: false
+      changed_when: false # reports to the engine; changes nothing on the server

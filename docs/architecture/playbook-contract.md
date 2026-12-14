@@ -73,7 +73,7 @@ A mirror that can't serve a file fails the run at that download, as GitHub would
 ### `server_bootstrap`
 
 Turns a fresh Ubuntu 24.04 or 26.04 server into a Zillsh-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
-It also installs rclone, which copies backups between the server and S3-compatible storage.
+It also installs rclone, which copies backups between the server and a backup storage, S3-compatible or SFTP.
 Nginx gets two files of Zillsh's own: the default HTTPS site `zill-default.conf`, which refuses the handshake for a name no site claims, and `conf.d/zill-server-names.conf`, whose server-name hash sizes hold up to 20 domains per instance of up to 253 characters ([server-layout.md](server-layout.md#nginxs-own-files)).
 
 Variables: none beyond the common ones.
@@ -388,7 +388,7 @@ A removal that fails after keeping a part, and runs again, reports `null` for th
 
 ### `instance_backup`
 
-Copies an instance's database and filestore from its server straight to the team's S3-compatible storage, as "Backups" in [server-layout.md](server-layout.md) describes. The instance keeps running, or stays stopped.
+Copies an instance's database and filestore from its server straight to a backup storage, S3-compatible or SFTP, as "Backups" in [server-layout.md](server-layout.md) describes. The instance keeps running, or stays stopped.
 
 Variables, the same for `instance_restore`:
 
@@ -396,18 +396,43 @@ Variables, the same for `instance_restore`:
 |---|---|---|
 | `zill_instance_id` | `k3x9m2pa` | The instance to back up |
 | `zill_backup_key` | `zill/<team id>/addons/k3x9m2pa/20261208T020000Z` | The backup's object prefix: letters, digits, `.`, `_` and `-` in parts separated by `/`, no `/` at either end, no part `.` or `..` |
+| `zill_storage_kind` | `s3` or `sftp` | Optional, `s3` without it, so a caller from before SFTP works unchanged. Says which of the two sets of variables below names the storage; the other set isn't needed, and is ignored if passed |
+
+**S3-compatible storage,** `zill_storage_kind` `s3`:
+
+| Variable | Example | Meaning |
+|---|---|---|
 | `zill_s3_endpoint` | `https://s3.eu-central-1.amazonaws.com` | `http` or `https` URL with no path |
 | `zill_s3_region` | `eu-central-1` | Letters, digits, `.`, `_` and `-` |
 | `zill_s3_bucket` | `acme-backups` | A bucket name |
 | `zill_s3_access_key` | | No spaces |
 | `zill_s3_secret_key` | | No spaces. Secret: `no_log` |
 
+**SFTP storage,** `zill_storage_kind` `sftp`: any SSH server, such as a Hetzner Storage Box, a NAS, or a [backup folder](#backup_folder) on a managed server.
+
+| Variable | Example | Meaning |
+|---|---|---|
+| `zill_sftp_host` | `u123456.your-storagebox.de` | A host name or an IP address, by the engine's rule for a server's host: a letter, digit or `:` first, then letters, digits, `.`, `:` and `-`, at most 253 |
+| `zill_sftp_port` | `23` | A number from 1 to 65535 |
+| `zill_sftp_user` | `u123456` | Letters, digits, `.`, `_`, `@` and `-`, at most 64, not `-` first |
+| `zill_sftp_path` | `/backups` | The folder backups go under, as the SFTP user sees it: absolute, or relative to the folder the user logs in to (`backups`), or `/`. Letters, digits, `.`, `_` and `-` in parts separated by `/`, no `/` at the end, no part `.` or `..`. For a backup folder, `backup_folder`'s result `path` |
+| `zill_sftp_host_key` | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5…` | The SFTP server's host key, recorded when the storage was added: `<type> <key>`, as Zillsh records a server's, or one `known_hosts` line, `<host> <type> <key>`. An `ssh-ed25519`, `ecdsa-sha2-nistp256`, `-384`, `-521` or `ssh-rsa` key. See below |
+| `zill_sftp_key` | | The storage's private key, OpenSSH or PEM, without a passphrase. Secret |
+| `zill_sftp_password` | | The password: one line of at most 1024 characters, without control characters. Secret |
+
+Exactly one of `zill_sftp_key` and `zill_sftp_password` is given: the other is left out or `""`.
+
+- **The host key is checked on every connection.** The run writes a `known_hosts` line of its own for `zill_sftp_host` and `zill_sftp_port` (`<host>` on port 22, `[<host>]:<port>` on others, as ssh writes it), with the type and key of `zill_sftp_host_key`; the host part of a `known_hosts` line passed in isn't used. rclone checks the server's key against it (`known_hosts_file`), and offers only that type's algorithms, so a server with keys of several types shows the recorded one.
+- **The secrets** go only into the run's root-only files ([server-layout.md](server-layout.md#backups)), written from templates: never in a task's arguments, a command line, the log or the result. The key is a file rclone reads (`key_file`). The password is written to a file that `rclone obscure -` reads on its standard input, and the obscured password goes straight into `rclone.conf`, which rclone needs. Both are removed when the run ends.
+- **SFTP alone:** rclone runs no command on the SFTP server (`shell_type none`, no hash commands), so an SFTP-only user, chrooted or not, works.
+
 What it does with them:
 
 - **`<key>/database.dump`:** the instance's database, by `pg_dump --format=custom` as the instance's role.
 - **`<key>/filestore.tar.gz`:** a gzip tar of the instance's filestore (`data/filestore/zill_<id>/`), its entries relative to that folder (`./3f/3f2a…`). An empty archive when the instance has no filestore yet.
-- **Streaming:** both go from `pg_dump` and `tar` straight to the storage; the server's disk never holds a copy. Each object may be up to about 312 GiB.
-- **The storage** is addressed path-style (`<endpoint>/<bucket>/<key>/…`), as the api does. The bucket is never created, and objects already at the key are overwritten.
+- **Streaming:** both go from `pg_dump` and `tar` straight to the storage; the server's disk never holds a copy. Each object may be up to about 312 GiB on S3.
+- **S3:** the storage is addressed path-style (`<endpoint>/<bucket>/<key>/…`), as the api does. The bucket is never created, and objects already at the key are overwritten.
+- **SFTP:** the two files are `<path>/<key>/database.dump` and `<path>/<key>/filestore.tar.gz`, the same names under the same key. The run first creates the folder `<path>/<key>`, with the folders above it, which also checks the host key, the login and that the path is writable before anything is dumped. Files already at the key are overwritten.
 
 Result:
 
@@ -417,17 +442,29 @@ Result:
 | `filestore_bytes` | `5120731`: the size of `filestore.tar.gz` in the storage |
 | `odoo_version` | `"17.0"`: the instance's Odoo version. `instance_restore` accepts the backup only into an instance of the same version |
 
-Wrong credentials, a wrong endpoint or an unreachable storage fail at "Report a storage that cannot be reached", with the storage's error, before anything is dumped. The secret key never appears in the output. A backup that fails later may leave incomplete objects at its key; the engine deletes them.
+The result is the same for both kinds.
+
+Wrong credentials, a wrong endpoint or an unreachable storage fail at "Report a storage that cannot be reached", before anything is dumped. For S3 the message is `Could not reach bucket <bucket> at <endpoint>: <the storage's error>`. For SFTP it is `Could not reach SFTP storage <user>@<host>:<port>: <why>`, the why in plain words:
+
+| When | Why |
+|---|---|
+| The server's host key isn't the recorded one, or it has none of that type | `its host key doesn't match the one recorded for it, so nothing was sent to it` |
+| The server refuses the key or the password | `the login failed: it refused <user> with this key` (or `with this password`) |
+| The folder for the key can't be created | `<user> can't write to <path>` |
+| Anything else: an unknown host, a refused connection, a timeout | rclone's own last line, such as `Failed to create file system for "zill:/backups/…": NewFs: couldn't connect SSH: dial tcp: lookup nas.acme.test: no such host` |
+
+Neither secret ever appears in the output. A backup that fails later may leave incomplete objects at its key; the engine deletes them.
 
 ### `instance_restore`
 
 Replaces an instance's database and filestore with a backup's, and starts it again, unless it is stopped. The instance may be another than the one backed up, if it runs the same Odoo version. Its configuration, repositories and venv stay. Its modules are not upgraded: after restoring a backup taken at other commits, deploy with `keep` and `zill_upgrade: all` to upgrade them.
 
-Variables: those of `instance_backup`. `zill_instance_id` is the instance to restore into.
+Variables: those of `instance_backup`, S3 or SFTP. `zill_instance_id` is the instance to restore into. The backup is read from the storage that holds it.
 
 What it does:
 
 1. Checks both of the backup's objects are in the storage. If the storage cannot be read ("Report a storage that cannot be read") or an object is missing ("Check the backup is complete"), it fails here, before it changes anything.
+   - **For SFTP,** the first says `Could not read SFTP storage <user>@<host>:<port>: <why>`, the why as for a backup, with `<user> can't read <path>` when the path can't be read. The second says `SFTP storage <user>@<host>:<port> has no database.dump or filestore.tar.gz under <path>/<key>.`, naming what is missing. For S3, both messages are as before.
    - Then checks the server's Postgres can restore the backup: the same Postgres version as the backup's or a newer one, read from the header of `database.dump`. A backup from a newer Postgres, such as one taken on Ubuntu 26.04 (Postgres 18) restored onto 24.04 (Postgres 16), fails here too ("Check this server's Postgres can restore the backup"), with a message naming both versions.
 2. Unpacks the backup beside the instance's own database and filestore while the instance keeps running: `pg_restore` as the instance's role, `tar` as its user. The server needs free disk for a second copy of both.
 3. Checks the restored database is of the instance's Odoo version ("Check the backup is of Odoo …").
@@ -437,3 +474,44 @@ What it does:
 Any failure before step 4 leaves the instance running on its own data, and removes what the restore unpacked.
 
 Result: `{}`.
+
+### `backup_folder`
+
+Sets up a folder on a managed server as an SFTP storage that instances on any server back up to ([decision 0011](../decisions/0011-backup-storages.md), point 2), or takes it down. It runs on the server that holds the folder, which needs no bootstrap for it. What it creates is in [server-layout.md](server-layout.md#a-backup-folder).
+
+Variables:
+
+| Variable | Example | Meaning |
+|---|---|---|
+| `zill_state` | `present` or `absent` | Set the folder up, or take it down |
+| `zill_backup_folder` | `/srv/zillsh-backups` | The folder: an absolute path, not `/`, with letters, digits, `.`, `_` and `-` in parts, no `/` at the end, no part `.` or `..`. Required for both states |
+| `zill_sftp_public_key` | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5… zillsh` | With `present`: the storage's public key, `<type> <key>` with an optional comment, of the types `zill_sftp_host_key` takes. Its private half is the `zill_sftp_key` backups use. Not needed with `absent` |
+| `zill_delete_backups` | `false` | Optional, `false` without it. With `absent`: `true` deletes the backups in the folder too |
+
+**`present`:**
+
+1. **Checks** the folder and every folder above it that exists: each must be a folder owned by root and writable by root alone, as sshd requires of the folder it locks a user into. Otherwise the run fails before anything changes, with `<the folders that aren't> must be a folder owned by root and writable by root alone: sshd locks the SFTP user into <folder> only when it and every folder above it are. Choose another folder.` Zillsh never takes a folder from another owner.
+2. **The user:** the system user `zillsh-backup`, in its own group, with no shell (`/usr/sbin/nologin`) and no password.
+3. **The folder:** creates it, and any missing folder above it, root's, mode 0755, and in it `backups/`, the user's, mode 0700. Backups already in `backups/`, which a removal handed to root, become the user's again.
+4. **The drop-in:** writes `/etc/ssh/sshd_config.d/zillsh-backup.conf`, checks `sshd -t`, then reloads `ssh`. Both only when the drop-in changed. If `sshd -t` fails, the drop-in goes back to what it was (or is removed when there was none), sshd isn't reloaded, so it keeps running as it was, and the run fails with `sshd refuses its settings with the SFTP user's drop-in, so the drop-in was taken back and sshd keeps running as it was: <sshd's error>`.
+5. **The key:** `zill_sftp_public_key` becomes the only line of the user's `authorized_keys`, after `restrict`. Another key replaces it.
+
+Result:
+
+| Field | Example |
+|---|---|
+| `path` | `"/backups"`: the folder backups go under, as the SFTP user sees it |
+
+**Backing up to it,** the engine passes `zill_storage_kind: sftp` with the server's own address as `zill_sftp_host`, its SSH port as `zill_sftp_port`, `zill_sftp_user: zillsh-backup`, the result's `path` as `zill_sftp_path`, the host key Zillsh recorded for the server as `zill_sftp_host_key`, and the private key as `zill_sftp_key`. A password never logs in as `zillsh-backup`.
+
+**`absent`:**
+
+1. Deletes the user's home and key, so it can't log in again, ends its sessions, and deletes the user and its group.
+2. Removes the drop-in, checks `sshd -t`, then reloads `ssh`. If `sshd -t` fails, sshd isn't reloaded and the run fails with `sshd refuses the server's settings, so it was not reloaded and keeps running as it was: <sshd's error>`.
+3. **The backups:** with `zill_delete_backups`, `backups/` is deleted, with everything in it. Without it, `backups/` stays, handed to root with everything in it, so no user who later gets the same user number owns them, and the log says `The backups in <folder>/backups stay on this server, owned by root.` The folder itself always stays: it may have been there before.
+
+Result: `{}`.
+
+**Either state, run again, changes nothing** (`changed=0`).
+
+**One folder per server:** there is one `zillsh-backup` user per server. `present` with another folder moves the user, and new backups, there. The first folder's backups stay where they were, out of the user's reach until a `present` names that folder again.

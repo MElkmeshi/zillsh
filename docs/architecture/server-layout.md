@@ -6,7 +6,7 @@ What a server looks like once Zillsh manages it. The ansible roles create exactl
 
 ## Access
 
-Zillsh connects over SSH as a user with passwordless sudo, or as root. Zillsh does not change the server's SSH or firewall settings.
+Zillsh connects over SSH as a user with passwordless sudo, or as root. Zillsh does not change the server's SSH or firewall settings, except on a server that holds a [backup folder](#a-backup-folder): one sshd drop-in that applies to the backup user alone.
 
 The bootstrap checks this first, without sudo. If the user is neither root nor has sudo without a password, it stops before anything runs as root, with "The user `<user>` needs sudo without a password, or log in as root."
 
@@ -167,17 +167,55 @@ An instance's database can be made a copy of another instance's on the same serv
 
 ## Backups
 
-A backup goes from the server straight to the team's S3-compatible storage, copied by rclone; the control plane never holds it. A backup is two objects under its key: `database.dump`, the database in `pg_dump`'s custom format, and `filestore.tar.gz`, the contents of `data/filestore/zill_<id>/`.
+A backup goes from the server straight to a backup storage, S3-compatible or SFTP, copied by rclone; the control plane never holds it. A backup is two objects under its key: `database.dump`, the database in `pg_dump`'s custom format, and `filestore.tar.gz`, the contents of `data/filestore/zill_<id>/`. On SFTP they are two files in the folder `<path>/<key>/`.
 
 | Thing | Where |
 |---|---|
-| Storage credentials, during a backup or restore only | `/run/zill-rclone.<random>/rclone.conf`: root's, mode 0600 in a 0700 folder, in memory, removed when the run ends. A run that is killed cannot remove it: the first backup or restore on the server more than a day later does, or a restart |
+| Storage credentials, during a backup or restore only | `/run/zill-rclone.<random>/rclone.conf`: root's, mode 0600 in a 0700 folder, in memory, removed when the run ends. A run that is killed cannot remove it: the first backup or restore on the server more than a day later does, or a restart. For SFTP, the same folder also holds `known_hosts`, the SFTP server's recorded host key, and `sftp_key`, the storage's private key, both 0600. With a password, `sftp_password` (0600) is there only until `rclone obscure` has read it; `rclone.conf` then holds the password obscured |
 | The backup being restored | Database `zill_<id>_restore` and folder `data/filestore/zill_<id>_restore/`, owned like the instance's own, until they are swapped in |
 | What a restore replaced | Database `zill_<id>_old` and folder `data/filestore/zill_<id>_old/`, until the restore ends |
 
 `pg_dump`, `pg_restore` and `tar` run as the instance's user and role, so a backup can neither read nor write anything outside its instance. rclone runs as root, so no instance can read the credentials. Nothing passes them on a command line or in an environment Ansible sets, since both are visible to other processes.
 
 **A backup restores onto the same Postgres version or a newer one.** One taken on 26.04 (Postgres 18) doesn't restore onto a 24.04 server (Postgres 16); one taken on 24.04 restores onto 26.04. The restore reads the backup's version from the header of `database.dump` first, and on an older Postgres it stops before it changes anything, naming both versions.
+
+**Over SFTP,** rclone checks the SFTP server's host key on every connection, against the one Zillsh recorded, and runs no command there: SFTP alone.
+
+### A backup folder
+
+A managed server can hold a folder that instances on any server, this one included, back up to over SFTP ([`backup_folder`](playbook-contract.md#backup_folder), decision 0011). One per server.
+
+| Thing | Where |
+|---|---|
+| The backup folder | `zill_backup_folder`, for example `/srv/zillsh-backups/`: root's, mode 0755. It and every folder above it are root's and writable by root alone, as sshd requires of the folder it locks a user into. The SFTP user sees it as `/` |
+| The backups | `<folder>/backups/`, which the SFTP user sees as `/backups`: the user's, mode 0700, so no other user on the server, instance users included, can read a backup. A backup is `backups/<key>/database.dump` and `backups/<key>/filestore.tar.gz`. New files are 0600 and folders 0700 |
+| The SFTP user | `zillsh-backup`, a system user in its own group: no shell (`/usr/sbin/nologin`), no password |
+| Its home | `/var/lib/zillsh-backup/`, root's, mode 0755. It holds only `.ssh/` (root's, 0755) and `.ssh/authorized_keys` (root's, 0644): the storage's public key, one line, after `restrict`. Root's, so the user can't change which keys log in as it |
+| The sshd drop-in | `/etc/ssh/sshd_config.d/zillsh-backup.conf`, root's, mode 0644: a `Match User zillsh-backup` block, see below |
+
+The drop-in applies to `zillsh-backup` alone, and leaves every other login, the management user's included, as it was:
+
+```
+Match User zillsh-backup
+  ChrootDirectory <folder>
+  ForceCommand internal-sftp -u 0077
+  AuthorizedKeysFile /var/lib/zillsh-backup/.ssh/authorized_keys
+  PubkeyAuthentication yes
+  AuthenticationMethods publickey
+  DisableForwarding yes
+  PermitTunnel no
+  PermitTTY no
+  PermitUserRC no
+```
+
+- **SFTP alone, in the folder:** `internal-sftp`, chrooted to the folder, so no command and no shell. No forwarding of any kind, no tunnel, no terminal.
+- **Its key alone:** `AuthorizedKeysFile` names the user's own file, whatever the server's own setting, and only a key logs in, never a password.
+- **sshd is checked before it reloads:** each change to the drop-in is checked with `sshd -t` first. A drop-in that sshd refuses is taken back, and sshd keeps running as it was, so no one is locked out.
+- **The host key** that backups check is the server's own, the one Zillsh recorded when the server was added.
+
+**Taking it down** deletes the user, its group, its home and key, and the drop-in (checked with `sshd -t` before the reload). The backups stay in the folder, handed to root with everything in them, unless the removal is asked to delete them. The folder itself stays.
+
+**Links in the folder are never followed.** The SFTP user can make a symbolic link that points anywhere on the server. When Zillsh hands the backups to the user or to root, links are changed themselves, never what they point to.
 
 ## Removing an instance
 

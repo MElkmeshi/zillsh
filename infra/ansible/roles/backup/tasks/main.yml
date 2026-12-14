@@ -1,5 +1,7 @@
-# rclone copies backups between the server and the team's S3-compatible storage
-# (open decision 10). Backing up and restoring an instance: backup.yml, restore.yml.
+# rclone copies backups between the server and the team's storage, S3-compatible
+# (open decision 10) or SFTP (decision 0011). Backing up and restoring an instance:
+# backup.yml, restore.yml. A backup folder on this server: folder_present.yml,
+# folder_absent.yml.
 - name: Check which rclone is installed
   ansible.builtin.package_facts:
 

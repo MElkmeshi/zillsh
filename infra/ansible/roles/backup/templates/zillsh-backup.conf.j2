@@ -1,0 +1,14 @@
+# Written by Zillsh (the backup_folder playbook): instances back up to this server
+# over SFTP as {{ backup_folder_user }}, which can only use SFTP, locked into
+# {{ zill_backup_folder }}, and log in only with its key.
+Match User {{ backup_folder_user }}
+  ChrootDirectory {{ zill_backup_folder }}
+  # New files are the user's alone (0600, folders 0700).
+  ForceCommand internal-sftp -u 0077
+  AuthorizedKeysFile {{ backup_folder_home }}/.ssh/authorized_keys
+  PubkeyAuthentication yes
+  AuthenticationMethods publickey
+  DisableForwarding yes
+  PermitTunnel no
+  PermitTTY no
+  PermitUserRC no
