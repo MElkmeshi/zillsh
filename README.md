@@ -55,14 +55,14 @@ On a fresh Ubuntu 24.04 or 26.04 server:
 curl -fsSL https://zill.sh/install.sh | sudo bash
 ```
 
-`zill.sh/install.sh` redirects to [`install.sh`](install.sh) on this repository's `main` branch.
+`zill.sh/install.sh` redirects to [`install.sh`](install.sh) on this repository's `main` branch. That one only finds the latest [release](#releases), the newest tag `vX.Y.Z`, and runs that release's own installer, so the installer and the code always match.
 
 It asks a few questions: with Docker or without, a domain for HTTPS, and whether this server may run Odoo instances too. Then it starts Zillsh and prints a one-time link that creates the first account. Odoo itself runs on the servers you add in the dashboard, which can include this one.
 
 <details>
 <summary><b>The installer's questions and flags</b></summary>
 
-It clones Zillsh into `/opt/zillsh`, then asks:
+It finds the latest release, by version: `v0.10.0` comes after `v0.9.0`. Until the first release, it installs `main`, and says so. `--ref` installs a branch or tag of your choice instead. The installer of that release, or of that ref, then does the install: it clones Zillsh into `/opt/zillsh`, and asks:
 
 1. **How to install:** with Docker (the default), or without Docker, as systemd services built on the server ([decision 0005](docs/decisions/0005-install-without-docker.md)). The mode is chosen once. See "Without Docker" below.
    - **Without Docker, the database:** the installer's PostgreSQL (the default), or your own, by URL.
@@ -87,7 +87,7 @@ Each question has a flag, for unattended installs. Without a terminal, as in clo
 | `--email <address>` | With Nginx only: an email for Let's Encrypt (optional). Caddy registers without one |
 | `--this-server`, `--no-this-server` | Whether a team may add this server in the dashboard (yes by default) |
 | `--yes` | Take the defaults, or on a later run the saved settings, for anything not given, and don't ask |
-| `--repo <git URL>`, `--ref <branch or tag>` | Where the code comes from: `https://github.com/herawais/zillsh.git` and `main` by default |
+| `--repo <git URL>`, `--ref <branch or tag>` | Where the code comes from: `https://github.com/herawais/zillsh.git` and its latest release by default. A later run keeps the repository the first one used |
 
 ```sh
 curl -fsSL https://zill.sh/install.sh \
@@ -97,9 +97,27 @@ curl -fsSL https://zill.sh/install.sh \
 - **Without a domain,** the dashboard listens on all interfaces at port 3000, and the setup link travels over plain HTTP: open it on a network you trust.
 - **On a cloud server,** let the cloud's firewall allow TCP port 3000 (on AWS, the instance's security group), or 80 and 443 with a domain. A public address that isn't static (on AWS, use an Elastic IP) may change when the server stops and starts; run the installer again with `--address` then.
 - **With a domain,** the dashboard stays on 127.0.0.1 behind the proxy. If Let's Encrypt cannot issue a certificate yet, because the domain does not point to the server, the install still finishes over `http://<domain>`. Run the installer again once DNS is right.
-- **Running the installer again** upgrades Zillsh in place, in the mode the first run chose: it fetches `--ref`, rebuilds and restarts, and keeps the settings file (`.env`, or `/etc/zillsh/zillsh.env` without Docker), your answers and the data. Before the first account exists, it also prints a fresh setup link and voids the old one.
+- **Running the installer again** upgrades Zillsh in place, in the mode the first run chose: it fetches the latest release, or `--ref`, rebuilds and restarts, and keeps the settings file (`.env`, or `/etc/zillsh/zillsh.env` without Docker), your answers and the data. Before the first account exists, it also prints a fresh setup link and voids the old one.
+- **A failed build changes nothing that runs.** With Docker, the new images are built before any container is replaced, and `/opt/zillsh` goes back to the running code. Without Docker, the new code is built beside the running one, in `/opt/zillsh.new`, and takes its place only once it is built.
+- **What is installed** is in the settings file, as `ZILL_REF`: a release's tag, or the branch or tag `--ref` named. `sudo bash install.sh --help` shows it too.
 - **Changing settings later:** run the installer again with `--domain`, `--proxy`, `--email`, `--address`, `--this-server` or `--no-this-server`. Interactively, it shows the saved settings and asks "Change them? [y/N]". A change keeps the secrets in the settings file and the data, and moves Zillsh to the new proxy. Leaving Caddy removes its container. Leaving Nginx removes the `zillsh` site; Nginx stays installed, and stops if it serves nothing else. Going back from a domain to a bare address isn't supported.
 - **Back up `ZILL_SECRET_KEY`** from `/opt/zillsh/.env`, or `/etc/zillsh/zillsh.env` without Docker. The installer's log is `/var/log/zillsh-install.log`.
+
+</details>
+
+<details>
+<summary><b>Updates</b></summary>
+
+Zillsh updates to a newer release in two ways: run the installer again, or ask from the dashboard, which a small updater on the server carries out ([decision 0012](docs/decisions/0012-owner-batch-2026-12-14.md)). The updater runs as root, and nothing web-facing does: no container gets Docker's socket.
+
+- **How the dashboard asks:** the API writes `request.json` in `/var/lib/zillsh/update/`. That folder is root's and the `zillsh` group's, mode 0770. Without Docker the API runs as `zillsh`; with Docker its container joins that group and has the folder at the same path.
+- **What starts the updater:** the systemd unit `zillsh-update.path` watches for `request.json` and starts `zillsh-update.service`, which runs `/usr/local/lib/zillsh/update` as root. That is a copy of the installed release's installer, which the installer puts there on every run.
+- **What it trusts:** only the version in the request. It must have the form `vX.Y.Z`, be a tag of the install's repository (`ZILL_REPO_URL` in the settings file) and be newer than what runs. The request is deleted before anything else, so one request is one update.
+- **What it does:**
+  1. backs up Zillsh's database with `pg_dump` to `/var/lib/zillsh/backups/zillsh-<from>-<time>.dump`, readable by root only
+  2. runs that release's installer as a later run, with `--ref` and the saved settings
+  3. checks the API's `/health`
+- **How it went** is in `/var/lib/zillsh/update/status.json`, which the dashboard reads: `running`, then `succeeded` or `failed`, with a one-line message and never a secret. A request that isn't a newer release fails, and changes nothing. A failed build leaves the running version running. A failure after the new version started says which backup to restore: migrations only go forward. The details are in `/var/log/zillsh-install.log`, and `journalctl -u zillsh-update`.
 
 </details>
 
@@ -114,7 +132,7 @@ Zillsh then runs as two systemd units on the server, under a system user `zillsh
   - ansible-core 2.22.1 in a venv there, on CPython 3.13 that uv installs
   - rclone 1.76.0 from its GitHub release, there too: the version the servers use for backups
   - Redis 8 from packages.redis.io
-  - with the installer's database, PostgreSQL 18 from apt.postgresql.org
+  - with the installer's database, PostgreSQL 18 from apt.postgresql.org; with your own, only PostgreSQL 18's client from there, for the updater's backups
 
   The installer checks every download it makes outside apt against the SHA-256 its project publishes.
 - **Zillsh's database,** by default, is the installer's: a PostgreSQL 18 cluster `zillsh` on 127.0.0.1:5433, with a generated password. For your own, give `--database-url`, or choose it at the question, which reads the URL without showing it. The role in the URL must own the database. The installer logs in with the URL before it changes anything, and stores it only in `/etc/zillsh/zillsh.env`.
@@ -122,7 +140,7 @@ Zillsh then runs as two systemd units on the server, under a system user `zillsh
 - **The layout:**
   - the code in `/opt/zillsh`, owned by `zillsh` and built there with pnpm's lockfile frozen
   - the settings and secrets in `/etc/zillsh/zillsh.env`, readable by root and the `zillsh` group only
-  - the `zillsh` user's home in `/var/lib/zillsh`
+  - the `zillsh` user's home in `/var/lib/zillsh`: root's, writable by the `zillsh` group with the sticky bit, so `zillsh` keeps its own files there but can't touch the updater's folders, `update` and `backups`
 - **The units:**
   - `zillsh-api` applies pending migrations, then serves the API on 127.0.0.1:3001.
   - `zillsh-web` serves the dashboard on port 3000, bound as in Docker mode, and forwards `/api` to the API.
@@ -166,11 +184,21 @@ The dashboard listens on `http://127.0.0.1:3000` and also serves the API under `
 
 - **Back up `ZILL_SECRET_KEY`.** It encrypts the SSH keys Zillsh stores for your servers. Without it, Zillsh cannot reach them.
 - **HTTPS:** the port serves plain HTTP on localhost only. Put your own reverse proxy with TLS in front of it, or use the installer's Nginx or Caddy. Sign-in cookies are marked secure when `ZILL_PUBLIC_URL` starts with `https://`. `ZILL_WEB_BIND` in `.env` changes the address the port listens on.
-- **Upgrades:** pull the new code and run the same `up` command. Database migrations run when the API starts.
+- **Upgrades:** check out the new release's tag (`git fetch --tags && git checkout vX.Y.Z`) and run the same `up` command. Database migrations run when the API starts. The dashboard's updater needs the installer.
 - **Data:** Zillsh's database and queue live in the Docker volumes `zill-prod_postgres` and `zill-prod_redis`. Back them up.
 - **Stop:** `docker compose -f compose.prod.yml down`. Your data stays in the volumes.
 
 </details>
+
+## Releases
+
+A release is a git tag `vX.Y.Z` on `main`, with its notes in [CHANGELOG.md](CHANGELOG.md). There's no CI and no prebuilt image: every install builds on its own server. While Zillsh is in 0.x, a release may break things, and its notes say so.
+
+To cut one, on an up-to-date `main` with a clean tree:
+
+1. Write what it brings under `## [Unreleased]` in `CHANGELOG.md`, and commit that.
+2. Run `scripts/release.sh X.Y.Z`. It refuses an existing tag, a number that isn't `X.Y.Z` or doesn't come after the latest release, a tree with changes, and any branch but `main`. It sets the version in `package.json` and the apps', dates the changelog's section, commits `Release vX.Y.Z`, and makes the annotated tag `vX.Y.Z`. It pushes nothing.
+3. Push both, as it says: `git push --atomic origin main vX.Y.Z`. New installs then take that release, and existing ones can update to it.
 
 ## Roadmap
 

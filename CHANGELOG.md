@@ -1,0 +1,24 @@
+# Changelog
+
+Every notable change to Zillsh, release by release. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). While Zillsh is in 0.x, a release may break things; its notes say so.
+
+A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "Releases" in the [README](README.md#releases).
+
+## [Unreleased]
+
+What Zillsh does today, before its first release, by milestone.
+
+### Added
+
+- **Accounts and servers (M1, M16):** accounts, teams with owner, admin and developer roles, and invites. Add an Ubuntu 24.04 or 26.04 server over SSH, edit it later, and Zillsh bootstraps it with Ansible. Its SSH host key is recorded when it is added and checked on every connection. Every secret Zillsh stores is encrypted at rest.
+- **Instances first (M2, M12, M16):** create an Odoo instance, then attach git repositories to it, Enterprise included, each with its own deploy key and a branch list. Each instance runs natively on its server, as its own Linux user, systemd unit and virtualenv, with its own address and certificate, and each of its runs streams its log live. A Production switch decides mail, backups and the stricter rules. A failed server or instance offers Retry.
+- **Instance settings (M10, M12):** `odoo.conf` and `requirements.txt` edited as files, with locked managed lines, a side-by-side diff, history and rollback. "Save and restart" applies them, and deploys keep them.
+- **Backups (M4, M19):** scheduled backups, restore and download. A team has several storages (S3-compatible, SFTP, or a folder on a managed server), one of them the default, and each instance backs up to the one it chooses.
+- **Developer tools (M5):** a web shell that runs as the instance's own user, mail caught from non-production instances, and Odoo's log.
+- **Monitoring and alerts (M6, M14):** CPU, memory and disk per server and instance. Notifications in the bell, and to up to 10 destinations per team, Slack-format or signed JSON, each choosing its events.
+- **A live, compact dashboard (M7, M8, M15):** a team overview of what needs attention, live updates, a left sidebar with a top bar, and ⌘K with shortcuts. Its primary color is green.
+- **Domains (M17):** several domains per instance, each with its certificate's status and renewal, and a DNS check.
+- **Instance tools (M18):** a Database tab, a log viewer with search and levels, Stop and Start, and removal that asks what to keep.
+- **Install in one command (M8, M11, M13):** `install.sh` installs Zillsh on Ubuntu 24.04 or 26.04, with Docker or without it, behind Nginx or Caddy with HTTPS, and prints a one-time link for the first account. "This server" lets a team run Odoo on the machine Zillsh runs on.
+- **An About page:** Zillsh's version, commit and build date, and the licenses of what it ships.
+- **Releases and the updater (M20):** releases are tags `vX.Y.Z` with this changelog. The installer installs the latest release, by that release's own installer, and records what it installed. A small root updater on the host updates to a newer release when the API asks for it through a folder: it backs up Zillsh's database first, and a failed build leaves the running version running.
