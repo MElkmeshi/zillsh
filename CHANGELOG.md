@@ -6,6 +6,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Fixed
+
+- **The installer on Ubuntu 26.04:** under `curl … | sudo bash`, the installer froze at its first question and ignored Ctrl+C, because 26.04's sudo, sudo-rs, stopped the release's installer when it read the keyboard. The release's installer now takes over the same process, so its questions get their answers.
+
 ## [0.9.0] - 2026-12-14
 
 What Zillsh does today, before its first release, by milestone.
