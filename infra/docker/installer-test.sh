@@ -254,7 +254,8 @@ case2() { # the questions through a pseudo-terminal: Docker, no domain, yes
   check_default_install "$log"
   before=$(inside 'sha256sum /opt/zillsh/.env')
   : >"$log.again"
-  install_tty "$log.again" ''
+  # Enter, not nothing: through sudo-rs, an end of input is never passed on.
+  install_tty "$log.again" $'\n'
   check 'a second run exits 0' test "$status" = 0
   check 'a second run asks only whether to change the settings' bash -c \
     "grep -q 'Change them? \\[y/N\\]' '$log.again' && ! grep -qE 'Choose \\[|Domain: |Address \\[|Continue\\?' '$log.again'"
