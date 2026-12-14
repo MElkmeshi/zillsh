@@ -1873,7 +1873,9 @@ update_status() {
     "$(json_string "$1")" "$(json_string "$wanted")" "$(json_string "$from")" "$(json_string "$started")" \
     "$(json_string "$ended")" "$(json_string "$2")" >"$tmp"
   chmod 0644 "$tmp"
-  mv -f "$tmp" status.json
+  # -T: status.json itself is replaced, never a folder or a link to one that
+  # the zillsh group may have put in its place.
+  mv -fT "$tmp" status.json
   printf 'The updater: %s: %s\n' "$1" "$2" | tee -a "$LOG"
 }
 
