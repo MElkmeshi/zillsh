@@ -66,6 +66,30 @@ export function testServerFingerprint() {
 }
 
 /**
+ * A team of its own, owned by the logged-in user: New team with its name alone, then
+ * "Skip for now" on its setup. Leaves the page on the new team's Overview.
+ */
+export async function newTeam(page: Page, name: string) {
+  await page.goto("/teams/new");
+  // Type once the form is hydrated, or it takes the name for its starting value and
+  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
+  await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
+  await page.getByRole("textbox", { name: "Team name" }).fill(name);
+  await page.getByRole("button", { name: "Create team" }).click();
+  await skipSetup(page, name);
+}
+
+/** On a new team's setup, its step 2: "Skip for now" opens the team's Overview. */
+export async function skipSetup(page: Page, name: string) {
+  await expect(page.getByRole("heading", { level: 1, name: `Set up ${name}` })).toBeVisible();
+  // Hydrated once its submit is enabled: before that, a click on Skip does nothing.
+  await expect(page.getByRole("button", { name: `Go to ${name}` })).toBeEnabled();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(page).toHaveURL(teamUrl);
+  await expect(page.getByRole("button", { name: `Team ${name}` })).toBeVisible();
+}
+
+/**
  * Adds a server for the test server through the form, in the team at `teamPath`
  * (/teams/<id>), or else the first team; returns the public key it shows.
  */

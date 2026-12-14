@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { sharedInstance } from "./helpers";
+import { newTeam, sharedInstance } from "./helpers";
 import { teamPathOf, teamUrl } from "./test-user";
 
 // Every page an owner reaches, as e2e/layout.spec.ts walks them and e2e/screenshots.spec.ts
@@ -96,6 +96,8 @@ export async function pagesToWalk(page: Page): Promise<Entry[]> {
     { name: "Servers, none yet", path: `${empty}/servers`, paginated: true, empty: true },
     { name: "Activity, none yet", path: `${empty}/activity`, paginated: true, empty: true },
     { name: "New instance, no server yet", path: `${empty}/instances/new`, empty: true },
+    // A new team's step 2, which New team opens; any team's owner reaches it.
+    { name: "Team setup", path: `${empty}/setup` },
   );
   return entries;
 }
@@ -138,13 +140,7 @@ async function untouchedTeam(page: Page) {
   const existing = page.getByRole("link", { name: "Untouched", exact: true });
   await expect(page.getByRole("heading", { level: 1, name: "Teams" })).toBeVisible();
   if ((await existing.count()) > 0) return teamPath(page, "Untouched");
-  await page.goto("/teams/new");
-  // Type once the form is hydrated, or it takes the name for its starting value and
-  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
-  await expect(page.getByRole("button", { name: /choose a team/ })).toBeEnabled();
-  await page.getByRole("textbox", { name: "Team name" }).fill("Untouched");
-  await page.getByRole("button", { name: "Create team" }).click();
-  await expect(page.getByRole("button", { name: "Team Untouched" })).toBeVisible();
+  await newTeam(page, "Untouched");
   return teamPathOf(page.url());
 }
 

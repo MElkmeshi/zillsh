@@ -1,22 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addServer } from "./helpers";
-import { teamPathOf, teamUrl } from "./test-user";
+import { addServer, newTeam } from "./helpers";
+import { teamPathOf } from "./test-user";
 
 // Runs in "chromium", in a team of its own, "Tidy", so the counts it reads are its own.
 // Next.js keeps the last pages visited, with what was typed in them (Cache Components
 // keeps them in React's Activity). An add form must still start empty whenever someone
 // comes to it. New instance's case is in e2e/production.spec.ts, which removes an instance.
-
-/** A team of its own; leaves the page on the new team. */
-async function newTeam(page: Page, name: string) {
-  await page.goto("/teams/new");
-  // Type once the form is hydrated: the sidebar's switcher is enabled once it is.
-  await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
-  await page.getByRole("textbox", { name: "Team name" }).fill(name);
-  await page.getByRole("button", { name: "Create team" }).click();
-  await expect(page).toHaveURL(teamUrl);
-  await expect(page.getByRole("button", { name: `Team ${name}` })).toBeVisible();
-}
 
 /** The sidebar's Servers, whose text ends with the team's count of servers. */
 const serversSection = (page: Page) =>

@@ -1,22 +1,21 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addServer, attachRepository, createInstance, instanceStatus, instanceTab, newMember, onTestServer, trustAndBootstrap } from "./helpers";
-import { teamUrl, teamPathOf } from "./test-user";
+import { expect, test } from "@playwright/test";
+import {
+  addServer,
+  attachRepository,
+  createInstance,
+  instanceStatus,
+  instanceTab,
+  newMember,
+  newTeam,
+  onTestServer,
+  trustAndBootstrap,
+} from "./helpers";
+import { teamPathOf } from "./test-user";
 
 // Runs in the "monitor" project, after "instances": it bootstraps the test server too,
 // so it runs alone. The test server's "web-1", which e2e/servers.spec.ts bootstrapped,
-// has been collecting readings since.
-
-/** A team of its own, so its notifications and settings touch no other spec. */
-async function newTeam(page: Page, name: string) {
-  await page.goto("/teams/new");
-  // Type once the form is hydrated, or it takes the name for its starting value and
-  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
-  await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
-  await page.getByRole("textbox", { name: "Team name" }).fill(name);
-  await page.getByRole("button", { name: "Create team" }).click();
-  await expect(page).toHaveURL(teamUrl);
-  await expect(page.getByRole("button", { name: `Team ${name}` })).toBeVisible();
-}
+// has been collecting readings since. Each test works in a team of its own (newTeam),
+// so its notifications and settings touch no other spec.
 
 test("after a minute of collection, the test server's page shows a memory chart with data", async ({
   page,

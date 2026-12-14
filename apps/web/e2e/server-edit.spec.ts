@@ -1,22 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
-import { addServer, testServerFingerprint, trustAndBootstrap } from "./helpers";
-import { teamPathOf, teamUrl } from "./test-user";
+import { expect, test } from "@playwright/test";
+import { addServer, newTeam, testServerFingerprint, trustAndBootstrap } from "./helpers";
+import { teamPathOf } from "./test-user";
 
 // Runs in "chromium", in a team of its own, "Tweak". Zillsh's key is never added to the
 // test server, so its bootstraps fail at their SSH login, before they run anything
 // there: nothing fights e2e/servers.spec.ts's bootstrap over the package manager.
-
-/** A team of its own; leaves the page on the new team. */
-async function newTeam(page: Page, name: string) {
-  await page.goto("/teams/new");
-  // Type once the form is hydrated: the sidebar's switcher is enabled once it is.
-  await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
-  await page.getByRole("textbox", { name: "Team name" }).fill(name);
-  await page.getByRole("button", { name: "Create team" }).click();
-  await expect(page).toHaveURL(teamUrl);
-  await expect(page.getByRole("button", { name: `Team ${name}` })).toBeVisible();
-}
 
 const NEW_CONNECTION = "Zillsh will ask you to confirm the new host key, then bootstrap again.";
 const NEW_ADDRESS = "Each instance's domain must point to the new address in DNS.";

@@ -1,21 +1,9 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { addServer, newMember, testServerFingerprint } from "./helpers";
+import { addServer, newMember, newTeam, testServerFingerprint } from "./helpers";
 import { teamUrl, teamPathOf } from "./test-user";
 
-// Runs in "chromium". Each test works in a team of its own, named after "Ops", so
-// its events and notifications reach no other spec.
-
-/** A team of its own; leaves the page on the new team. */
-async function newTeam(page: Page, name: string) {
-  await page.goto("/teams/new");
-  // Type once the form is hydrated, or it takes the name for its starting value and
-  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
-  await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
-  await page.getByRole("textbox", { name: "Team name" }).fill(name);
-  await page.getByRole("button", { name: "Create team" }).click();
-  await expect(page).toHaveURL(teamUrl);
-  await expect(page.getByRole("button", { name: `Team ${name}` })).toBeVisible();
-}
+// Runs in "chromium". Each test works in a team of its own (newTeam), named after "Ops",
+// so its events and notifications reach no other spec.
 
 /** The top bar's word for the live connection. */
 const live = (page: Page) => page.getByRole("banner", { name: "Top bar" }).getByRole("status");
