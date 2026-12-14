@@ -1481,98 +1481,6 @@
         ]
       }
     },
-    "/teams/{teamId}/backup-storage": {
-      "get": {
-        "operationId": "BackupsController_getStorage",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Never includes the secret key",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not in your team"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "backups"
-        ]
-      },
-      "put": {
-        "operationId": "BackupsController_setStorage",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StorageInputDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": ""
-          },
-          "404": {
-            "description": "Not in your team"
-          },
-          "422": {
-            "description": "The storage refused a test write; the message says why"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "backups"
-        ]
-      }
-    },
     "/teams/{teamId}/backups": {
       "get": {
         "operationId": "BackupsController_list",
@@ -1815,7 +1723,7 @@
         ],
         "responses": {
           "202": {
-            "description": "The queued backup",
+            "description": "The queued backup, to the storage the instance picked, else the default",
             "content": {
               "application/json": {
                 "schema": {
@@ -1831,7 +1739,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "No storage yet, or the instance is not running"
+            "description": "The instance has no storage (it follows the default and the team has none), its storage isn't ready, or the instance is neither running nor stopped"
           }
         },
         "security": [
@@ -1894,7 +1802,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "Not finished, another instance's backup into a production instance, an instance without a database, or an update or settings change on its way"
+            "description": "Not finished, its storage isn't ready (being removed, say), another instance's backup into a production instance, an instance without a database, or an update or settings change on its way"
           }
         },
         "security": [
@@ -1931,7 +1839,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Pre-signed links, valid 15 minutes",
+            "description": "From its own storage. S3: pre-signed links, valid 15 minutes. SFTP and server folders: the API's paths that stream each file (`streamed`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1942,6 +1850,470 @@
           },
           "403": {
             "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "Not finished"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backups/{backupId}/files/{file}": {
+      "get": {
+        "operationId": "BackupsController_file",
+        "parameters": [
+          {
+            "name": "backupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "database.dump",
+                "filestore.tar.gz"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An SFTP or server folder backup's file, streamed from its storage through the API (Content-Disposition: attachment; filename=\"<name>-<UTC time>-<file>\")"
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "Not finished, or on S3, whose links `…/download` gives"
+          },
+          "503": {
+            "description": "The storage could not be read; the message says why"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backup-storages": {
+      "get": {
+        "operationId": "BackupStoragesController_list",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "By name. Every role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StorageDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      },
+      "post": {
+        "operationId": "BackupStoragesController_create",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStorageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The team's first storage is its default. sftp and server_folder get a key of their own (`GET …/public-key`). sftp is `untested` until a test records its host key; server_folder is `setting_up` while its backup_folder run (`runId`) sets the folder up on the server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, the kind's object missing, or another kind's object given"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "The name is taken; server_folder: the server isn't ready, or holds a backup folder already"
+          },
+          "422": {
+            "description": "S3: the storage refused a test write; the message says why"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backup-storages/{storageId}": {
+      "get": {
+        "operationId": "BackupStoragesController_get",
+        "parameters": [
+          {
+            "name": "storageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      },
+      "patch": {
+        "operationId": "BackupStoragesController_change",
+        "parameters": [
+          {
+            "name": "storageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeStorageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, or another kind's object"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "code default: isDefault false on the default. has_backups: a server folder's new folder while it holds backups. busy: it is being set up or removed. Without a code: the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageConflictDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "S3: the storage refused a test write; nothing changed"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      },
+      "delete": {
+        "operationId": "BackupStoragesController_remove",
+        "parameters": [
+          {
+            "name": "storageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveStorageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageRemovalDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "code picked: instances pick it (`instances`). default: the default while other storages exist. has_backups: it holds backups (`backups`) without deleteBackups. busy: a backup to it, or its own run, is queued or running, or it is being removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageConflictDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "S3, SFTP: the storage refused to delete the backups, so nothing was removed"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backup-storages/{storageId}/test": {
+      "post": {
+        "operationId": "BackupStoragesController_test",
+        "parameters": [
+          {
+            "name": "storageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Writes and removes a test object or folder, from Zillsh itself. An SFTP storage without a recorded host key records the one it finds, if the test succeeds with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageTestDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "code busy: a server folder being set up or removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backup-storages/{storageId}/public-key": {
+      "get": {
+        "operationId": "BackupStoragesController_publicKey",
+        "parameters": [
+          {
+            "name": "storageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "sftp and server_folder: the storage's own public key. Every role. 404 for s3",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicKeyDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not in your team"
@@ -2246,7 +2618,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "A run is queued or running"
+            "description": "A run is queued or running, instances are on it, or a server folder backup storage lives on it"
           }
         },
         "security": [
@@ -2853,7 +3225,7 @@
         },
         "responses": {
           "200": {
-            "description": "The instance, and the update a change queued. Before an update created the database, a change waits for the one that will. Domains are changed under /domains",
+            "description": "The instance, and the update a change queued. Before an update created the database, a change waits for the one that will. A backup storage change queues nothing. Domains are changed under /domains",
             "content": {
               "application/json": {
                 "schema": {
@@ -2869,10 +3241,10 @@
             "description": "Developers; and admins, for Production"
           },
           "404": {
-            "description": "Not in your team"
+            "description": "The instance, or the backup storage, is not in your team"
           },
           "409": {
-            "description": "The instance is being removed. code stopped: a change that queues an update, on a stopped instance"
+            "description": "The instance, or the backup storage it picks, is being removed. code stopped: a change that queues an update, on a stopped instance"
           }
         },
         "security": [
@@ -2927,7 +3299,7 @@
             }
           },
           "400": {
-            "description": "A production instance without confirmName equal to the instance's name; finalBackup with deleteBackups, or without the team's backup storage"
+            "description": "A production instance without confirmName equal to the instance's name; finalBackup with deleteBackups, or with no storage to go to (none picked, and the team has no default)"
           },
           "403": {
             "description": "Developers; and admins, for a production instance"
@@ -2936,7 +3308,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "Already being removed (no code). code no_database: finalBackup on an instance without a database. server_not_ready: its server is new",
+            "description": "Already being removed (no code), or finalBackup while the instance's backup storage isn't ready. code no_database: finalBackup on an instance without a database. server_not_ready: its server is new",
             "content": {
               "application/json": {
                 "schema": {
@@ -6138,98 +6510,6 @@
           "createdAt"
         ]
       },
-      "StorageDto": {
-        "type": "object",
-        "properties": {
-          "endpoint": {
-            "type": "string"
-          },
-          "region": {
-            "type": "string"
-          },
-          "bucket": {
-            "type": "string"
-          },
-          "prefix": {
-            "type": "string"
-          },
-          "accessKey": {
-            "type": "string"
-          },
-          "keepDaily": {
-            "type": "number"
-          },
-          "keepWeekly": {
-            "type": "number"
-          },
-          "keepMonthly": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "endpoint",
-          "region",
-          "bucket",
-          "prefix",
-          "accessKey",
-          "keepDaily",
-          "keepWeekly",
-          "keepMonthly"
-        ]
-      },
-      "StorageInputDto": {
-        "type": "object",
-        "properties": {
-          "endpoint": {
-            "type": "string",
-            "example": "https://s3.eu-central-1.amazonaws.com"
-          },
-          "region": {
-            "type": "string",
-            "example": "eu-central-1"
-          },
-          "bucket": {
-            "type": "string",
-            "example": "acme-backups"
-          },
-          "prefix": {
-            "type": "string",
-            "example": "zill",
-            "description": "Objects are stored under it"
-          },
-          "accessKey": {
-            "type": "string"
-          },
-          "secretKey": {
-            "type": "string",
-            "description": "Required the first time; omit it to keep the stored one"
-          },
-          "keepDaily": {
-            "type": "number",
-            "default": 7,
-            "minimum": 0,
-            "maximum": 365
-          },
-          "keepWeekly": {
-            "type": "number",
-            "default": 4,
-            "minimum": 0,
-            "maximum": 104
-          },
-          "keepMonthly": {
-            "type": "number",
-            "default": 3,
-            "minimum": 0,
-            "maximum": 120
-          }
-        },
-        "required": [
-          "endpoint",
-          "region",
-          "bucket",
-          "accessKey"
-        ]
-      },
       "BackupDto": {
         "type": "object",
         "properties": {
@@ -6250,6 +6530,16 @@
           "hostname": {
             "type": "string",
             "description": "The instance's host name when it was backed up"
+          },
+          "storageId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The storage that holds it"
+          },
+          "storageName": {
+            "type": "string",
+            "example": "Backups",
+            "description": "Its storage's name"
           },
           "kind": {
             "type": "string",
@@ -6290,6 +6580,8 @@
           "instanceId",
           "name",
           "hostname",
+          "storageId",
+          "storageName",
           "kind",
           "status",
           "runId",
@@ -6332,19 +6624,568 @@
         "type": "object",
         "properties": {
           "database": {
-            "type": "string"
+            "type": "string",
+            "description": "S3: a pre-signed URL. SFTP and server folders: the API's own path that streams the file, `/teams/…/backups/:backupId/files/database.dump`, to put after the API's base (the dashboard's `/api`)"
           },
           "filestore": {
-            "type": "string"
+            "type": "string",
+            "description": "As database, for filestore.tar.gz"
           },
           "expiresInSeconds": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "S3: the links' lifetime, 900 seconds. Null for the API's paths, which take the session"
+          },
+          "streamed": {
+            "type": "boolean",
+            "description": "true: the links are the API's paths, streamed through it from an SFTP storage or a server folder"
           }
         },
         "required": [
           "database",
           "filestore",
-          "expiresInSeconds"
+          "expiresInSeconds",
+          "streamed"
+        ]
+      },
+      "S3DetailsDto": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "accessKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint",
+          "region",
+          "bucket",
+          "prefix",
+          "accessKey"
+        ]
+      },
+      "SftpDetailsDto": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number"
+          },
+          "user": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "key",
+              "password"
+            ],
+            "description": "`key`: the storage's own key, whose public part `GET …/public-key` gives. `password`: the password set"
+          },
+          "hostKeyFingerprint": {
+            "type": "string",
+            "nullable": true,
+            "example": "SHA256:…",
+            "description": "The recorded host key, checked on every connection. Null until the first successful test records it"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "user",
+          "path",
+          "auth",
+          "hostKeyFingerprint"
+        ]
+      },
+      "ServerFolderDetailsDto": {
+        "type": "object",
+        "properties": {
+          "serverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string",
+            "example": "/srv/zillsh-backups"
+          },
+          "path": {
+            "type": "string",
+            "nullable": true,
+            "example": "/backups",
+            "description": "Where backups go, as the SFTP user sees it, once the folder is set up"
+          }
+        },
+        "required": [
+          "serverId",
+          "serverName",
+          "folder",
+          "path"
+        ]
+      },
+      "StorageDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Backups"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "s3",
+              "sftp",
+              "server_folder"
+            ]
+          },
+          "isDefault": {
+            "type": "boolean",
+            "description": "Instances without a storage of their own back up here. One per team"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "untested",
+              "setting_up",
+              "ready",
+              "failed",
+              "removing"
+            ],
+            "description": "`ready`: backups can go to it. `untested`: an SFTP storage before its first successful test. `setting_up`, `removing`: a server folder while its run is queued or running. `failed`: a server folder whose last run failed"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "A server folder's latest backup_folder run, on its server; null for the others"
+          },
+          "s3": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/S3DetailsDto"
+              }
+            ]
+          },
+          "sftp": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SftpDetailsDto"
+              }
+            ]
+          },
+          "serverFolder": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServerFolderDetailsDto"
+              }
+            ]
+          },
+          "keepDaily": {
+            "type": "number"
+          },
+          "keepWeekly": {
+            "type": "number"
+          },
+          "keepMonthly": {
+            "type": "number"
+          },
+          "backups": {
+            "type": "number",
+            "description": "How many backups it holds, any status"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "isDefault",
+          "status",
+          "runId",
+          "s3",
+          "sftp",
+          "serverFolder",
+          "keepDaily",
+          "keepWeekly",
+          "keepMonthly",
+          "backups",
+          "createdAt"
+        ]
+      },
+      "S3FieldsDto": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "example": "https://s3.eu-central-1.amazonaws.com"
+          },
+          "region": {
+            "type": "string",
+            "example": "eu-central-1"
+          },
+          "bucket": {
+            "type": "string",
+            "example": "acme-backups"
+          },
+          "prefix": {
+            "type": "string",
+            "example": "zill",
+            "description": "Objects are stored under it"
+          },
+          "accessKey": {
+            "type": "string"
+          },
+          "secretKey": {
+            "type": "string",
+            "description": "Required when the storage is added; left out, the stored one stays. Stored encrypted, never returned"
+          }
+        },
+        "required": [
+          "endpoint",
+          "region",
+          "bucket",
+          "accessKey"
+        ]
+      },
+      "SftpFieldsDto": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "example": "u123456.your-storagebox.de",
+            "maxLength": 253
+          },
+          "port": {
+            "type": "number",
+            "default": 22,
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "user": {
+            "type": "string",
+            "example": "u123456",
+            "maxLength": 64
+          },
+          "path": {
+            "type": "string",
+            "example": "/backups",
+            "maxLength": 300,
+            "description": "The folder backups go under, as the SFTP user sees it: absolute, or from the folder it logs in to (`backups`), or `/`"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "Logs in with it instead of the storage's key. One line without control characters. Stored encrypted, never returned"
+          }
+        },
+        "required": [
+          "host",
+          "user",
+          "path"
+        ]
+      },
+      "ServerFolderFieldsDto": {
+        "type": "object",
+        "properties": {
+          "serverId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Never changed"
+          },
+          "folder": {
+            "type": "string",
+            "example": "/srv/zillsh-backups",
+            "maxLength": 300,
+            "description": "An absolute path, not `/`. It and every folder above it must be root's and writable by root alone, or the set-up run fails and says so"
+          }
+        },
+        "required": [
+          "serverId",
+          "folder"
+        ]
+      },
+      "NewStorageDto": {
+        "type": "object",
+        "properties": {
+          "keepDaily": {
+            "type": "number",
+            "default": 7,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "keepWeekly": {
+            "type": "number",
+            "default": 4,
+            "minimum": 0,
+            "maximum": 104
+          },
+          "keepMonthly": {
+            "type": "number",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 120
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "example": "Storage Box",
+            "description": "Unique in the team"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "s3",
+              "sftp",
+              "server_folder"
+            ],
+            "description": "Its fields go in the object of the same name (`serverFolder` for `server_folder`); any other is 400"
+          },
+          "isDefault": {
+            "type": "boolean",
+            "description": "Make it the team's default. The team's first storage always is"
+          },
+          "s3": {
+            "$ref": "#/components/schemas/S3FieldsDto"
+          },
+          "sftp": {
+            "$ref": "#/components/schemas/SftpFieldsDto"
+          },
+          "serverFolder": {
+            "$ref": "#/components/schemas/ServerFolderFieldsDto"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ]
+      },
+      "SftpChangeDto": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 253,
+            "description": "A new host or port forgets the recorded host key: test the connection again"
+          },
+          "port": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "user": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "password": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1024,
+            "description": "A password to log in with; null logs in with the storage's key again. Left out, it stays as it is"
+          }
+        }
+      },
+      "ServerFolderChangeDto": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Sets the folder up again there, also after a failed set-up. 409 has_backups while it holds backups"
+          }
+        }
+      },
+      "ChangeStorageDto": {
+        "type": "object",
+        "properties": {
+          "keepDaily": {
+            "type": "number",
+            "default": 7,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "keepWeekly": {
+            "type": "number",
+            "default": 4,
+            "minimum": 0,
+            "maximum": 104
+          },
+          "keepMonthly": {
+            "type": "number",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 120
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "example": "Storage Box",
+            "description": "Unique in the team"
+          },
+          "isDefault": {
+            "type": "boolean",
+            "description": "true makes it the default, in place of the one before: the instances that follow the default move with it. false is 409 on the default: make another one the default instead"
+          },
+          "s3": {
+            "description": "Every field but secretKey; the storage must then take a test write, else 422",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/S3FieldsDto"
+              }
+            ]
+          },
+          "sftp": {
+            "$ref": "#/components/schemas/SftpChangeDto"
+          },
+          "serverFolder": {
+            "$ref": "#/components/schemas/ServerFolderChangeDto"
+          }
+        }
+      },
+      "StorageConflictDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 409
+          },
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "picked",
+              "default",
+              "has_backups",
+              "busy"
+            ],
+            "description": "`picked`: instances pick it (`instances`). `default`: the default, while other storages exist. `has_backups`: it holds backups (`backups`) and deleteBackups is off. `busy`: a backup to it, or its own run, is queued or running"
+          },
+          "instances": {
+            "type": "array",
+            "description": "With picked: the instances that pick it",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "backups": {
+            "type": "number",
+            "description": "With has_backups: how many it holds"
+          }
+        },
+        "required": [
+          "statusCode",
+          "message",
+          "code"
+        ]
+      },
+      "RemoveStorageDto": {
+        "type": "object",
+        "properties": {
+          "deleteBackups": {
+            "type": "boolean",
+            "default": false,
+            "description": "Delete the backups it holds too, files and records. Without it, a storage that holds backups isn't removed (409 has_backups)"
+          }
+        }
+      },
+      "StorageRemovalDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "A server folder: the backup_folder run that takes it down; the storage is `removing` until it succeeds, then gone. Null for the others, removed at once"
+          }
+        },
+        "required": [
+          "runId"
+        ]
+      },
+      "StorageTestDto": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why not, in plain words; null when ok"
+          },
+          "storage": {
+            "description": "The storage after the test: its host key, if this one recorded it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StorageDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ok",
+          "error",
+          "storage"
+        ]
+      },
+      "PublicKeyDto": {
+        "type": "object",
+        "properties": {
+          "publicKey": {
+            "type": "string",
+            "example": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5… zill",
+            "description": "One authorized_keys line: add it to the SFTP account. A server folder installs it itself"
+          }
+        },
+        "required": [
+          "publicKey"
         ]
       },
       "ServerSummaryDto": {
@@ -6721,9 +7562,8 @@
           },
           "storage": {
             "type": "string",
-            "nullable": true,
-            "example": "s3.eu-central-1.amazonaws.com",
-            "description": "The host of the team's backup storage"
+            "example": "Backups",
+            "description": "The name of the backup storage that holds it"
           }
         },
         "required": [
@@ -7244,6 +8084,12 @@
             "type": "string",
             "example": "zill_k3x9m2pa"
           },
+          "backupStorageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The backup storage it picked; null: it follows the team's default"
+          },
           "managedConf": {
             "type": "string",
             "nullable": true,
@@ -7293,6 +8139,7 @@
           "demo",
           "pythonVersion",
           "database",
+          "backupStorageId",
           "managedConf",
           "currentUpdate",
           "latestUpdate"
@@ -7329,6 +8176,12 @@
           "production": {
             "type": "boolean",
             "description": "Owners only. Queues an update"
+          },
+          "backupStorageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Owners and admins. The team's backup storage its backups go to, null to follow the team's default. Queues nothing; backups made before stay where they are"
           }
         }
       },
@@ -7375,7 +8228,7 @@
           "finalBackup": {
             "type": "boolean",
             "default": false,
-            "description": "Take a backup first, to the team's storage, and remove only once it succeeded: if it fails, the instance stays as it was. 400 when the team has no backup storage, or with deleteBackups; 409 no_database without a database. The dashboard defaults it on for Production; the API never does"
+            "description": "Take a backup first, to the instance's backup storage (else the team's default), and remove only once it succeeded: if it fails, the instance stays as it was. 400 when there is no storage to go to, or with deleteBackups; 409 when that storage isn't ready, and no_database without a database. The dashboard defaults it on for Production; the API never does"
           },
           "deleteBackups": {
             "type": "boolean",
