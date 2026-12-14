@@ -402,17 +402,17 @@ describe('backup storages', () => {
     });
     await pick(crm, null).expect(200);
 
+    // A backup on its way: wait for it.
+    const busy = await remove(backups, { deleteBackups: true }).expect(409);
+    expect(busy.body.code).toBe('busy');
+    await sql(`UPDATE backups SET status = 'success'`);
+    await sql(`UPDATE runs SET status = 'success' WHERE status = 'queued'`);
+
     const theDefault = await remove(backups, { deleteBackups: true }).expect(
       409,
     );
     expect(theDefault.body.code).toBe('default');
-
-    // A backup on its way: wait for it.
     await change(box, { isDefault: true }).expect(200);
-    const busy = await remove(backups, { deleteBackups: true }).expect(409);
-    expect(busy.body.code).toBe('busy');
-    await sql(`UPDATE backups SET status = 'success'`);
-    await sql(`UPDATE runs SET status = 'success'`);
     const holding = await remove(backups).expect(409);
     expect(holding.body).toMatchObject({ code: 'has_backups', backups: 1 });
 
@@ -475,9 +475,8 @@ describe('backup storages', () => {
       /being set up/,
     );
     await pick(shop, null).expect(200);
-    await sql(`UPDATE runs SET status = 'success' WHERE id = $1`, [
-      added.runId,
-    ]);
+    // No run on its way, so the server's removal gets as far as the storage.
+    await sql(`UPDATE runs SET status = 'success' WHERE status = 'queued'`);
     const server = await request(ctx.http)
       .delete(team(`/servers/${serverId}`))
       .set('Cookie', owner)
