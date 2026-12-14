@@ -51,6 +51,12 @@
     group: root
     mode: "0755"
 
+- name: Look for backups a removal handed to root
+  ansible.builtin.stat:
+    path: "{{ backup_folder_backups }}"
+    get_checksum: false
+  register: backup_folder_kept
+
 - name: Create the folder the SFTP user writes backups to, which it sees as {{ backup_folder_sftp_path }}
   ansible.builtin.file:
     path: "{{ backup_folder_backups }}"
@@ -59,9 +65,12 @@
     group: "{{ backup_folder_user }}"
     mode: "0700"
 
-# Backups that a removal handed to root become the SFTP user's again. Links are never
-# followed: the SFTP user can make one that points anywhere on the server.
-- name: Give the SFTP user the backups already in its folder
+# Backups that a removal handed to root become the SFTP user's again. Only those, and
+# before this run puts the user's key and drop-in in place: no one logged in as the
+# SFTP user can reach them while this runs, to swap a folder for a link to elsewhere
+# on the server. Links are never followed either.
+- name: Give the SFTP user the backups a removal handed to root
+  when: backup_folder_kept.stat.isdir | default(false) and backup_folder_kept.stat.uid == 0
   ansible.builtin.file:
     path: "{{ backup_folder_backups }}"
     state: directory
