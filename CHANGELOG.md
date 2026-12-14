@@ -6,6 +6,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-14
+
 What Zillsh does today, before its first release, by milestone.
 
 ### Added
