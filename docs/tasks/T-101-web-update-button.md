@@ -2,7 +2,7 @@
 id: T-101
 title: Update on the About page
 area: web
-status: todo
+status: in_progress
 depends_on: [T-100]
 ---
 
