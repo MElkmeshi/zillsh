@@ -17,7 +17,7 @@ export function ramOf(instance: Pick<Instance, "memoryUsed" | "memoryLimit">) {
   return { percent: (used / limit) * 100, detail: `${formatBytes(used)} of ${formatBytes(limit)}` };
 }
 
-/** "3 h ago, s3.eu-central-1.amazonaws.com" (the storage in Ink 2), or "Never", in amber on production, which is backed up daily. */
+/** "3 h ago, Backups" (the name of the storage that holds it, in Ink 2), or "Never", in amber on production, which is backed up daily. */
 export function lastBackupText(instance: Pick<Instance, "lastBackup" | "production">, now: number): ReactNode {
   const backup = instance.lastBackup;
   if (!backup) {

@@ -46,7 +46,7 @@ const instance = (fields: Partial<Instance> = {}): Instance => ({
   memoryUsed: 512 * MB,
   memoryLimit: 2 * GB,
   cpuPercent: 3.5,
-  lastBackup: { at: minutesAgo(90), storage: null },
+  lastBackup: { at: minutesAgo(90), storage: "Backups" },
   firstRepository: null,
   createdAt: minutesAgo(6000),
   ...fields,
