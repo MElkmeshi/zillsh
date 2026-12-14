@@ -2,7 +2,7 @@
 id: T-100
 title: The update check and the update request
 area: api
-status: todo
+status: in_progress
 depends_on: [T-099]
 ---
 
