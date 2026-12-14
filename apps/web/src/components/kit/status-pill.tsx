@@ -4,9 +4,13 @@ import { cn } from "@/lib/utils";
 type Schemas = components["schemas"];
 export type Tone = "good" | "warning" | "critical" | "neutral";
 
-/** A tone's glyph color and its word's color: today's dot and pill text, without the tinted pill. */
+/**
+ * A tone's glyph color and its word's color: today's dot and pill text, without the
+ * tinted pill. A good word is Ink, its glyph still green: good is the normal state,
+ * and a green word beside a green link read as one more link (the owner, 2026-12-14).
+ */
 const tones: Record<Tone, { glyph: string; word: string }> = {
-  good: { glyph: "text-status-good", word: "text-status-good-text" },
+  good: { glyph: "text-status-good", word: "text-foreground" },
   warning: { glyph: "text-status-warning", word: "text-status-warning-text" },
   critical: { glyph: "text-status-critical", word: "text-status-critical-text" },
   neutral: { glyph: "text-status-neutral", word: "text-status-neutral-text" },
@@ -178,7 +182,7 @@ function Glyph({ shape, className }: { shape: Shape; className?: string }) {
 /**
  * A status as a glyph and its word, such as "● Running", without a tinted pill:
  * each kind of status has its own shape, and the glyph and the word keep the
- * word's color, never color alone. Pass the word to show, for example
+ * word's color (a good word is Ink), never color alone. Pass the word to show, for example
  * `statusWords.server[s.status]`. `label` shows other words in its place, with
  * the status's look: "Expires Mar 12, 2027" for an issued certificate.
  */

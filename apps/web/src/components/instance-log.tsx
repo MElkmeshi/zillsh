@@ -56,9 +56,12 @@ const levelChoices: { value: Level; label: string }[] = [
   { value: "error", label: "Errors only" },
 ];
 
-/** Each level's own color, for its word: Odoo's terminal colors, in the dashboard's tokens. */
+/**
+ * Each level's own color, for its word: Odoo's terminal colors, in the dashboard's tokens.
+ * DEBUG is Ink 2: the green primary would make it INFO's color, and the chart blue fails as text on Rail.
+ */
 const wordColor: Record<Level, string> = {
-  debug: "text-primary",
+  debug: "text-muted-foreground",
   info: "text-status-good-text",
   warning: "text-status-warning-text",
   error: "text-status-critical-text",

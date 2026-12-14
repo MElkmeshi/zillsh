@@ -92,7 +92,7 @@ test("each level's word has its own color, error lines are tinted, and a traceba
   expect(lines.map((line) => line.dataset.level)).toEqual(["debug", "info", "warning", "error", "error"]);
   const word = (index: number) => lines[index].querySelector("span")!;
   expect([0, 1, 2, 3].map((index) => [word(index).textContent, word(index).className.match(/text-[\w-]+$/)?.[0]])).toEqual([
-    ["DEBUG", "text-primary"],
+    ["DEBUG", "text-muted-foreground"],
     ["INFO", "text-status-good-text"],
     ["WARNING", "text-status-warning-text"],
     ["ERROR", "text-status-critical-text"],

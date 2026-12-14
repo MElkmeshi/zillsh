@@ -10,6 +10,9 @@ test("a reading: the bar is filled to its share, which it says in words, with th
   expect(meter.getAttribute("aria-valuenow")).toBe("9.33");
   expect(meter.getAttribute("aria-valuetext")).toBe("9.3 %, 191 MB of 2 GB");
   expect((meter.firstElementChild as HTMLElement).style.width).toBe("9.33%");
+  // The data color, not the green primary, which reads as "fine" (the owner, 2026-12-14).
+  expect((meter.firstElementChild as HTMLElement).className).toContain("bg-chart-1");
+  expect((meter.firstElementChild as HTMLElement).className).not.toContain("bg-primary");
   expect(document.querySelector("[data-usage-bar]")!.getAttribute("title")).toBe("191 MB of 2 GB");
   expect(screen.getByText("9.3 %")).toBeDefined();
 });
