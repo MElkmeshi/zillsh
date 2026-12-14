@@ -1,42 +1,44 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { FormSection } from "@/components/kit/form-section";
+import { BackupStorages } from "@/components/backup-storages";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
-import { StorageSettings } from "@/components/storage-settings";
 import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
+import { canManageStorages } from "@/lib/roles";
 
-export const metadata: Metadata = { title: "Backup storage" };
+export const metadata: Metadata = { title: "Backup storages" };
 
-export default function BackupStoragePage({ params }: PageProps<"/teams/[teamId]/settings/backup-storage">) {
+type Props = Pick<PageProps<"/teams/[teamId]/settings/backup-storage">, "params">;
+
+export default function BackupStoragesPage({ params }: Props) {
   return (
     <Suspense fallback={<SectionSkeleton />}>
-      <BackupStorage params={params} />
+      <Storages params={params} />
     </Suspense>
   );
 }
 
-async function BackupStorage({ params }: Pick<PageProps<"/teams/[teamId]/settings/backup-storage">, "params">) {
+async function Storages({ params }: Props) {
   const team = await getTeam((await params).teamId);
-  // Not found while the team has no backup storage yet.
-  const { data: storage = null } = await serverApi((await cookies()).toString()).GET(
-    "/teams/{teamId}/backup-storage",
-    { params: { path: { teamId: team.id } } },
-  );
-  if (team.role === "owner") return <StorageSettings teamId={team.id} storage={storage} />;
+  const manage = canManageStorages(team.role);
+  const client = serverApi((await cookies()).toString());
+  const [storages, servers] = await Promise.all([
+    client.GET("/teams/{teamId}/backup-storages", { params: { path: { teamId: team.id } } }),
+    // A new server folder goes on one of the team's ready servers.
+    manage
+      ? client.GET("/teams/{teamId}/servers", {
+          params: { path: { teamId: team.id }, query: { status: "ready", limit: 100 } },
+        })
+      : undefined,
+  ]);
+  if (!storages.data) throw new Error(`GET backup-storages answered ${storages.response.status}`);
   return (
-    <FormSection title="S3-compatible storage" description="Only owners can change where backups go.">
-      <p>
-        {storage ? (
-          <>
-            Backups go to <span className="font-mono">{storage.bucket}</span> at{" "}
-            <span className="font-mono">{storage.endpoint}</span>.
-          </>
-        ) : (
-          "No storage is set, so there are no backups yet."
-        )}
-      </p>
-    </FormSection>
+    <BackupStorages
+      teamId={team.id}
+      manage={manage}
+      storages={storages.data}
+      servers={servers?.data?.map(({ id, name }) => ({ id, name })) ?? []}
+    />
   );
 }

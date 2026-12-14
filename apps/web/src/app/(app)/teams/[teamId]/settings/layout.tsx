@@ -26,7 +26,7 @@ async function TeamRecord({
       tabs={[
         { label: "General", href: `${base}/general` },
         { label: "Members", href: `${base}/members` },
-        { label: "Backup storage", href: `${base}/backup-storage` },
+        { label: "Backup storages", href: `${base}/backup-storage` },
         { label: "Notifications", href: `${base}/notifications` },
       ]}
     >
