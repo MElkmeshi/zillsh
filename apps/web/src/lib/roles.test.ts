@@ -3,6 +3,7 @@ import {
   canBackUp,
   canChangeSettings,
   canManageInstances,
+  canManageStorages,
   canOpenShell,
   canRemoveInstance,
   canRestore,
@@ -36,4 +37,8 @@ test("a shell: everyone off production, developers not on it", () => {
 
 test("odoo.conf and requirements.txt: owners and admins change them, production included; developers read them", () => {
   expect(who(canChangeSettings)).toEqual(["owner", "admin"]);
+});
+
+test("backup storages: owners and admins add, change and remove them, and pick an instance's; developers read them", () => {
+  expect(who(canManageStorages)).toEqual(["owner", "admin"]);
 });

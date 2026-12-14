@@ -26,6 +26,8 @@ export type ConfirmDialogProps = {
   typeToConfirm?: string;
   /** Choices to make before confirming, between the description and the typed name (a removal's boxes). */
   children?: ReactNode;
+  /** Keeps confirming disabled, while a choice it needs isn't made yet ("Delete its 3 backups too"). */
+  disabled?: boolean;
   /** 512px instead of 448px, for a dialog with choices. */
   wide?: boolean;
   /**
@@ -54,6 +56,7 @@ export function ConfirmDialog({
   destructive = false,
   typeToConfirm,
   children,
+  disabled = false,
   wide = false,
   onConfirm,
   trigger,
@@ -133,7 +136,7 @@ export function ConfirmDialog({
           <Button
             type="button"
             variant={destructive ? "destructive" : "default"}
-            disabled={!matches || pending}
+            disabled={!matches || disabled || pending}
             onClick={confirm}
           >
             {confirmLabel}

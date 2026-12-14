@@ -37,6 +37,8 @@ const expected: Record<string, { tone: string; shape: string }> = {
   "private address": { tone: "warning", shape: "attention" },
   "check failed": { tone: "warning", shape: "attention" },
   checking: { tone: "neutral", shape: "busy" },
+  "setting up": { tone: "warning", shape: "busy" },
+  untested: { tone: "warning", shape: "attention" },
 };
 
 /** "Backing up" from "backing up": words show capitalized, as statusWords has them. */
