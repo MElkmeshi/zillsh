@@ -73,9 +73,10 @@ The light theme, with its dark pair. Names are the roles; the CSS variables keep
 | Ink 3 | `#8C92A0` | `#6B717D` | Placeholders, disabled, tertiary meta |
 | Hover | `#F0F1F4` | `#1A1D24` | Row and item hover |
 | Green | `#13704C` | `#4DB586` | The primary button, focus rings, the selected item's marker, links |
-| Selected | `#EEF0FF` | `#1E2140` | A selected row or nav item |
+| Selected | `#E7F6ED` | `#16291F` | A selected row or nav item |
 
 - **Green replaced indigo (`#4338CA`, dark `#8B93F8`) on 2026-12-14 (owner, [T-097](../../tasks/T-097-web-primary-green.md)).** The dark pair is the same hue, lighter. Each meets 4.5:1 with its foreground (white; `#111318`) and as text on Paper, Rail, Hover and Selected.
+- **Selected is tinted on the green's hue since 2026-12-14** (owner, [T-098](../../tasks/T-098-web-green-leftovers.md)), in place of indigo's `#EEF0FF` and `#1E2140`. Ink, Ink 2 and the green meet 4.5:1 on it in both themes.
 - **Green appears only:**
   - on the one primary button of a page or dialog
   - on focus rings
@@ -123,7 +124,8 @@ Inter, with tabular numbers wherever numbers line up (lists, stats, sizes, times
 ## Status
 
 - **A status is a glyph and a plain word,** such as "● Running", with no tinted pill. This applies in lists, the record header, the Overview and ⌘K. Tags (Production, Enterprise) keep their tinted pills (see the kit).
-- **Each word keeps today's color,** from `toneOf` in `apps/web/src/components/kit/status-pill.tsx`. Only the shapes are new, and they differ, so a status never depends on color:
+- **A good word is Ink, its glyph green** (owner, 2026-12-14, [T-098](../../tasks/T-098-web-green-leftovers.md)). In green, "Running" and "Succeeded" read as one more link beside the green primary.
+- **Every other word keeps today's color,** from `toneOf` in `apps/web/src/components/kit/status-pill.tsx`. Only the shapes are new, and they differ, so a status never depends on color:
 
 | Words (today's tone) | Glyph, 14px |
 |---|---|

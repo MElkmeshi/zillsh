@@ -33,6 +33,8 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, li
 
 **Changed 2026-12-14 (owner):** point 2's one accent is green, `#13704C`, in place of indigo ([T-097](../tasks/T-097-web-primary-green.md)).
 
+**Changed 2026-12-14 (owner):** in point 5, a good status's word is Ink, not green; its glyph stays green, and the other words keep their colors ([T-098](../tasks/T-098-web-green-leftovers.md)).
+
 ## Consequences
 
 - **Decision 0004 is amended:**
