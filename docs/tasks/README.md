@@ -57,6 +57,13 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-097 The primary color is green, #13704c](T-097-web-primary-green.md) | web | T-094 |
 | [T-098 The green primary's leftovers](T-098-web-green-leftovers.md) | web | T-097 |
 
+## M20: releases and updates ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-099 Releases, the installer on the latest release, and the host updater](T-099-platform-releases-and-updater.md) | platform | |
+
+
 ## M15: a compact dashboard
 
 From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).
@@ -135,7 +142,7 @@ Done: T-062's full browser suite passed 45 of 45 in 30 minutes. Lean mode: one a
 | [T-061 Instance settings in the API, and the job that applies them](T-061-instance-settings-api.md) | api | T-060 |
 | [T-062 Odoo configuration and Python packages in the instance's Settings tab](T-062-web-instance-settings.md) | web | T-061 |
 
-## M9: releases and updates (on hold)
+## M9: releases and updates (dropped: replaced by M20, [decision 0012](../decisions/0012-owner-batch-2026-12-14.md))
 
 On hold since 2026-12-09: the owner rejected this design (see the roadmap's "On hold: M9"). These task files get rewritten before any work starts.
 

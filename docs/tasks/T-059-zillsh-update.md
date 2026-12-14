@@ -2,7 +2,7 @@
 id: T-059
 title: Installs on released images, and `zillsh update`
 area: platform
-status: todo
+status: done
 depends_on: [T-057, T-058]
 ---
 
@@ -78,3 +78,5 @@ New installs take the latest release's images instead of building, and `sudo zil
 - Restoring a backup automatically on failure. The steps are printed, not run.
 
 ## Notes
+
+**Dropped on 2026-12-14, not built:** decision 0012 replaced this design (no images, no `zillsh update`). M20's T-099 to T-101 do the work instead.

@@ -2,7 +2,7 @@
 id: T-057
 title: Release CI, images on GHCR and the changelog
 area: platform
-status: todo
+status: done
 depends_on: [T-056]
 ---
 
@@ -53,3 +53,5 @@ Pushing a tag `vX.Y.Z` makes GitHub run the checks, build the API and dashboard 
 - Signing images.
 
 ## Notes
+
+**Dropped on 2026-12-14, not built:** decision 0012 replaced this design (no images, no `zillsh update`). M20's T-099 to T-101 do the work instead.

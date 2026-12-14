@@ -2,7 +2,7 @@
 id: T-058
 title: The running version and the update notice
 area: api
-status: todo
+status: done
 depends_on: [T-057]
 ---
 
@@ -60,3 +60,5 @@ The owner allows this task to edit `apps/web/`.
 - Email about updates.
 
 ## Notes
+
+**Dropped on 2026-12-14, not built:** decision 0012 replaced this design (no images, no `zillsh update`). M20's T-099 to T-101 do the work instead.
