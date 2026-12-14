@@ -30,6 +30,18 @@ M20's API part ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md), M2
   - Owners and admins of any team see that an update exists.
   - Only the first account may ask for one (decision 0012, M20 point 4).
 
+### What T-099 built, for the API
+
+- **The environment:** `ZILL_UPDATE_DIR=/var/lib/zillsh/update` and `ZILL_REPO_URL`, in both modes' env files and passed by `compose.prod.yml`. Empty or unset means there is no updater: Docker without the installer, or development.
+- **The folder** is `root:zillsh 0770`. The API's container joins the `zillsh` group (`group_add`); natively the API runs as `zillsh`.
+- **Writing the request:** write `request.json` whole to a temp name in the folder, then rename it. The path unit fires as soon as the name exists. The updater reads only `version`.
+- **`status.json`:** one line, fields in this order: `state`, `version`, `from`, `startedAt`, `finishedAt`, `message`.
+  - Empty fields are `null`, and `finishedAt` is `null` while running.
+  - Times are `YYYY-MM-DDTHH:MM:SSZ`.
+  - It stays after an update ends, and the next update replaces it.
+- **The running version:** `/health` has none. Use build-info's version (About's), which is the root `package.json`'s.
+  - The installed ref, `ZILL_REF`, is in the root-owned env file, not the API's environment.
+
 ## Deliverables
 
 1. **The check:**
