@@ -52,8 +52,10 @@ Details: [architecture overview](docs/architecture/overview.md) and [what a mana
 On a fresh Ubuntu 24.04 or 26.04 server:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash
+curl -fsSL https://zill.sh/install.sh | sudo bash
 ```
+
+`zill.sh/install.sh` redirects to [`install.sh`](install.sh) on this repository's `main` branch.
 
 It asks a few questions: with Docker or without, a domain for HTTPS, and whether this server may run Odoo instances too. Then it starts Zillsh and prints a one-time link that creates the first account. Odoo itself runs on the servers you add in the dashboard, which can include this one.
 
@@ -88,7 +90,7 @@ Each question has a flag, for unattended installs. Without a terminal, as in clo
 | `--repo <git URL>`, `--ref <branch or tag>` | Where the code comes from: `https://github.com/herawais/zillsh.git` and `main` by default |
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh \
+curl -fsSL https://zill.sh/install.sh \
   | sudo bash -s -- --yes --domain zill.example.com --proxy nginx --email you@example.com
 ```
 

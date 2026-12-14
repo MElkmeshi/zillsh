@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The Zillsh installer: takes a fresh Ubuntu 24.04 or 26.04 server to a running Zillsh.
 #
-#   curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash
+#   curl -fsSL https://zill.sh/install.sh | sudo bash
+#
+# zill.sh/install.sh is a redirect (Cloudflare) to this file on main.
 #
 # It asks how to install (with Docker, or without: decision 0005), then for a
 # domain (or else the address people use), a proxy, an email, and whether a team

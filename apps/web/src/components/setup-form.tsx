@@ -14,8 +14,9 @@ import { api } from "@/lib/api/client";
 // How to get a new setup link (decision 0002). With Docker, the API's CLI in its
 // container. Without Docker (decision 0005), running the installer again, which
 // prints a fresh link while no account exists (T-073). The installer is install.sh
-// at the root of the repository its --repo flag defaults to (T-051).
-const RUN_INSTALLER = "curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash";
+// at the root of the repository its --repo flag defaults to (T-051); zill.sh/install.sh
+// redirects to it on main.
+const RUN_INSTALLER = "curl -fsSL https://zill.sh/install.sh | sudo bash";
 const NEW_LINK = "sudo docker compose -f /opt/zillsh/compose.prod.yml exec api node dist/cli.js setup-token";
 
 /**
