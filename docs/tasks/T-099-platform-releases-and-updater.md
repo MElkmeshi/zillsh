@@ -2,7 +2,7 @@
 id: T-099
 title: Releases, the installer on the latest release, and the host updater
 area: platform
-status: todo
+status: done
 depends_on: []
 ---
 
@@ -91,3 +91,128 @@ M20's platform part ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md
 - CI and prebuilt images.
 
 ## Notes
+
+**Done, 2026-12-14.** What was built, the choices made, and what T-100 needs.
+
+### How it works
+
+- **The release lookup** happens early in `main`, after the refusals that need no network: `parse_args`, `check_host`, the mode refusals, and a first run's `--database-url` login. Without `--ref`, `git ls-remote --tags --refs` lists the tags, and `sort -V` picks the newest `vX.Y.Z`. With no tag yet, it says "<repo> has no release yet: installing main."
+- **The hand-off to the release's own installer.** The installer shallow-clones the ref into a root temp folder and takes its `install.sh`.
+  - When that file differs from the running script, the installer runs it with the same arguments plus `--ref`, with `ZILLSH_RELEASE_INSTALLER=<ref>` set as the loop guard, and exits with its status.
+  - Under `curl | bash` the running script can't be compared, so it always hands off once.
+  - Questions are asked only after the hand-off, so only once.
+- **Later runs take the repository from `ZILL_REPO_URL`** in the root-owned env file. They no longer take it from the checkout's `origin`, which without Docker is `zillsh`'s. An install made before this task falls back to that origin.
+- **The recorded ref** is `ZILL_REF` in the env file: `/opt/zillsh/.env`, or `/etc/zillsh/zillsh.env` without Docker. It's root's, not a file in `zillsh`'s home, which `zillsh` could change.
+  - It's written at go-live, just before the new code starts.
+  - The updater reads it as the running version, and as the marker that migrations may have run.
+  - `--help` prints "Installed here: <ref>".
+- **A failed build leaves the running version running:**
+  - **With Docker:** `compose build` runs first and `up -d --wait` only after it. A failed build checks `/opt/zillsh` back out at the commit that was running.
+  - **Without Docker:** a later run clones into `/opt/zillsh.new` as `zillsh` and builds there. `pnpm` and the Next/Nest builds are relocatable; the Dockerfiles already build in one folder and run from another.
+    - Once built: `/opt/zillsh` moves to `/opt/zillsh.old`, the new folder moves into its place, the units restart, and `.old` is deleted.
+    - A failed build deletes `/opt/zillsh.new` and never touches the units.
+    - I chose this over "go back and rebuild": nothing that runs is touched until a build has succeeded, and nothing needs rebuilding.
+- **The updater** is `/usr/local/lib/zillsh/update`: a copy of the installed release's `install.sh`, which runs its updater branch when it is started from that path. Every run of the installer reinstalls it, along with the units.
+  - It reuses the installer's own functions. To update, it runs `main --yes --ref vX.Y.Z`, which hands off to that release's installer fetched into a root temp clone. So root never runs code from the `zillsh`-owned checkout.
+  - `zillsh-update.service`: `Type=oneshot`, as root, `TimeoutStartSec=2h`, with no `[Install]` section, so it's static.
+  - `zillsh-update.path`: `PathExists=/var/lib/zillsh/update/request.json`. It's enabled and active in both modes.
+- **The update folder** is `/var/lib/zillsh/update`, `root:zillsh 0770`, in both modes:
+  - **With Docker:** the installer makes a system group `zillsh` on the host. The API's container gets the folder bind-mounted at the same path, and joins that group through `group_add: ${ZILL_UPDATE_GID}`.
+  - **Without Docker:** the API runs as `zillsh`.
+  - **Backups** go to `/var/lib/zillsh/backups`, `root:root 0700`.
+  - **Without Docker, `zillsh`'s home `/var/lib/zillsh`** is now `root:zillsh 1770`; it was `zillsh 0750`. With the sticky bit, `zillsh` can't rename or replace root's `update` and `backups`. The installer remakes either one when it isn't a real directory of root's, without following links.
+- **What the updater trusts:**
+  - It works inside the folder by name, after checking that the folder is `0 zillsh 770`.
+  - It reads at most 4 KiB of the request, with a 5 s timeout so a FIFO can't block it, then deletes the request before doing anything else.
+  - It takes only `"version": "vX.Y.Z"` from the request, by pattern. That version must be newer than the running one (`sort -V`) and be a tag of `ZILL_REPO_URL`, checked with `git ls-remote` under a 120 s timeout.
+  - It never takes a path, command or URL from the request.
+  - `status.json` is written to a temp name and renamed over the old one. Its messages hold no secret, no request text and no repository URL, since a URL could carry credentials.
+  - A failure it reports exits 0, so systemd's start limit never blocks the path unit.
+  - `installer --yes --ref` gets its output appended to `/var/log/zillsh-install.log`. Each status line also goes to the journal and that log.
+- **The backup** goes to `/var/lib/zillsh/backups/zillsh-<from>-<UTC yyyymmddThhmmssZ>.dump`, as `pg_dump -Fc`:
+  - **With Docker:** `compose exec -T postgres pg_dump -U zill -d zill -Fc`.
+  - **The installer's cluster:** `runuser -u postgres -- pg_dump --cluster 18/zillsh -Fc zill`.
+  - **`--database-url`:** PGDG's `postgresql-client-18`, which own-database installs now get, with the URL turned into `PG*` variables by `python3 -I` and never put on a command line.
+  - A failed dump leaves no file, and the update stops with "nothing was changed".
+- **Health:** after the installer exits 0, the updater checks `http://127.0.0.1:3000/api/health`, which the dashboard forwards to the API's `/health`. It gets 30 tries.
+- **Outcomes:**
+  - **Success:** `succeeded`, naming the backup.
+  - **`ZILL_REF` already moved to the new version** (after go-live, so migrations may have run): `failed`, with "…To go back, restore /var/lib/zillsh/backups/<file> and install <from>…".
+  - **Otherwise:** `failed`, with "…failed before anything changed: <from> still runs…".
+- **I also changed:**
+  - `--ref` and `--repo` refuse an empty value or a flag as their value.
+  - The pnpm version read from `package.json` is checked against `X.Y.Z` before root's `npm` installs it.
+- **`scripts/release.sh`** also refuses a version that doesn't come after the latest `vX.Y.Z` tag, and an empty `[Unreleased]` section.
+- **Case 9** now shellchecks `scripts/release.sh` too.
+- **Case 18 now expects PGDG's `postgresql-client-18`** and still no PostgreSQL server or cluster.
+
+### The files, as built (decision 0012 point 5)
+
+- **`request.json`**, which the API writes: `{"version": "vX.Y.Z", "requestedBy": "<user id>", "requestedAt": "<ISO time>"}`. The updater reads only `version`.
+- **`status.json`**, which the updater writes: one line, fields in this order, `null` when empty, `finishedAt` `null` while `running`, times as `YYYY-MM-DDTHH:MM:SSZ`. From case 22:
+
+  ```json
+  {"state":"failed","version":null,"from":"v0.10.0","startedAt":"2026-12-14T17:51:43Z","finishedAt":"2026-12-14T17:51:43Z","message":"The request names no version of the form vX.Y.Z. Nothing was changed."}
+  {"state":"failed","version":"v9.9.9","from":"v0.10.0","startedAt":"2026-12-14T17:51:43Z","finishedAt":"2026-12-14T17:51:43Z","message":"v9.9.9 is not a release of Zillsh's repository. Nothing was changed."}
+  {"state":"failed","version":"v0.9.0","from":"v0.10.0","startedAt":"2026-12-14T17:51:43Z","finishedAt":"2026-12-14T17:51:43Z","message":"v0.9.0 is not newer than v0.10.0, which runs here. Nothing was changed."}
+  {"state":"failed","version":"v0.11.0","from":"v0.10.0","startedAt":"2026-12-14T17:51:44Z","finishedAt":"2026-12-14T17:52:19Z","message":"The update to v0.11.0 failed before anything changed: v0.10.0 still runs. The details are in /var/log/zillsh-install.log."}
+  {"state":"succeeded","version":"v0.12.0","from":"v0.10.0","startedAt":"2026-12-14T17:52:21Z","finishedAt":"2026-12-14T17:54:03Z","message":"Updated from v0.10.0 to v0.12.0. Zillsh's database as it was is in /var/lib/zillsh/backups/zillsh-v0.10.0-20261214T175221Z.dump."}
+  ```
+
+  Other messages: "Checking vX.Y.Z." and "Backing up…" / "Updating from A to B…" while `running`; "Zillsh's installation here is incomplete…"; "Could not reach Zillsh's repository to check vX.Y.Z…"; "Could not back up Zillsh's database, so nothing was changed…".
+
+### For T-100
+
+- **Environment:** `ZILL_UPDATE_DIR` (`/var/lib/zillsh/update`; empty or unset means no updater, as with Docker without the installer, or in development) and `ZILL_REPO_URL`. Both are in the env file and passed by `compose.prod.yml`. `ZILL_UPDATE_GID` is only for compose's `group_add`.
+- **Writing the request:** write it whole, to a temp name in the folder, then rename it to `request.json`. The path unit fires as soon as the name exists.
+- **The status:** `status.json` stays after an update finishes. The next request replaces it, and the updater writes `running` within a second of starting.
+- **The running version:** `/health` carries none. Use `build-info.json`'s version (About), which is the root `package.json`'s. `ZILL_REF` is not passed to the API's container.
+- **Tags:** the API can list the releases with `git ls-remote --tags --refs $ZILL_REPO_URL`.
+
+### Tests (installer-test.sh, run once at the end)
+
+| Case | Result | Time |
+|---|---|---|
+| 9 shellcheck | pass, and clean again on `c58415c` | 3 s |
+| 3 refusals before anything changes | pass | 4 s |
+| 1 Docker, cold | pass | 810 s |
+| 22 releases and the updater, Docker | pass, all 37 checks | 298 s |
+| 17 native | pass | 1008 s; about 9 min of it was slow downloads of ansible-core's Python and rclone |
+| 18 native, own PostgreSQL | first run: 1 FAIL (below); rerun after the fix: pass | 337 s, then 293 s |
+| 23 releases and the updater, native | pass, all 36 checks | 655 s |
+
+- **Case 18:** "and changes nothing" failed after a wrong `--database-url`. The release lookup had installed git and written the log before the release's installer tried the URL. Fixed in `c58415c`, which tries a first run's `--database-url` before the lookup. Case 18 alone, rerun on `c58415c`: pass, all 17 checks, 293 s. The other cases ran on `794f62d`; the fix adds only that check, for a first run with `--mode native` and `--database-url`, which no other case passes.
+- **Case 22:**
+  - With no tag, it installs main.
+  - With `v0.9.0` and `v0.10.0`, it picks `v0.10.0`.
+  - Junk, `v9.9.9` and `v0.9.0` fail and change nothing.
+  - `v0.11.0`, whose API doesn't compile, fails with the same API container and `v0.10.0` answering.
+  - `v0.12.0` succeeds: `/api/health` is 200, About says 0.12.0, and the backup is a PGDMP archive.
+- **Case 23:** the same, without Docker, installing with `--ref v0.10.0`. `zillsh-api`'s invocation id is unchanged after the failed build, and `/opt/zillsh.new` is gone.
+
+### `scripts/release.sh`, in a scratch clone
+
+The clone was in the scratchpad, never in this repository's history:
+
+```
+$ scripts/release.sh 0.2.0                # on platform/T-099-…
+Error: Releases are cut on main: switch to it first. Nothing was changed.     (exit 1)
+$ git checkout -b main
+$ scripts/release.sh 1.2 | v1.2.3 | 01.2.3 | 1.2.3-rc.1
+Error: 1.2 is not a version X.Y.Z (SemVer, without a pre-release or a build). Nothing was changed.   (each exit 1)
+$ printf x >>README.md; scripts/release.sh 0.2.0
+Error: The working tree has changes: commit or stash them first. Nothing was changed.   (exit 1)
+$ scripts/release.sh 0.2.0
+Made the commit "Release v0.2.0" on main and the tag v0.2.0, here only. Push both with:
+
+  git push --atomic origin main v0.2.0
+$ git show --stat HEAD   → "Release v0.2.0": CHANGELOG.md, package.json, apps/api/package.json, apps/web/package.json
+$ git cat-file -t v0.2.0 → tag (annotated)
+$ CHANGELOG.md            → "## [Unreleased]" then "## [0.2.0] - 2026-12-14"
+$ scripts/release.sh 0.2.0
+Error: The tag v0.2.0 exists already. Nothing was changed.
+$ scripts/release.sh 0.1.9
+Error: v0.1.9 does not come after v0.2.0, the latest release. Nothing was changed.
+$ scripts/release.sh 0.3.0
+Error: CHANGELOG.md's [Unreleased] section is empty, or missing: say what v0.3.0 brings first. Nothing was changed.
+```

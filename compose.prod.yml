@@ -21,6 +21,18 @@ services:
       ZILL_PUBLIC_URL: ${ZILL_PUBLIC_URL:?ZILL_PUBLIC_URL is required, see .env.example}
       # How Zillsh is installed, for the About page: a native install's unit says native.
       ZILL_MODE: docker
+      # The updater (decision 0012), which install.sh sets up: the API asks it for
+      # an update by writing request.json in this folder, mounted below, and reads
+      # its status.json there. Empty without the installer.
+      ZILL_UPDATE_DIR: ${ZILL_UPDATE_DIR:-}
+      # The repository whose tags vX.Y.Z are Zillsh's releases.
+      ZILL_REPO_URL: ${ZILL_REPO_URL:-https://github.com/herawais/zillsh.git}
+    volumes:
+      - /var/lib/zillsh/update:/var/lib/zillsh/update
+    # The folder is root's and the host's zillsh group's: the API joins that group
+    # (ZILL_UPDATE_GID, which the installer writes). Without it, its own group.
+    group_add:
+      - ${ZILL_UPDATE_GID:-node}
     # Reaps the SSH processes Ansible leaves behind.
     init: true
     # "This server" (install.sh --this-server): the machine Zillsh runs on,
