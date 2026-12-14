@@ -51,7 +51,7 @@ apps/web/
    │  ├─ (app)/          pages that need a session, beside the sidebar and under the top bar
    │  │  ├─ page.tsx     opens the team used last (lib/last-team.ts), or the first; with none, asks to create one
    │  │  ├─ about/       About Zillsh outside a team; /teams/[teamId]/about is the same in a team, with its counts
-   │  │  └─ teams/       /teams (the teams list), /teams/new, and /teams/[teamId]/ with instances/ (the list, new, and each instance's tabs), servers/, activity/, settings/ (General, Members, Backup storages, Notifications) and about/
+   │  │  └─ teams/       /teams (the teams list), /teams/new, and /teams/[teamId]/ with setup/ (a new team's step 2), instances/ (the list, new, and each instance's tabs), servers/, activity/, settings/ (General, Members, Backup storages, Notifications) and about/
    │  ├─ (auth)/         /login, /setup and /invite/[token], narrow and centered on Rail, without the sidebar
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
@@ -75,6 +75,7 @@ apps/web/
    │  ├─ instance-log.tsx  the Logs tab's log viewer: follow, search, the level filter, error jumps, Load older, wrap and download; lib/odoo-log.ts reads the levels
    │  ├─ instance-settings.tsx  the Settings tab: instance-general.tsx, instance-backup-storage.tsx (the storage it backs up to), then a settings-file.tsx each for odoo.conf and requirements.txt, with settings-history.tsx
    │  ├─ notification-settings.tsx  the team's Settings → Notifications: its destinations, added and edited in destination-dialog.tsx
+   │  ├─ new-team.tsx    a new team's step 1: its name, and team-domain.tsx's domain and certificates (Settings → General's too); team-setup.tsx is step 2, invite links and destinations
    │  ├─ about.tsx       the About page: the version line and whether a newer release exists, Update for the first account and its banner while it runs, links, system info and Copy, credits, the licenses; lib/about.ts has its words, lib/about-server.ts its data
    │  └─ ui/             shadcn/ui components
    ├─ hooks/             use-api-call.ts, use-hydrated.ts, use-dirty-form.ts, use-run-log.ts (a run's log, followed to its end)

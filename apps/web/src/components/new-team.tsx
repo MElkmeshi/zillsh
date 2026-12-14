@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
 import { FormPage } from "@/components/kit/form-page";
+import { domainBody, NO_DOMAIN, TeamDomainSection, type Tls } from "@/components/team-domain";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,11 @@ import { useApiCall } from "@/hooks/use-api-call";
 import { useDirtyForm } from "@/hooks/use-dirty-form";
 import { api } from "@/lib/api/client";
 
-/** Creates a team, owned by the user, and opens it. `first` for someone in no team yet. */
+/**
+ * Step 1 of a new team: its name, and its domain and certificates, created in one
+ * request, owned by the user. Then step 2 (TeamSetup) opens. `first` for someone
+ * in no team yet.
+ */
 export function NewTeam({ first = false }: { first?: boolean }) {
   return (
     <FormPage
@@ -20,8 +25,8 @@ export function NewTeam({ first = false }: { first?: boolean }) {
       title={first ? "Create your first team" : "New team"}
       description={
         first
-          ? "Servers and instances belong to a team. You can invite others to it later."
-          : "You become its owner, and can invite others to it."
+          ? "Servers and instances belong to a team. Next, you can invite others to it."
+          : "You become its owner. Next, you can invite others to it."
       }
     >
       <NewTeamForm />
@@ -35,14 +40,16 @@ function NewTeamForm() {
   const id = useId();
   const { formRef, dirty } = useDirtyForm();
   const { pending, error, run } = useApiCall();
+  const [tls, setTls] = useState<Tls>(NO_DOMAIN.tls);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name"));
+    const data = new FormData(event.currentTarget);
+    const body = { name: String(data.get("name")), ...domainBody(data, tls) };
     run(
-      () => api.POST("/teams", { body: { name } }),
+      () => api.POST("/teams", { body }),
       (team) => {
-        router.push(`/teams/${team.id}`);
+        router.push(`/teams/${team.id}/setup`);
         router.refresh(); // the team switcher lists the new team
       },
     );
@@ -61,6 +68,7 @@ function NewTeamForm() {
           <Input id={`${id}-name`} name="name" required maxLength={64} />
         </Field>
       </FormSection>
+      <TeamDomainSection team={NO_DOMAIN} tls={tls} onTlsChange={setTls} />
       <FormFooter
         dirty={dirty}
         saving={pending}

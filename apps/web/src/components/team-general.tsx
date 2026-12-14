@@ -6,10 +6,10 @@ import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { DangerZone } from "@/components/kit/danger-zone";
 import { FormFooter, FormNote } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
+import { domainBody, TeamDomainSection } from "@/components/team-domain";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApiCall } from "@/hooks/use-api-call";
 import { useDirtyForm } from "@/hooks/use-dirty-form";
 import { api } from "@/lib/api/client";
@@ -34,16 +34,7 @@ export function TeamGeneral({ team, canEdit }: { team: Team; canEdit: boolean })
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const baseDomain = String(data.get("baseDomain") ?? "").trim();
-    const body = {
-      name: String(data.get("name")),
-      // Without a base domain there is nothing to certify yet.
-      ...(baseDomain && {
-        baseDomain,
-        tls,
-        ...(tls === "letsencrypt" && { tlsEmail: String(data.get("tlsEmail")) }),
-      }),
-    };
+    const body = { name: String(data.get("name")), ...domainBody(data, tls) };
     setSaved(false);
     save.run(
       () => api.PATCH("/teams/{teamId}", { params, body }),
@@ -79,57 +70,7 @@ export function TeamGeneral({ team, canEdit }: { team: Team; canEdit: boolean })
             <Input id={`${id}-name`} name="name" defaultValue={team.name} required maxLength={64} disabled={!canEdit} />
           </Field>
         </FormSection>
-        <FormSection
-          title="Domain and certificates"
-          description={
-            <>
-              Each instance answers at &lt;name&gt;.&lt;base domain&gt;, unless it has a domain of its own. Those
-              names must resolve to the server the instance runs on, for example through a wildcard DNS record.
-            </>
-          }
-        >
-          <Field>
-            <FieldLabel htmlFor={`${id}-domain`}>Base domain</FieldLabel>
-            <Input
-              id={`${id}-domain`}
-              name="baseDomain"
-              defaultValue={team.baseDomain ?? ""}
-              placeholder="zill.example.com"
-              // Once set, it can change but not go away again (the API keeps it).
-              required={team.baseDomain !== null}
-              disabled={!canEdit}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-tls`}>Certificates</FieldLabel>
-            <NativeSelect
-              id={`${id}-tls`}
-              defaultValue={team.tls}
-              onChange={(event) => setTls(event.target.value as Team["tls"])}
-              disabled={!canEdit}
-            >
-              <NativeSelectOption value="none">None: plain HTTP</NativeSelectOption>
-              <NativeSelectOption value="letsencrypt">Let&apos;s Encrypt</NativeSelectOption>
-            </NativeSelect>
-          </Field>
-          {tls === "letsencrypt" && (
-            <Field>
-              <FieldLabel htmlFor={`${id}-email`}>Let&apos;s Encrypt email</FieldLabel>
-              <Input
-                id={`${id}-email`}
-                name="tlsEmail"
-                type="email"
-                defaultValue={team.tlsEmail ?? ""}
-                required
-                disabled={!canEdit}
-                aria-describedby={`${id}-email-hint`}
-              />
-              <FieldDescription id={`${id}-email-hint`}>
-                Let&apos;s Encrypt writes here about expiring certificates.
-              </FieldDescription>
-            </Field>
-          )}
-        </FormSection>
+        <TeamDomainSection team={team} tls={tls} onTlsChange={setTls} disabled={!canEdit} />
         {canEdit ? (
           <FormFooter dirty={dirty} saving={save.pending} onCancel={cancel} />
         ) : (
