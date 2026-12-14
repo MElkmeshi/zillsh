@@ -19,6 +19,7 @@ import {
   NO_UPDATER,
   refusal,
   type RequestFacts,
+  stale,
   statusOf,
   UpdateService,
   WAITING,
@@ -103,6 +104,8 @@ describe("Zillsh's update", () => {
       latest: 'v0.12.0',
       running: 'v0.11.0',
       version: 'v0.12.0',
+      // 30 minutes after the running status's start
+      now: new Date('2026-12-14T18:22:21Z'),
     };
     const finished = statusOf(JSON.parse(STATUS_LINES[2]));
     const running = statusOf(JSON.parse(STATUS_LINES[0]));
@@ -147,6 +150,17 @@ describe("Zillsh's update", () => {
       const waiting = refused({ waiting: true });
       expect(waiting).toBeInstanceOf(ConflictException);
       expect(waiting?.message).toBe(WAITING);
+    });
+
+    it('lets a running status block no longer than the updater may run: systemd stops it after 2 h', () => {
+      const later = (hours: number) =>
+        new Date(Date.parse('2026-12-14T17:52:21Z') + hours * 3_600_000);
+      expect(refused({ status: running, now: later(2.9) })).toBeInstanceOf(
+        ConflictException,
+      );
+      expect(refused({ status: running, now: later(3.1) })).toBeNull();
+      expect(stale(null, later(0))).toBe(true);
+      expect(stale('not a time', later(0))).toBe(true);
     });
 
     it('is 400 unless the version is the newest known release, and newer than the running one', () => {

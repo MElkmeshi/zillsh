@@ -74,6 +74,21 @@ export interface RequestFacts {
   running: string;
   /** The version asked for. */
   version: string;
+  /** Now, for how long a running update has run. */
+  now: Date;
+}
+
+/**
+ * Longer than the updater may run: systemd stops zillsh-update.service after
+ * 2 h (TimeoutStartSec), which leaves status.json saying running. Past this,
+ * the status no longer blocks a new request.
+ */
+export const UPDATE_STALE_MS = 3 * 60 * 60 * 1000;
+
+/** Whether a running update started too long ago to still be running, or when its start is unknown. */
+export function stale(startedAt: string | null, now: Date): boolean {
+  const started = startedAt === null ? NaN : Date.parse(startedAt);
+  return Number.isNaN(started) || now.getTime() - started > UPDATE_STALE_MS;
 }
 
 /** Why a request is refused, or null. The first account is asked first, so no one else learns more. */
@@ -84,7 +99,7 @@ export function refusal(facts: RequestFacts): HttpException | null {
       'Only the first account, the one setup made, may update Zillsh',
     );
   if (!facts.updatable) return new ConflictException(NO_UPDATER);
-  if (status?.state === 'running')
+  if (status?.state === 'running' && !stale(status.startedAt, facts.now))
     return new ConflictException(
       `An update${status.version ? ` to ${status.version}` : ''} is running: wait for it to end`,
     );
@@ -244,6 +259,7 @@ export class UpdateService implements OnApplicationBootstrap, OnModuleDestroy {
       latest: this.checked?.latest ?? null,
       running: `v${await this.running()}`,
       version,
+      now: new Date(),
     });
     if (refused || !dir) throw refused ?? new ConflictException(NO_UPDATER);
     const request = {
