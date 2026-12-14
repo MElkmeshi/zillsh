@@ -134,7 +134,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
 4. ~~A compact dashboard, like Linear (M15; owner, 2026-12-11).~~ Done.
-5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), ~~M17 domains~~ (done: T-083 to T-085, [decision 0009](decisions/0009-domains.md)), ~~M18 instance tools~~ (done: T-088 to T-090, [decision 0010](decisions/0010-instance-tools.md)), ~~T-095 local mirrors for the test server~~ (done: a full cache took a bootstrap from 498 s to 63 s and a first deploy from 1122 s to 176 s), ~~T-096 an About page~~ (done: version, commit and build date baked in, `GET /about`, licenses; the update button later), then M19 several backup storages ([decision 0011](decisions/0011-backup-storages.md); T-091 rclone in the control plane and T-092 SFTP backups with a server folder done, T-093 and T-094 to come), then T-097 the primary color becomes green #13704c (the owner, 2026-12-14).
+5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): ~~M16 fixes and quick wins~~ (done: T-081, T-082), ~~M17 domains~~ (done: T-083 to T-085, [decision 0009](decisions/0009-domains.md)), ~~M18 instance tools~~ (done: T-088 to T-090, [decision 0010](decisions/0010-instance-tools.md)), ~~T-095 local mirrors for the test server~~ (done: a full cache took a bootstrap from 498 s to 63 s and a first deploy from 1122 s to 176 s), ~~T-096 an About page~~ (done: version, commit and build date baked in, `GET /about`, licenses; the update button later), then M19 several backup storages ([decision 0011](decisions/0011-backup-storages.md); T-091 rclone in the control plane and T-092 SFTP backups with a server folder and T-093 the API and engine done, T-094 the dashboard to come), then T-097 the primary color becomes green #13704c (the owner, 2026-12-14).
 6. Cloud provider integrations, after a brainstorm.
 7. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
 8. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
@@ -286,6 +286,10 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **`infra/ansible/AGENTS.md`'s deploy timings** predate T-095's mirrors.
 - **A drop-in sshd refuses is reported with sshd's `\r\n` line ends** in `backup_folder`'s error message (T-092). Cosmetic.
 - **`backup_folder` hasn't run on 26.04** (OpenSSH 10). On 24.04 a `Match` in a drop-in ends with its file, so `sshd_config`'s global lines stay global (T-092).
+- **"This server" can't hold a server folder for other servers:** its address (`host.docker.internal` or `127.0.0.1`) isn't reachable from them (T-093).
+- **A changed SFTP host key can't be accepted in place.** It needs a small "trust the new key" action (T-093).
+- **A dead server holding a server folder can't be removed,** and neither can its storage: the same deadlock instances already have (T-093).
+- **A queued restore doesn't make its storage busy** for removal (T-093).
 - **T-096's untested parts:** installer cases 1 and 2 (Docker) gained a `/about` check that hasn't run, and the full layout walk now includes the two About pages. Both run with M19's full suite.
 - **The dashboard's own build info** (version, commit, date) is written but unused: the About page shows the API's (T-096).
 - **A dev stack that manages real servers** (the owner's) must blank `ZILL_ODOO_SOURCE_URL` and `ZILL_RELEASE_MIRROR` in `.env`, or its deploys on real servers fail reaching the mirror (T-095).

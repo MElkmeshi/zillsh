@@ -19,6 +19,24 @@ M19 as the owner sees it:
 
 - [Decision 0011](../decisions/0011-backup-storages.md).
 - **T-093's endpoints,** in `docs/api/openapi.json`. Regenerate the client types.
+- **What T-093 found, for the dashboard:**
+  - **The old endpoints are gone:** `GET` and `PUT …/backup-storage`. Until this task lands, today's Settings page answers 404.
+  - **A storage's `status`** is `untested`, `setting_up`, `ready`, `failed` or `removing`, and only `ready` takes backups.
+    - A server folder is `setting_up` while its `backup_folder` run goes: follow its `runId`, and the live event `changed` of kind `backup_storage`.
+    - An SFTP storage records its host key at its first successful `POST …/test`.
+  - **A removal's 409s carry a `code`:**
+    - `busy`
+    - `picked`, with `instances`
+    - `default`
+    - `has_backups`, with `backups`
+
+    The dialog shows them.
+  - **Downloads:** when `DownloadDto.streamed` is true, `database` and `filestore` are API paths (`…/backups/:id/files/:file`). Fetch them through the dashboard's `/api` with the session cookie, rather than as links to the storage.
+  - **New fields:**
+    - `BackupDto.storageId` and `storageName`
+    - `InstanceDetailDto.backupStorageId`, null when the instance follows the default
+    - `lastBackup.storage`, now the storage's name
+  - **A deploy spec to run with this task's suite:** `instance-tools.spec.ts`. T-093 changed its setup to `POST /backup-storages` but didn't run it.
 - **The M15 kit and its rules:** [decision 0007](../decisions/0007-compact-dashboard.md).
 - **Today's Settings page** for the team's backup storage, under `settings/backup-storage/`.
 
