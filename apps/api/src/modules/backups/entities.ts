@@ -5,44 +5,145 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
-  OneToOne,
-  PrimaryColumn,
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
 import { Instance } from '../instances/entities.js';
-import { Run } from '../servers/entities.js';
+import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import { User } from '../users/user.entity.js';
 
-/** One per team: where its backups go, and how many it keeps. */
+/** Where backups go (decision 0011): S3-compatible, any SFTP server, or a folder on one of the team's servers. */
+export const STORAGE_KINDS = ['s3', 'sftp', 'server_folder'] as const;
+export type StorageKind = (typeof STORAGE_KINDS)[number];
+
+/**
+ * Whether backups can go to a storage. `ready`: yes. `untested`: an SFTP
+ * storage whose host key Test connection hasn't recorded yet. `setting_up`
+ * and `removing`: a server folder whose backup_folder run (present or
+ * absent) is queued or running. `failed`: a server folder whose last
+ * backup_folder run failed; edit it to set it up again, or remove it.
+ */
+export const STORAGE_STATUSES = [
+  'untested',
+  'setting_up',
+  'ready',
+  'failed',
+  'removing',
+] as const;
+export type StorageStatus = (typeof STORAGE_STATUSES)[number];
+
+/** The SFTP user a server folder logs in as (backup_folder, playbook-contract.md). */
+export const FOLDER_USER = 'zillsh-backup';
+
+/** A team's place for backups, with its retention. A team has several, and at most one default. */
 @Entity('backup_storages')
+@Index(['teamId', 'name'], { unique: true })
+// At most one default per team, enforced by Postgres.
+@Index('UQ_backup_storages_default', ['teamId'], {
+  unique: true,
+  where: 'is_default',
+})
+// One folder per server: a server has one zillsh-backup user.
+@Index('UQ_backup_storages_server', ['serverId'], {
+  unique: true,
+  where: 'server_id IS NOT NULL',
+})
 export class BackupStorage {
-  @PrimaryColumn({ name: 'team_id', type: 'uuid' })
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'team_id' })
   teamId: string;
 
-  @OneToOne(() => Team, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Team, { onDelete: 'CASCADE', nullable: false })
   @JoinColumn({ name: 'team_id' })
   team: Relation<Team>;
 
-  @Column()
-  endpoint: string;
+  /** 1 to 60 characters, unique in the team. */
+  @Column({ type: 'varchar', length: 60 })
+  name: string;
 
-  @Column()
-  region: string;
+  @Column({ type: 'varchar', length: 16 })
+  kind: StorageKind;
 
-  @Column()
-  bucket: string;
+  /** Instances without a storage of their own back up here. */
+  @Column({ name: 'is_default', default: false })
+  isDefault: boolean;
 
+  @Column({ type: 'varchar', length: 16, default: 'ready' })
+  status: StorageStatus;
+
+  // s3: as before M19.
+  @Column({ type: 'varchar', nullable: true })
+  endpoint: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  region: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  bucket: string | null;
+
+  /** s3: backups' keys start with it. Empty for the others, whose path holds them. */
   @Column({ default: '' })
   prefix: string;
 
-  @Column({ name: 'access_key' })
-  accessKey: string;
+  @Column({ name: 'access_key', type: 'varchar', nullable: true })
+  accessKey: string | null;
 
   /** Encrypted with SecretBox. Never returned by the API. */
-  @Column({ name: 'secret_key', type: 'text' })
-  secretKey: string;
+  @Column({ name: 'secret_key', type: 'text', nullable: true })
+  secretKey: string | null;
+
+  // sftp: any SSH server. A server folder takes its server's address instead.
+  @Column({ type: 'varchar', length: 253, nullable: true })
+  host: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  port: number | null;
+
+  @Column({ name: 'sftp_user', type: 'varchar', length: 64, nullable: true })
+  user: string | null;
+
+  /** sftp: the folder backups go under. A server folder: backup_folder's result `path`, once it ran. */
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  path: string | null;
+
+  /** sftp: "<type> <key>", recorded by the first successful Test connection, checked on every use after. */
+  @Column({ name: 'host_key', type: 'text', nullable: true })
+  hostKey: string | null;
+
+  /** sftp and server folders: the storage's own ed25519 key, one authorized_keys line. */
+  @Column({ name: 'public_key', type: 'varchar', nullable: true })
+  publicKey: string | null;
+
+  /** Its private half. Encrypted with SecretBox. Never returned by the API. */
+  @Column({ name: 'private_key', type: 'text', nullable: true })
+  privateKey: string | null;
+
+  /** sftp only: logs in with it instead of the key when set. Encrypted with SecretBox. Never returned by the API. */
+  @Column({ type: 'text', nullable: true })
+  password: string | null;
+
+  // server_folder: a folder on one of the team's servers, never changed.
+  @Column({ name: 'server_id', type: 'uuid', nullable: true })
+  serverId: string | null;
+
+  // RESTRICT: a server can't be deleted while a folder of it is a storage.
+  @ManyToOne(() => Server, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'server_id' })
+  server: Relation<Server> | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  folder: string | null;
+
+  /** server_folder: its latest backup_folder run, present or absent. */
+  @Column({ name: 'run_id', type: 'uuid', nullable: true })
+  runId: string | null;
+
+  @ManyToOne(() => Run, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'run_id' })
+  run: Relation<Run> | null;
 
   @Column({ name: 'keep_daily', type: 'int', default: 7 })
   keepDaily: number;
@@ -52,13 +153,17 @@ export class BackupStorage {
 
   @Column({ name: 'keep_monthly', type: 'int', default: 3 })
   keepMonthly: number;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
 }
 
 export type BackupStatus = 'queued' | 'running' | 'success' | 'failed';
 
-/** A copy of an instance's database and filestore in the team's storage. */
+/** A copy of an instance's database and filestore in one of its team's storages. */
 @Entity('backups')
 @Index(['instanceId', 'createdAt'])
+@Index(['storageId'])
 export class Backup {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -87,10 +192,22 @@ export class Backup {
   @Column({ name: 'source_hostname' })
   sourceHostname: string;
 
+  /**
+   * The storage that holds it, for good (decision 0011, point 6). A storage
+   * is removed only once its backups are deleted, so this always leads
+   * somewhere.
+   */
+  @Column({ name: 'storage_id', type: 'uuid' })
+  storageId: string;
+
+  @ManyToOne(() => BackupStorage, { nullable: false })
+  @JoinColumn({ name: 'storage_id' })
+  storage: Relation<BackupStorage>;
+
   @Column({ type: 'varchar', length: 16 })
   kind: 'scheduled' | 'manual';
 
-  /** The objects are <key>/database.dump and <key>/filestore.tar.gz. */
+  /** The objects are <key>/database.dump and <key>/filestore.tar.gz, in the bucket or under the SFTP path. */
   @Column()
   key: string;
 
