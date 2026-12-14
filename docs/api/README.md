@@ -247,6 +247,51 @@ Each attention item has a `kind`, `details`, `since`, a dashboard `link`, and th
 | `packages` | Each package the API ships in production, `name`, `version` and `license`, by name, as its build listed them; empty without a build list, as in a test run. The dashboard adds its own packages from its build |
 | `serverTools` | What Zillsh installs on managed servers, `name`, `license` and `url`, from `infra/ansible/server-tools.yml` |
 
+### Zillsh's own update
+
+Decision 0012, M20. A release is a `vX.Y.Z` tag of Zillsh's repository, `ZILL_REPO_URL`. The host updater, a root service that the installer sets up (T-099), does the update. The API and the updater meet only through the updater's folder, `ZILL_UPDATE_DIR`: the API writes `request.json` there, and the updater writes `status.json`.
+
+**The check:**
+
+- **When:** a minute after the API starts, then once a day.
+- **What it reads:** the repository's tags, read from git's smart HTTP ref advertisement, `<ZILL_REPO_URL>/info/refs?service=git-upload-pack`, as `git ls-remote` reads them. The API's image has no git.
+- **What it keeps:** the newest tag by SemVer that is exactly `vX.Y.Z` (no leading zero, pre-release or build), and when it checked. Peeled lines and other tags are ignored.
+- **What it sends:** a plain GET with git's generic User-Agent, `git/2.0`. It says nothing about the install. Only the URL's own credentials, if it has any, go along, in an `Authorization` header, as git sends them.
+- **Where it lives:** in memory, so a restart forgets it until the next check.
+- **When it's off:** with `ZILL_UPDATE_CHECK=off`, without `ZILL_REPO_URL`, or for a URL that isn't `http://` or `https://`, such as a local path.
+- **A failed check** logs one warning, with the URL without its credentials, query or fragment, and keeps the last result.
+
+| Path | What |
+|---|---|
+| `GET /about/update` | For any signed-in user: `{version, latest, checkedAt, updateAvailable, updatable, mayUpdate, status}`, below |
+| `POST /about/update` | `{version}`: Update, for the first account only. 202 with `request.json` as written, `{version, requestedBy, requestedAt}` |
+
+| Field | What |
+|---|---|
+| `version` | The running version, `GET /about`'s, without a `v`: `0.11.0` |
+| `latest` | The newest release, `v0.12.0`, as the last successful check found it. Null before the first check, when the check is off, or when the repository has no release yet |
+| `checkedAt` | When that check ran |
+| `updateAvailable` | Whether `latest` is newer than `version`: "Update available". False when the repository has no release. Null while `latest` is unknown |
+| `updatable` | Whether this install can update itself: `ZILL_UPDATE_DIR` is set, exists, and the API can write to it. False in development, and with Docker without the installer |
+| `mayUpdate` | Whether this user may press Update: only the first account, the oldest account still there, the one `/setup` made |
+| `status` | The updater's last `status.json`, as it is: `{state, version, from, startedAt, finishedAt, message}`, `state` `running`, `succeeded` or `failed`. The times are as the updater writes them, `2026-12-14T17:52:21Z`, and `finishedAt` is null while running. It stays after an update ends, until the next one. Null when there is none |
+
+- **Who sees what:** `latest`, `checkedAt`, `updateAvailable` and `status` are shown to the first account, and to owners and admins of any team. For everyone else they are null.
+- **The update restarts Zillsh,** so the dashboard loses the API for a while. It follows the update by polling `status`.
+
+**`POST /about/update`** refuses, in this order:
+
+| Status | When |
+|---|---|
+| 400 | The body isn't `{version}` with a `vX.Y.Z` |
+| 403 | The user isn't the first account |
+| 409 | The install can't update: no updater's folder the API can write to |
+| 409 | `status.json` says `running` |
+| 409 | A `request.json` is already waiting for the updater |
+| 400 | No release is known yet, `version` isn't the newest known release, or it isn't newer than the running version |
+
+**On success,** the API writes `request.json` whole: to a temp name in the folder, which it then links to `request.json`. Unlike a rename, the link never replaces a request already waiting. The file holds exactly the contract's fields: `{"version": "vX.Y.Z", "requestedBy": "<user id>", "requestedAt": "<ISO time>"}`. The updater takes only `version` and checks it again.
+
 ## Running the API
 
 Docker mode runs the API in its image (`infra/docker/api.Dockerfile`). A native install (decision 0005) runs the same build from `/opt/zillsh` as the `zillsh` user, under systemd.
@@ -272,6 +317,9 @@ Each reads its settings from the environment. A missing or invalid one stops the
 | `ZILL_SETUP_TOKEN` | Development and tests only: a setup token that never expires |
 | `ACTIVITY_RECHECK_MS` | How often an open event stream re-checks its user's membership. Default `60000` |
 | `ZILL_MODE` | How Zillsh is installed, for `GET /about`: `docker`, which `compose.prod.yml` sets, or `native`, which a native install's unit sets. Unset, `development` |
+| `ZILL_UPDATE_DIR` | The host updater's folder, an absolute path, `/var/lib/zillsh/update` as the installer sets it: see "Zillsh's own update". Unset or empty, the install can't update from the dashboard |
+| `ZILL_REPO_URL` | Zillsh's repository, whose `vX.Y.Z` tags are its releases. The daily check reads it over `http://` or `https://` only. Never logged with its credentials |
+| `ZILL_UPDATE_CHECK` | `off` turns off the daily check for a newer release. Default `on` |
 | `REDIS_URL`, `ZILL_ANSIBLE_DIR`, `ZILL_PLAYBOOK_TIMEOUT`, `ZILL_ENGINE_WORKERS` | The engine's, listed in [its brief](../../apps/api/src/engine/AGENTS.md#configuration) |
 
 The engine also needs, from the API's process:
