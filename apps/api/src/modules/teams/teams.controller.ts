@@ -14,6 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -34,12 +35,12 @@ import type { User } from '../users/user.entity.js';
 import {
   AcceptInviteDto,
   CreatedInviteDto,
+  CreateTeamDto,
   InviteDto,
   InvitePreviewDto,
   MemberDto,
   RoleDto,
   TeamDto,
-  TeamNameDto,
   UpdateTeamDto,
 } from './dto.js';
 import type { Membership } from './entities.js';
@@ -72,11 +73,15 @@ export class TeamsController {
     type: TeamDto,
     description: 'The new team; you are its owner',
   })
+  @ApiBadRequestResponse({
+    description:
+      "An invalid field, or Let's Encrypt without tlsEmail: no team is created",
+  })
   create(
     @CurrentUser() user: User,
-    @Body() body: TeamNameDto,
+    @Body() body: CreateTeamDto,
   ): Promise<TeamDto> {
-    return this.teams.create(user.id, body.name);
+    return this.teams.create(user.id, body);
   }
 
   @Patch(':teamId')
