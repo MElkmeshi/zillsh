@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID } from 'class-validator';
+import { IsOptional, IsString, IsUUID, Matches } from 'class-validator';
 import { INSTALL_MODES, type InstallMode } from '../../config/config.js';
 
 export class AboutQueryDto {
@@ -123,4 +123,133 @@ export class AboutDto {
       "What Zillsh installs on the servers it manages, with each one's license (infra/ansible/server-tools.yml)",
   })
   serverTools: ServerToolDto[];
+}
+
+export const UPDATER_STATES = ['running', 'succeeded', 'failed'] as const;
+export type UpdaterState = (typeof UPDATER_STATES)[number];
+
+/** The host updater's status.json (decision 0012, M20 point 5), as it wrote it. */
+export class UpdaterStatusDto {
+  @ApiProperty({ enum: UPDATER_STATES })
+  state: UpdaterState;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'v0.12.0',
+    description:
+      'The release it updates, or updated, to. Null when the request named none',
+  })
+  version: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'v0.11.0',
+    description: 'What ran when it started',
+  })
+  from: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    example: '2026-12-14T17:52:21Z',
+  })
+  startedAt: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    example: '2026-12-14T17:54:03Z',
+    description: 'Null while running',
+  })
+  finishedAt: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'One line for the dashboard, never a secret. It may name the backup it made and the installer log',
+  })
+  message: string | null;
+}
+
+/** Zillsh's own update: the newest release, and whether this user may ask for it. */
+export class ZillshUpdateDto {
+  @ApiProperty({
+    example: '0.11.0',
+    description:
+      "Zillsh's running version, as GET /about has it: the root package.json's, without a v",
+  })
+  version: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'v0.12.0',
+    description:
+      "The newest release, a vX.Y.Z tag of Zillsh's repository, as the last successful check found it. Null before the first check, when the check is off, when the repository has no release, and for a user who is neither the first account nor an owner or admin of any team",
+  })
+  latest: string | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      'When the last successful check ran. Null when latest is unknown: before the first check, when the check is off, or hidden from this user',
+  })
+  checkedAt: Date | null;
+
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description:
+      'Whether latest is newer than the running version: "Update available". Null when latest is unknown, as for checkedAt',
+  })
+  updateAvailable: boolean | null;
+
+  @ApiProperty({
+    description:
+      "Whether this install can update itself: its host updater's folder (ZILL_UPDATE_DIR) exists and the API can write to it. False in development, and with Docker without the installer",
+  })
+  updatable: boolean;
+
+  @ApiProperty({
+    description:
+      'Whether this user may press Update: only the first account, the oldest account still there, may',
+  })
+  mayUpdate: boolean;
+
+  @ApiProperty({
+    type: UpdaterStatusDto,
+    nullable: true,
+    description:
+      "The updater's last status.json: the update running, or the last one, which stays until the next. Null when there is none, and hidden as latest is",
+  })
+  status: UpdaterStatusDto | null;
+}
+
+export class RequestZillshUpdateDto {
+  @ApiProperty({
+    example: 'v0.12.0',
+    description:
+      "The release to update to: the newest, GET /about/update's latest, and newer than the running version",
+  })
+  @IsString()
+  @Matches(/^v\d+\.\d+\.\d+$/, { message: 'version must be a release, vX.Y.Z' })
+  version: string;
+}
+
+/** request.json, as the API wrote it for the updater. */
+export class ZillshUpdateRequestDto {
+  @ApiProperty({ example: 'v0.12.0' })
+  version: string;
+
+  @ApiProperty({ format: 'uuid', description: 'The first account' })
+  requestedBy: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  requestedAt: string;
 }

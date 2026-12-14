@@ -15,7 +15,7 @@ import { Membership } from '../teams/entities.js';
 import type { AboutDto, PackageDto, ServerToolDto } from './dto.js';
 
 /** The app's folder: build-info.json and package.json, beside dist/ or src/. */
-const APP_DIR = join(import.meta.dirname, '../../..');
+export const APP_DIR = join(import.meta.dirname, '../../..');
 /** How long Redis or ansible-playbook may take to say their version. */
 const TIMEOUT_MS = 5_000;
 
