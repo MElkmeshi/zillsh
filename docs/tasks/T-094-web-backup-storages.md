@@ -2,7 +2,7 @@
 id: T-094
 title: Several backup storages in the dashboard
 area: web
-status: ready
+status: in_progress
 depends_on: [T-093]
 ---
 
