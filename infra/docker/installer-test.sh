@@ -95,14 +95,16 @@ run_installer() {
   set -e
 }
 
-# The same through a pseudo-terminal: ANSWERS are typed at the questions.
+# The same through a pseudo-terminal and sudo: ANSWERS are typed at the
+# questions. On 26.04, sudo is sudo-rs, which stops any process but its own
+# that reads the terminal.
 install_tty() {
   local log=$1 answers=$2
   installer | dc exec -T installer-test bash -c 'cat >/root/install.sh'
   set +e
   printf '%s' "$answers" |
     dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" installer-test script -qec \
-      "bash -c 'cat /root/install.sh | bash -s -- ${code_args[*]}'" /dev/null 2>&1 |
+      "bash -c 'cat /root/install.sh | sudo env ZILLSH_TEST_LOOKUP_URL=\$ZILLSH_TEST_LOOKUP_URL bash -s -- ${code_args[*]}'" /dev/null 2>&1 |
     tr -d '\r' | stamp | tee -a "$log" | grep --line-buffered -E '==>|Warning|Error|running at|Choose|Domain|Address \[|Continue|Change them'
   status=${PIPESTATUS[1]}
   set -e

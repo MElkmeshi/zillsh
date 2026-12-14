@@ -299,10 +299,10 @@ newest_release() {
 # choose_code ARG…: sets $repo, from --repo, the saved settings or the default,
 # and $ref, from --ref or else that repository's latest release (main before
 # the first). Unless this is that ref's own installer, it fetches that one, and
-# when it differs from this script, runs it with the same ARGs and --ref, and
-# exits with its status. ZILLSH_RELEASE_INSTALLER, set for it, stops a loop.
+# when it differs from this script, runs it in this one's place (exec) with the
+# same ARGs and --ref. ZILLSH_RELEASE_INSTALLER, set for it, stops a loop.
 choose_code() {
-  local tags tmp status=0
+  local tags tmp
   if [[ -z $repo ]]; then
     if [[ -r $env_file ]]; then repo=$(env_get ZILL_REPO_URL); fi
     # An install older than ZILL_REPO_URL fetched from its checkout's origin.
@@ -334,10 +334,12 @@ choose_code() {
     rm -rf "$tmp"
     return 0
   fi
+  rm -rf "$tmp/code"
   say "Running the installer of $ref."
-  ZILLSH_RELEASE_INSTALLER=$ref bash "$tmp/install.sh" "$@" --ref "$ref" </dev/null || status=$?
-  rm -rf "$tmp"
-  exit "$status"
+  # exec, not a child: sudo-rs, 26.04's sudo, stops any process that reads the
+  # terminal but the one it started, so a child's questions got no answer.
+  # ponytail: $tmp/install.sh stays in /tmp, since it is the running script.
+  ZILLSH_RELEASE_INSTALLER=$ref exec bash "$tmp/install.sh" "$@" --ref "$ref" </dev/null
 }
 
 # --- Questions -----------------------------------------------------------------
