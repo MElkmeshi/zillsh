@@ -1,7 +1,24 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
-import { mergePackages, systemInfo, systemInfoText, versionLine, type About } from "@/lib/about";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { CommandsProvider, useCurrentPageActions } from "@/components/kit/commands";
+import {
+  afterRead,
+  afterRequest,
+  changelogAt,
+  mergePackages,
+  notFollowed,
+  systemInfo,
+  systemInfoText,
+  updateBanner,
+  versionLine,
+  type About,
+  type ZillshUpdate,
+} from "@/lib/about";
 import { AboutView } from "./about";
+
+const { get, post, refresh } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), refresh: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({ api: { GET: get, POST: post } }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const about: About = {
   version: "0.1.0",
@@ -28,8 +45,45 @@ const dashboard = {
   ],
 };
 
+/** GET /about/update as a developer sees it: the release and the status hidden. */
+const hidden: ZillshUpdate = {
+  version: "0.1.0",
+  latest: null,
+  checkedAt: null,
+  updateAvailable: null,
+  updatable: true,
+  mayUpdate: false,
+  status: null,
+};
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+/** As the first account sees it on an install with the updater, with v0.2.0 out. */
+const available: ZillshUpdate = {
+  ...hidden,
+  latest: "v0.2.0",
+  checkedAt: hoursAgo(3.1),
+  updateAvailable: true,
+  mayUpdate: true,
+};
+type Status = NonNullable<ZillshUpdate["status"]>;
+const status = (state: Status["state"], more: Partial<Status> = {}): Status => ({
+  state,
+  version: "v0.2.0",
+  from: "v0.1.0",
+  startedAt: new Date().toISOString(),
+  finishedAt: state === "running" ? null : new Date().toISOString(),
+  message: null,
+  ...more,
+});
+const answer = (data: ZillshUpdate) => ({ data, response: { ok: true, status: 200 } });
+
+beforeEach(() => {
+  get.mockResolvedValue(answer(hidden));
+});
+
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -117,4 +171,215 @@ test("Copy puts the system info on the clipboard; without one, it shows it selec
   await act(() => fireEvent.click(screen.getByRole("button", { name: "Copy system info" })));
   const text = screen.getByRole("textbox", { name: "System info" }) as HTMLTextAreaElement;
   expect(text.value).toBe(systemInfoText(systemInfo(about)));
+});
+
+test("the changelog at a release's tag, on GitHub; elsewhere, no link", () => {
+  expect(changelogAt("https://github.com/herawais/zillsh", "v0.2.0")).toBe(
+    "https://github.com/herawais/zillsh/blob/v0.2.0/CHANGELOG.md",
+  );
+  expect(changelogAt("https://git.example.com/ops/zillsh", "v0.2.0")).toBeNull();
+});
+
+test("following an update: asked, started, ended; an old success says nothing, a failure always does", () => {
+  const now = Date.now();
+  const before = status("succeeded", { version: "v0.1.0", startedAt: hoursAgo(48) });
+  let follow = afterRead(notFollowed, { ...available, status: before }, now);
+  expect(updateBanner(follow)).toBeNull();
+
+  follow = afterRequest(follow, "v0.2.0");
+  expect(updateBanner(follow)).toEqual({ kind: "updating", version: "v0.2.0" });
+  // The updater hasn't started it yet: the status is the last update's.
+  follow = afterRead(follow, { ...available, status: before }, now);
+  expect(updateBanner(follow)).toEqual({ kind: "updating", version: "v0.2.0" });
+  const started = status("running");
+  follow = afterRead(follow, { ...available, status: started }, now);
+  expect(follow.asked).toBeNull();
+  expect(updateBanner(follow)).toEqual({ kind: "updating", version: "v0.2.0" });
+  const ended = status("succeeded", { startedAt: started.startedAt, message: "Updated from v0.1.0 to v0.2.0." });
+  follow = afterRead(follow, { ...hidden, version: "0.2.0", mayUpdate: true, status: ended }, now);
+  expect(updateBanner(follow)).toEqual({ kind: "updated", version: "v0.2.0", message: "Updated from v0.1.0 to v0.2.0." });
+
+  // Seen on its own, a failure is said; a running status older than 3 h is stuck, as the API has it.
+  const read = (state: Status) => updateBanner(afterRead(notFollowed, { ...available, status: state }, now));
+  expect(read(status("failed", { message: "Could not back up" }))).toEqual({
+    kind: "failed",
+    version: "v0.2.0",
+    message: "Could not back up",
+  });
+  expect(read(status("running", { startedAt: hoursAgo(2.9) }))).toEqual({ kind: "updating", version: "v0.2.0" });
+  expect(read(status("running", { startedAt: hoursAgo(3.1) }))).toBeNull();
+});
+
+function Offered() {
+  const actions = useCurrentPageActions();
+  return (
+    <output aria-label="Offered">
+      {actions.map((action) => `${action.label}${action.disabled ? " (disabled)" : ""}`).join(", ")}
+    </output>
+  );
+}
+
+function renderPage() {
+  render(
+    <CommandsProvider>
+      <AboutView about={about} dashboard={null} />
+      <Offered />
+    </CommandsProvider>,
+  );
+  return {
+    bar: document.querySelector<HTMLElement>("[data-page-bar]")!,
+    zillsh: screen.getByRole("region", { name: "Zillsh" }),
+    offered: () => screen.getByRole("status", { name: "Offered" }).textContent,
+  };
+}
+
+/** Until GET /about/update's answer shows. */
+async function answered() {
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/about/update"));
+  await act(async () => {});
+}
+
+test("the first account: Update available with its changelog, Update in the bar and ⌘K, and what it asks", async () => {
+  get.mockResolvedValue(answer(available));
+  const { bar, zillsh, offered } = renderPage();
+  expect(await within(zillsh).findByText("Update available: v0.2.0")).toBeDefined();
+  expect(within(zillsh).getByRole("link", { name: "Changelog" }).getAttribute("href")).toBe(
+    "https://github.com/herawais/zillsh/blob/v0.2.0/CHANGELOG.md",
+  );
+  expect(within(zillsh).queryByText(/first account|can't update itself/)).toBeNull();
+  expect(offered()).toBe("Update to v0.2.0");
+
+  fireEvent.click(within(bar).getByRole("button", { name: "Update to v0.2.0" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Update Zillsh to v0.2.0?" });
+  expect(within(dialog).getByText(/backed up/).textContent).toBe(
+    "Zillsh's database is backed up, the new release is built, and Zillsh restarts. The dashboard is unavailable for a few minutes meanwhile. Your managed servers and their instances keep running.",
+  );
+  expect(post).not.toHaveBeenCalled();
+});
+
+test("Update: the request, the banner through the restart's failed calls, then Updated and Reload", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  get.mockResolvedValue(answer(available));
+  post.mockResolvedValue({
+    data: { version: "v0.2.0", requestedBy: "u1", requestedAt: new Date().toISOString() },
+    response: { ok: true, status: 202 },
+  });
+  const { bar, offered } = renderPage();
+  fireEvent.click(await within(bar).findByRole("button", { name: "Update to v0.2.0" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Update Zillsh to v0.2.0?" });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Update" })));
+  expect(post).toHaveBeenCalledWith("/about/update", { body: { version: "v0.2.0" } });
+
+  // Disabled from the 202 on, so a second click can't ask again.
+  const updating = () => screen.getByRole("region", { name: "Updating to v0.2.0…" });
+  expect(updating().textContent).toContain("the dashboard is unavailable for a few minutes");
+  const button = within(bar).getByRole("button", { name: "Update to v0.2.0" }) as HTMLButtonElement;
+  expect([button.disabled, button.title]).toEqual([true, "Zillsh is updating"]);
+  expect(offered()).toBe("Update to v0.2.0 (disabled)");
+
+  // Polled every few seconds: the updater not started yet, then Zillsh restarting.
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(get).toHaveBeenCalledTimes(2);
+  get.mockRejectedValue(new TypeError("Failed to fetch"));
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  get.mockResolvedValue({ error: { message: "Bad gateway" }, response: { ok: false, status: 502 } });
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(get).toHaveBeenCalledTimes(4);
+  expect(updating()).toBeDefined();
+  expect(button.disabled).toBe(true);
+
+  // Back, on the new release, which hasn't checked for a newer one yet.
+  get.mockResolvedValue(
+    answer({
+      ...available,
+      version: "0.2.0",
+      latest: null,
+      checkedAt: null,
+      updateAvailable: null,
+      status: status("succeeded", { message: "Updated from v0.1.0 to v0.2.0." }),
+    }),
+  );
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  const done = screen.getByRole("region", { name: "Updated to v0.2.0" });
+  expect(done.textContent).toContain("Updated from v0.1.0 to v0.2.0.");
+  expect(screen.queryByRole("region", { name: /^Updating/ })).toBeNull();
+  expect(within(bar).queryByRole("button", { name: /^Update/ })).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(get).toHaveBeenCalledTimes(5); // no more polling once it ended
+
+  fireEvent.click(within(done).getByRole("button", { name: "Reload" }));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+test("an update running when the page opens is followed; failed, the updater's message, and Update again", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  get.mockResolvedValue(answer({ ...available, status: status("running") }));
+  const { bar } = renderPage();
+  expect(await screen.findByRole("region", { name: "Updating to v0.2.0…" })).toBeDefined();
+  const button = within(bar).getByRole("button", { name: "Update to v0.2.0" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+
+  const message =
+    "The update to v0.2.0 failed before anything changed: v0.1.0 still runs. The details are in /var/log/zillsh-update.log.";
+  get.mockResolvedValue(answer({ ...available, status: status("failed", { message }) }));
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  const failed = screen.getByRole("region", { name: "The update to v0.2.0 failed" });
+  expect(failed.textContent).toContain(message);
+  expect(screen.queryByRole("region", { name: /^Updat(ing|ed)/ })).toBeNull();
+  expect(button.disabled).toBe(false);
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+test("a refused request shows the API's message in the dialog, and nothing starts", async () => {
+  get.mockResolvedValue(answer(available));
+  post.mockResolvedValue({
+    error: { message: "An update was asked for already, and the updater hasn't started it yet" },
+    response: { ok: false, status: 409 },
+  });
+  const { bar } = renderPage();
+  fireEvent.click(await within(bar).findByRole("button", { name: "Update to v0.2.0" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Update Zillsh to v0.2.0?" });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Update" })));
+  expect(within(dialog).getByRole("alert").textContent).toBe(
+    "An update was asked for already, and the updater hasn't started it yet",
+  );
+  expect(screen.queryByRole("region", { name: /^Updating/ })).toBeNull();
+  // Under the open dialog, the bar is hidden from the accessibility tree.
+  expect((within(bar).getByRole("button", { name: "Update to v0.2.0", hidden: true }) as HTMLButtonElement).disabled).toBe(
+    false,
+  );
+});
+
+test.each([
+  [
+    "an owner or admin who isn't the first account sees the release, and whom to ask",
+    { ...available, mayUpdate: false },
+    ["Update available: v0.2.0", "Ask the first account, the one that set Zillsh up, to update."],
+  ],
+  [
+    "the first account, on an install without the updater, sees the release and how to update",
+    { ...available, updatable: false },
+    [
+      "Update available: v0.2.0",
+      "This install can't update itself from the dashboard: run Zillsh's installer again on its server to update it.",
+    ],
+  ],
+  ["up to date: when it was checked", { ...available, latest: "v0.1.0", updateAvailable: false }, ["Up to date", "· checked 3 h ago"]],
+  ["a developer, from whom the API hides the release: nothing", hidden, []],
+  [
+    "the check off, or not run yet: nothing",
+    { ...available, latest: null, checkedAt: null, updateAvailable: null },
+    [],
+  ],
+] as [string, ZillshUpdate, string[]][])("%s, and no Update", async (_, update, lines) => {
+  get.mockResolvedValue(answer(update));
+  const { bar, zillsh, offered } = renderPage();
+  await answered();
+  const shown = within(zillsh)
+    .queryAllByText(/Update available|Ask the first account|can't update itself|Up to date|checked/)
+    .map((line) => line.textContent);
+  expect(shown).toEqual(lines);
+  expect(within(bar).queryByRole("button")).toBeNull();
+  expect(offered()).toBe("");
 });

@@ -256,6 +256,49 @@ function xmlRpc(hostname: string, service: "common" | "object", method: string, 
   return value[2] ?? value[3];
 }
 
+/** What GET /api/about/update answers in mockUpdate, or "down" while Zillsh restarts. */
+export type UpdateAnswer = Record<string, unknown> | "down";
+
+/** Zillsh's own update as the first account sees it on an install with the updater, with v0.2.0 out. */
+export const updateAvailable = {
+  version: "0.1.0",
+  latest: "v0.2.0",
+  checkedAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
+  updateAvailable: true,
+  updatable: true,
+  mayUpdate: true,
+  status: null as Record<string, unknown> | null,
+};
+
+/** The host updater's status.json, for v0.1.0 to v0.2.0. */
+export function updaterStatus(state: "running" | "succeeded" | "failed", message: string | null = null) {
+  const at = new Date().toISOString();
+  return { state, version: "v0.2.0", from: "v0.1.0", startedAt: at, finishedAt: state === "running" ? null : at, message };
+}
+
+/**
+ * Answers /api/about/update in the browser, in place of the API, which can't update in
+ * the dev stack (T-101): GET with `answer()`, failed while it is "down" (counted in
+ * `failed`), and POST with a 202 (its bodies kept in `posted`).
+ */
+export async function mockUpdate(page: Page, answer: () => UpdateAnswer) {
+  const calls = { posted: [] as unknown[], failed: 0 };
+  await page.route("**/api/about/update", async (route) => {
+    if (route.request().method() === "POST") {
+      calls.posted.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 202,
+        json: { version: "v0.2.0", requestedBy: "00000000-0000-4000-8000-000000000000", requestedAt: new Date().toISOString() },
+      });
+    }
+    const now = answer();
+    if (now !== "down") return route.fulfill({ json: now });
+    calls.failed++;
+    return route.abort("connectionrefused");
+  });
+  return calls;
+}
+
 /**
  * Odoo's external API on instance `instanceId`, served under `hostname`, as its
  * admin, with the password New instance showed once (a copied database keeps its
