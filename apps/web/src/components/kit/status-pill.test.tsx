@@ -44,19 +44,28 @@ const expected: Record<string, { tone: string; shape: string }> = {
 /** "Backing up" from "backing up": words show capitalized, as statusWords has them. */
 const shown = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
+/** Each tone's word color: a good word is Ink, its glyph still green (the owner, 2026-12-14). */
+const wordColor: Record<string, string> = {
+  good: "text-foreground",
+  warning: "text-status-warning-text",
+  critical: "text-status-critical-text",
+  neutral: "text-status-neutral-text",
+};
+
 function look(word: string) {
   render(<StatusPill status={word} />);
   const pill = screen.getByText(word).closest("[data-status]") as HTMLElement;
   const glyph = pill.querySelector("svg")!;
+  const classes = pill.className.split(/\s+/);
   return {
     pill,
-    tone: pill.className.match(/text-status-(\w+)-text/)?.[1],
+    tone: Object.keys(wordColor).find((tone) => classes.includes(wordColor[tone])),
     glyphTone: glyph.getAttribute("class")?.match(/text-status-(\w+)(?:\s|$)/)?.[1],
     shape: glyph.getAttribute("data-shape"),
   };
 }
 
-test("every word status-pill.tsx knows: a glyph of its kind's shape and the word, in today's color, without a tinted pill", () => {
+test("every word status-pill.tsx knows: a glyph of its kind's shape and the word, in its tone's color, without a tinted pill", () => {
   expect([...knownStatusWords].sort()).toEqual(Object.keys(expected).sort());
   for (const word of knownStatusWords) {
     const { pill, tone, glyphTone, shape } = look(shown(word));
@@ -109,8 +118,15 @@ test("a label shows other words with the status's look: an issued certificate's 
   render(<StatusPill status={statusWords.certificate.issued} label="Expires Mar 12, 2027" />);
   const pill = screen.getByText("Expires Mar 12, 2027").closest("[data-status]") as HTMLElement;
   expect(pill.textContent).toBe("Expires Mar 12, 2027");
-  expect(pill.className).toContain("text-status-good-text");
+  expect(pill.className).toContain("text-foreground");
   expect(pill.querySelector("svg")!.getAttribute("data-shape")).toBe("filled");
+});
+
+test("a good word is Ink and its glyph green, so it doesn't read as a green link beside it", () => {
+  const { pill } = look(statusWords.instance.running);
+  expect(pill.className).toContain("text-foreground");
+  expect(pill.className).not.toContain("text-status-good-text");
+  expect(pill.querySelector("svg")!.getAttribute("class")).toContain("text-status-good");
 });
 
 test("StatusGlyph: the glyph alone, named by the word, with the word as its tooltip", () => {

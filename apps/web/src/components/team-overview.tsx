@@ -285,8 +285,8 @@ export function NeedsAttention({
       {!items ? (
         <RowsSkeleton />
       ) : items.length === 0 ? (
-        <OneRow className="gap-1.5 font-medium text-status-good-text">
-          <CircleCheck aria-hidden className="size-4" />
+        <OneRow className="gap-1.5 font-medium text-foreground">
+          <CircleCheck aria-hidden className="size-4 text-status-good" />
           Nothing needs attention
         </OneRow>
       ) : (

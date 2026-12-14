@@ -224,7 +224,10 @@ test("what needs attention: kind pill, details linking where to act, since; noth
 
   const { unmount: again } = render(<NeedsAttention base="/teams/t1" now={now} total={0} items={[]} />);
   const calm = screen.getByText("Nothing needs attention");
-  expect(calm.className).toContain("text-status-good-text");
+  // Green icon, Ink words, as a good status's glyph and word (the owner, 2026-12-14).
+  expect(calm.className).toContain("text-foreground");
+  expect(calm.className).not.toContain("text-status-good-text");
+  expect(calm.querySelector("svg")!.getAttribute("class")).toContain("text-status-good");
   // One 36px row, not a tall empty panel.
   expect(calm.className).toContain("min-h-9");
   expect(calm.className).not.toContain("min-h-24");
