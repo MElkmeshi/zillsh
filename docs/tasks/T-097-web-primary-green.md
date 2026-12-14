@@ -2,7 +2,7 @@
 id: T-097
 title: The primary color is green, #13704c
 area: web
-status: ready
+status: in_progress
 depends_on: [T-094]
 ---
 
