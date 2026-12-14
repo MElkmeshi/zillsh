@@ -75,7 +75,7 @@ apps/web/
    │  ├─ instance-log.tsx  the Logs tab's log viewer: follow, search, the level filter, error jumps, Load older, wrap and download; lib/odoo-log.ts reads the levels
    │  ├─ instance-settings.tsx  the Settings tab: instance-general.tsx, instance-backup-storage.tsx (the storage it backs up to), then a settings-file.tsx each for odoo.conf and requirements.txt, with settings-history.tsx
    │  ├─ notification-settings.tsx  the team's Settings → Notifications: its destinations, added and edited in destination-dialog.tsx
-   │  ├─ about.tsx       the About page: the version line, links, system info and Copy, credits, the licenses; lib/about.ts has its words, lib/about-server.ts its data
+   │  ├─ about.tsx       the About page: the version line and whether a newer release exists, Update for the first account and its banner while it runs, links, system info and Copy, credits, the licenses; lib/about.ts has its words, lib/about-server.ts its data
    │  └─ ui/             shadcn/ui components
    ├─ hooks/             use-api-call.ts, use-hydrated.ts, use-dirty-form.ts, use-run-log.ts (a run's log, followed to its end)
    └─ lib/
