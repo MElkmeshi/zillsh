@@ -74,6 +74,14 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-104 The team's Cloudflare token, DNS-01 runs, their renewals, and Check DNS behind the proxy](T-104-api-engine-cloudflare.md) | api, engine | T-102, T-103 |
 | [T-105 Settings → Integrations, and Cloudflare in the Domains tab](T-105-web-integrations-and-cloudflare.md) | web | T-104 |
 
+## M22: log in to Odoo as any user ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-106 The zillsh_login Odoo module on every server](T-106-ansible-zillsh-login-module.md) | ansible | |
+| [T-107 The signing key, the users, the login link and its Activity](T-107-api-engine-login-as.md) | api, engine | T-106 |
+| [T-108 "Log in as…" on the instance page](T-108-web-login-as.md) | web | T-107 |
+
 
 ## M15: a compact dashboard
 
