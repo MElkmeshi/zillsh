@@ -2,7 +2,7 @@
 id: T-100
 title: The update check and the update request
 area: api
-status: in_progress
+status: done
 depends_on: [T-099]
 ---
 
@@ -82,3 +82,100 @@ M20's API part ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md), M2
 - The updater and the installer (T-099).
 
 ## Notes
+
+**Done, 2026-12-14.** What was built, the choices made, and what T-101 needs.
+
+### The endpoints, for T-101
+
+Both are in the About module, `apps/api/src/modules/about/`: `update.controller.ts`, `update.service.ts`, `releases.ts`, and the DTOs in `dto.ts`. `docs/api/README.md` has a section on them, "Zillsh's own update", under About.
+
+- **`GET /about/update`**, for any signed-in user, returns `ZillshUpdateDto`:
+
+  | Field | What |
+  |---|---|
+  | `version` | The running version, About's, without a v: `0.1.0` |
+  | `latest` | The newest release, `vX.Y.Z`, or null |
+  | `checkedAt` | When the last successful check ran, or null |
+  | `updateAvailable` | `true`, `false`, or null while `latest` is unknown. `false` when the repository has no release yet |
+  | `updatable` | Whether this install has the updater: `ZILL_UPDATE_DIR` is set, exists, and the API can write to it |
+  | `mayUpdate` | Whether this user is the first account |
+  | `status` | `UpdaterStatusDto`, `status.json`'s six fields as the updater wrote them, or null. The times are strings, `2026-12-14T17:52:21Z` |
+
+  `latest`, `checkedAt`, `updateAvailable` and `status` are null for users who are neither the first account nor an owner or admin of any team.
+
+- **`POST /about/update`**, with `{version}` (`RequestZillshUpdateDto`), answers 202 with `ZillshUpdateRequestDto`, `request.json` as written: `{version, requestedBy, requestedAt}`. The refusals, in this order, with their messages:
+
+  | Status | When | Message |
+  |---|---|---|
+  | 400 | The body isn't exactly `{version: "vX.Y.Z"}` (the ValidationPipe runs first) | class-validator's |
+  | 403 | The user isn't the first account | "Only the first account, the one setup made, may update Zillsh" |
+  | 409 | No updater folder the API can write to | "This install can't update itself from the dashboard: it has no updater. Run Zillsh's installer again on its server to update it" |
+  | 409 | `status.json` says `running` | "An update to vX.Y.Z is running: wait for it to end" |
+  | 409 | A `request.json` waits | "An update was asked for already, and the updater hasn't started it yet" |
+  | 400 | No release is known yet | "No release is known yet: the update check hasn't found one" |
+  | 400 | Not the newest release | "vA is not the newest release, vB" |
+  | 400 | Not newer than the running version | "vA is not newer than vB, which runs here" |
+
+- **The schema names** are `ZillshUpdateDto`, `UpdaterStatusDto`, `RequestZillshUpdateDto` and `ZillshUpdateRequestDto`. "Update" alone is already an instance's update, both in the domain model and in `UpdateDto`.
+- **The update restarts the API,** so after the 202 the dashboard should poll `GET /about/update` and expect it to fail for a while. It should also disable Update after the 202, so a second click can't slip in. See the follow-ups below.
+
+### How it works, and the choices made
+
+- **The paths** are `/about/update`: the About page reads them, and `/updates` would read as instances' updates.
+- **The check** runs 60 s after the API starts, then every 24 h, on an unref'd timer that is cleared when the app closes. Its result is in memory only, so after a restart (an update included) `latest` stays null until the next check, a minute later.
+- **The request it sends:**
+  - `GET <ZILL_REPO_URL without a trailing slash>/info/refs?service=git-upload-pack`, with Node's fetch, `User-Agent: git/2.0`, and a 30 s timeout that covers the reply too. The reply is read up to 8 MiB.
+  - It must be 200 with the `application/x-git-upload-pack-advertisement` type.
+  - Redirects are followed, as git follows them. fetch drops `Authorization` on a redirect to another origin.
+- **Credentials in `ZILL_REPO_URL`** go in an `Authorization: Basic` header, as git sends them: fetch refuses a URL that holds credentials. A private fork therefore works as it does for the installer's `git ls-remote`. Logs show the URL's origin and path only, without credentials, query or fragment.
+- **A failed check** logs one warning line, for example "Could not check https://github.com/herawais/zillsh.git for a newer release of Zillsh: the git server answered 503. The last result stays." It doesn't retry, and the next try is a day later. I read "logged once" as one line per failed check, not one per streak of failures. The reason is one of the module's own phrases, never the server's or the error's words, which might hold the URL.
+- **SemVer is strict:**
+  - `v` then X.Y.Z without leading zeros, and no pre-release or build, as `scripts/release.sh` cuts them.
+  - Numbers are compared exactly, by length and then digit by digit.
+  - Peeled `^{}` lines and other tags are ignored.
+  - The updater's own pattern would also take `v01.2.3`; the API never offers such a tag.
+- **The running version** is build-info's (About's), compared as `v<version>`. `ZILL_REF` isn't visible to the API. For a release install the two agree, since `release.sh` bumps `package.json`.
+- **Who sees the release:** owners and admins of any team, and also the first account even when it is neither, since it is the one who may press Update.
+- **Who sees the status:** the same people as the release. `status.json` names the release and holds paths (the backup, the installer log), and a developer has no use for it.
+- **The first account** is `SELECT id FROM users ORDER BY created_at, id LIMIT 1`, asked on each request.
+- **Writing the request:**
+  - The API writes `request.json.<12 hex>` in the folder (`wx`, mode 0640), then `link(2)`s it to `request.json`, then removes the temp name.
+  - The name appears whole, as with a rename, but a link never replaces a request that is already waiting: two quick POSTs give 202 then 409.
+  - The JSON holds exactly `version`, `requestedBy` and `requestedAt` (`toISOString()`), on one line.
+- **The configuration** is in `src/config/config.ts`:
+  - `ZILL_UPDATE_DIR` must be an absolute path when set. Empty means unset.
+  - `ZILL_UPDATE_CHECK` is `on` (the default) or `off`. Anything else stops the API, as config errors do.
+  - `ZILL_REPO_URL` isn't validated: a URL that isn't http(s) simply gets no check. It is never echoed.
+- **No table and no migration.** `docs/architecture/domain-model.md` is unchanged: there is no new entity.
+
+### Tests
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit`, `pnpm lint` (oxlint, type-aware), `prettier --check` on `src` and `test` | Clean: 0 warnings and 0 errors on 250 files |
+| Unit: `releases.spec.ts` (13), `update.service.spec.ts` (12), `config.spec.ts` (14), `about.service.spec.ts` (5) | Pass |
+| The one run, `vitest run test/ src/ --exclude 'src/engine/**'`: every API e2e file and the API's unit tests | 53 files, 414 tests: 413 pass and 1 fails, below. `update.e2e-spec.ts`: 10 of 10 |
+| The rerun of what failed: `server-bootstrap.spec.ts` (5 of 5, 101 s), then `devtools.e2e-spec.ts` alone | 3 of 3 |
+| `openapi-typescript` on the new `openapi.json`, written to a temp file in the dev container, as `api:generate` would run it | `/about/update` (GET, POST) and the four schemas are there. No web file changed |
+
+- **The one failure** was `devtools.e2e-spec` "caught mail", the known one that T-048, T-049, T-052 and T-089 describe. The `t-100` test server was brand new, without the Mailpit a bootstrap installs.
+- **The unit tests:**
+  - **The tag parsing** runs on a real reply: `git http-backend` 2.50.1's answer for a scratch repository (`test/info-refs.ts`, checked byte for byte by its length and SHA-256). It has annotated and lightweight releases, peeled lines, `nightly`, `v2`, `v01.3.0` and `v1.0.0-rc.1`. The newest is `v0.11.0`, which is the oldest by plain string order.
+  - **The rest:** SemVer, the URL rules and the log's URL, the request `listReleases` sends (with and without credentials), each refusal in order, `statusOf` on T-099's own status lines, `writeRequest` (exact bytes, no temp file left, no replace), the schedule under fake timers (60 s, then 24 h, then stopped), and the check being off in each of the three ways. The first-account rule runs against the test database, with users inserted out of order and the first one then deleted.
+- **The e2e** runs the API against a git server of its own on 127.0.0.1 and a temp `ZILL_UPDATE_DIR`, with the test playing the updater. It covers:
+  - the state before and after a check
+  - what the GET sent: method, path, an empty body, the headers
+  - owner, admin and developer views
+  - every refusal
+  - the written `request.json`
+  - a `running` and a `failed` `status.json`
+  - a failed check: one warning line, no credentials, the last result kept
+  - a newest release that isn't newer, and a repository without releases
+  - the folder gone
+- **Engine specs** didn't run, beyond the bootstrap above: this task doesn't touch `src/engine/`.
+
+### Follow-ups, proposed
+
+- **Platform: `compose.prod.yml` doesn't pass `ZILL_UPDATE_CHECK`** to the API's container, so with Docker, `ZILL_UPDATE_CHECK=off` in `/opt/zillsh/.env` has no effect. A native install reads it from `/etc/zillsh/zillsh.env`. Fix it with `ZILL_UPDATE_CHECK: ${ZILL_UPDATE_CHECK:-}` in the API's environment, and a line in `.env.example`.
+- **Platform: a stuck `running`.** If systemd kills the updater at `TimeoutStartSec=2h`, `status.json` stays `running`, and `POST /about/update` answers 409 until someone edits the file. The updater could write `failed` from an `ExecStopPost=`, or the API could stop believing a `running` older than 2 h. I did neither, to keep this task small.
+- **Web (T-101): a double click.** The updater deletes `request.json` and writes `running` within a second, and in that gap a second POST would be accepted. The second request is refused by the updater ("not newer"), but it replaces the status with `failed`. T-101 should disable Update once it gets a 202.
