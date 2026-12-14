@@ -72,10 +72,11 @@ The light theme, with its dark pair. Names are the roles; the CSS variables keep
 | Ink 2 | `#5B6170` | `#9BA1AD` | Secondary text, column headers, labels |
 | Ink 3 | `#8C92A0` | `#6B717D` | Placeholders, disabled, tertiary meta |
 | Hover | `#F0F1F4` | `#1A1D24` | Row and item hover |
-| Indigo | `#4338CA` | `#8B93F8` | The primary button, focus rings, the selected item's marker, links |
+| Green | `#13704C` | `#4DB586` | The primary button, focus rings, the selected item's marker, links |
 | Selected | `#EEF0FF` | `#1E2140` | A selected row or nav item |
 
-- **Indigo appears only:**
+- **Green replaced indigo (`#4338CA`, dark `#8B93F8`) on 2026-12-14 (owner, [T-097](../../tasks/T-097-web-primary-green.md)).** The dark pair is the same hue, lighter. Each meets 4.5:1 with its foreground (white; `#111318`) and as text on Paper, Rail, Hover and Selected.
+- **Green appears only:**
   - on the one primary button of a page or dialog
   - on focus rings
   - on the selected nav item's marker
@@ -164,7 +165,7 @@ The sketch shows fewer columns than the real list. Every list keeps today's colu
   - So the crumb, a list's first column and a form's section titles share one left line, and the last action ends 24px from the window's edge.
 
 - **The sidebar,** 224px wide, Rail colored, with a Line edge, sticky and full height. Top to bottom:
-  - **The team switcher:** the Zillsh mark (today's indigo Z, at 20px) and the team's name, opening today's switcher menu. Teams have no mark of their own. Outside a team it reads "Zillsh".
+  - **The team switcher:** the Zillsh mark (today's Z, green since 2026-12-14, at 20px) and the team's name, opening today's switcher menu. Teams have no mark of their own. Outside a team it reads "Zillsh".
   - **Search:** a 28px field reading "Search or jump to…" with a `⌘K` hint. It opens the command menu.
   - **The sections,** each a 28px item with an icon:
     - Overview
@@ -172,7 +173,7 @@ The sketch shows fewer columns than the real list. Every list keeps today's colu
     - Servers, with the count, and a failed or unreachable glyph when any is
     - Activity
   - **At the bottom:** Settings, then a row with the Live indicator, the notification bell and the user menu.
-- **The selected section** has the Selected surface, Ink text and a 2px indigo marker at its left edge. The rest use Ink 2, and Ink on hover.
+- **The selected section** has the Selected surface, Ink text and a 2px green marker at its left edge. The rest use Ink 2, and Ink on hover.
 - **Collapsing:** the sidebar collapses to 48px, icons only with tooltips, with `[` or a button at its foot. The state is kept in a cookie, as the last team is. Below 1024px it's hidden, and a menu button at the start of the page bar opens it as a sheet.
 - **Pages outside a team** (the teams list, New team) use the same shell, with the team switcher and no team sections.
 - **`/login`, `/setup` and `/invite/…`** keep their narrow centered layout, restyled with the tokens.
