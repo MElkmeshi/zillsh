@@ -124,7 +124,13 @@ env_has() { # LINE…: each is a whole line of .env
   local line
   for line; do inside_env "LINE=$line" -- 'grep -qxF -- "$LINE" /opt/zillsh/.env' || return 1; done
 }
-link_in() { grep -o 'https\?://[^ ]*/setup?token=[A-Za-z0-9_-]*' "$1" | tail -n 1 || true; }
+# The first link in a log; without a domain, the localhost one follows it.
+link_in() { grep -o 'https\?://[^ ]*/setup?token=[A-Za-z0-9_-]*' "$1" | head -n 1 || true; }
+# The link on the line after "Or, in a browser on this machine:".
+localhost_link_in() {
+  grep -A 1 '| Or, in a browser on this machine: ' "$1" | tail -n 1 |
+    grep -o 'https\?://[^ ]*/setup?token=[A-Za-z0-9_-]*' || true
+}
 token_of() { printf '%s' "${1##*token=}"; }
 
 # setup BASE TOKEN [EMAIL]: POST /api/setup; prints the status code.
@@ -227,6 +233,8 @@ case1() { # default, unattended
   fresh cold
   run_installer "$log" --yes
   check_default_install "$log"
+  expect 'then "Or, in a browser on this machine:" and the same link at http://localhost:3000' \
+    "http://localhost:3000/setup?token=$(token_of "$(link_in "$log")")" "$(localhost_link_in "$log")"
   tidy
 }
 
@@ -314,6 +322,8 @@ case6() { # a domain, with Nginx
   check "the dashboard's port listens only on 127.0.0.1" only_local_3000
   check "certbot's failure is reported" grep -q "Let's Encrypt gave no certificate for zill.test" "$log"
   check 'it finishes with the http:// address' grep -q 'Zillsh is running at http://zill.test' "$log"
+  expect 'the link is the domain'"'"'s' http://zill.test/setup "$(link_in "$log" | cut -d'?' -f1)"
+  check 'there is no localhost line' bash -c "! grep -q -e 'on this machine:' -e '//localhost:3000/setup' '$log'"
   frames=$(events http://127.0.0.1 "$(token_of "$(link_in "$log")")" -HHost:zill.test)
   check 'live updates stream through Nginx (curl -N shows the ready frame)' grep -q '^event: ready' <<<"$frames"
   tidy
@@ -727,6 +737,8 @@ case17() { # without Docker: a fresh install, the test server bootstrapped from 
   link=$(link_in "$log")
   check 'exits 0' test "$status" = 0
   check "prints http://$addr:3000/setup?token=…" test "${link%%\?*}" = "http://$addr:3000/setup"
+  expect 'then "Or, in a browser on this machine:" and the same link at http://localhost:3000' \
+    "http://localhost:3000/setup?token=$(token_of "$link")" "$(localhost_link_in "$log")"
   check_native_install "$log" || return 0
   check "DATABASE_URL is the installer's: zill, a generated password, 127.0.0.1:5433" \
     inside "grep -qE '^DATABASE_URL=postgres://zill:[0-9a-f]{64}@127\.0\.0\.1:5433/zill$' $native_env"
