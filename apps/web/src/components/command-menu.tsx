@@ -118,7 +118,7 @@ export function goToEntries(teamId: string, role: Role | undefined): Entry[] {
     { id: "go:activity", label: "Activity", icon: Activity, href: goToPath(teamId, "activity"), keys: ["G", "A"] },
     { id: "go:settings", label: "Settings", icon: Settings, href: goToPath(teamId, "settings"), keys: ["G", "T"] },
     settings("members", "Members", UserRound),
-    settings("backup-storage", "Backup storage", HardDrive),
+    settings("backup-storage", "Backup storages", HardDrive),
     settings("notifications", "Notifications", Bell),
     { id: "go:about", label: "About", icon: Info, href: `${base}/about` },
     role !== undefined &&

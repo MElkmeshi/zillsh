@@ -21,6 +21,8 @@ const backup = (overrides: Partial<BackupRow> = {}): BackupRow => ({
   instanceId: "k3x9m2pa",
   name: "shop",
   hostname: "main-acme.zill.test",
+  storageId: "st1",
+  storageName: "Backups",
   kind: "manual",
   status: "success",
   runId: "r1",
@@ -68,9 +70,49 @@ test("admins may download but not restore; developers get no menu", async () => 
   expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
 });
 
+test("each backup shows the storage that holds it", () => {
+  list({ canDownload: false, canRestore: false }, [
+    backup(),
+    backup({ id: "b2", storageId: "st2", storageName: "Folder", label: "later" }),
+  ]);
+  const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+  expect(headers).toEqual(["Time", "Kind", "Storage", "Database", "Files", "Status"]);
+  expect(screen.getByRole("row", { name: new RegExp(label) }).textContent).toContain("Backups");
+  expect(screen.getByRole("row", { name: /later/ }).textContent).toContain("Folder");
+});
+
+test("an SFTP or server folder backup downloads through the dashboard's /api, streamed", async () => {
+  get.mockResolvedValue({
+    data: {
+      database: "/teams/t1/backups/b1/files/database.dump",
+      filestore: "/teams/t1/backups/b1/files/filestore.tar.gz",
+      expiresInSeconds: null,
+      streamed: true,
+    },
+    response: { ok: true, status: 200 },
+  });
+  list({ canDownload: true, canRestore: false });
+  await choose("Download");
+
+  const dialog = screen.getByRole("alertdialog", { name: `Download the backup of ${label}` });
+  expect((await screen.findByRole("link", { name: "Database" })).getAttribute("href")).toBe(
+    "/api/teams/t1/backups/b1/files/database.dump",
+  );
+  expect(screen.getByRole("link", { name: "Files" }).getAttribute("href")).toBe(
+    "/api/teams/t1/backups/b1/files/filestore.tar.gz",
+  );
+  expect(dialog.textContent).toContain("streams");
+  expect(dialog.textContent).not.toContain("15 minutes");
+});
+
 test("Download asks for the two links and offers both", async () => {
   get.mockResolvedValue({
-    data: { database: "http://s3:7070/db?sig", filestore: "http://s3:7070/fs?sig", expiresInSeconds: 900 },
+    data: {
+      database: "http://s3:7070/db?sig",
+      filestore: "http://s3:7070/fs?sig",
+      expiresInSeconds: 900,
+      streamed: false,
+    },
     response: { ok: true, status: 200 },
   });
   list({ canDownload: true, canRestore: false });

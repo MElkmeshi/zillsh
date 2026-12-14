@@ -14,15 +14,25 @@ import {
 } from "@/components/ui/alert-dialog";
 import { api } from "@/lib/api/client";
 import { apiErrorMessage, orThrow } from "@/lib/api/error-message";
+import type { components } from "@/lib/api/schema";
 
 /** A backup a dialog acts on, with the time it was made, as its list shows it. */
 export type BackupRef = { id: string; label: string };
 
-type Links = { database: string; filestore: string };
+type Links = components["schemas"]["DownloadDto"];
 
 /**
- * A backup's two files, as pre-signed links valid 15 minutes, asked for when the
- * dialog opens. Opened from the backup's row menu; `backup` null closes it.
+ * Where a link of the API's answer points: an S3 backup's pre-signed URL as it
+ * is; an SFTP or server folder backup's API path through the dashboard's /api,
+ * which streams the file from its storage with the session cookie.
+ */
+export const downloadHref = (links: Pick<Links, "streamed">, link: string) => (links.streamed ? `/api${link}` : link);
+
+/**
+ * A backup's two files, asked for when the dialog opens: pre-signed links valid
+ * 15 minutes for S3, or for SFTP and server folders the API's own paths, which
+ * stream them through Zillsh. Opened from the backup's row menu; `backup` null
+ * closes it.
  */
 export function DownloadBackupDialog({
   teamId,
@@ -63,7 +73,9 @@ function DownloadLinks({ teamId, backup }: { teamId: string; backup: BackupRef }
       <AlertDialogHeader>
         <AlertDialogTitle>Download the backup of {backup.label}</AlertDialogTitle>
         <AlertDialogDescription>
-          The database and the files are two downloads. Each link works for 15 minutes.
+          {links?.streamed
+            ? "The database and the files are two downloads, which Zillsh streams from the backup's storage."
+            : "The database and the files are two downloads. Each link works for 15 minutes."}
         </AlertDialogDescription>
       </AlertDialogHeader>
       {error ? (
@@ -72,10 +84,18 @@ function DownloadLinks({ teamId, backup }: { teamId: string; backup: BackupRef }
         </p>
       ) : links ? (
         <p className="flex gap-4 text-sm">
-          <a href={links.database} download className="font-medium text-primary underline-offset-4 hover:underline">
+          <a
+            href={downloadHref(links, links.database)}
+            download
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
             Database
           </a>
-          <a href={links.filestore} download className="font-medium text-primary underline-offset-4 hover:underline">
+          <a
+            href={downloadHref(links, links.filestore)}
+            download
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
             Files
           </a>
         </p>

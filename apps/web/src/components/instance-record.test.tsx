@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, expect, test, vi } from "vitest";
 import { CommandsProvider, useCurrentPageActions } from "@/components/kit/commands";
 import type { components } from "@/lib/api/schema";
+import type { FinalBackupStorage } from "@/lib/storages";
 import { InstanceRecord, instanceTabs } from "./instance-record";
 
 const { get, post, del, push, refresh } = vi.hoisted(() => ({
@@ -47,6 +48,7 @@ const instance: components["schemas"]["InstanceDetailDto"] = {
   demo: false,
   pythonVersion: "3.10",
   database: "zill_k3x9m2pa",
+  backupStorageId: null,
   managedConf: null,
   currentUpdate: null,
   latestUpdate: null,
@@ -105,10 +107,10 @@ async function openMenu() {
 function renderRecord(
   role: "owner" | "admin" | "developer",
   overrides: Partial<typeof instance> = {},
-  hasBackupStorage = false,
+  backupStorage: FinalBackupStorage = null,
 ) {
   render(
-    <InstanceRecord teamId="t1" role={role} instance={{ ...instance, ...overrides }} hasBackupStorage={hasBackupStorage}>
+    <InstanceRecord teamId="t1" role={role} instance={{ ...instance, ...overrides }} backupStorage={backupStorage}>
       <p>The tab</p>
     </InstanceRecord>,
   );
@@ -291,13 +293,16 @@ async function openRemoval() {
   return screen.getByRole("alertdialog", { name: "Remove shop?" });
 }
 const box = (dialog: HTMLElement, name: string) => within(dialog).getByRole("checkbox", { name });
+const ready = { name: "Backups", ready: true };
 const checked = (element: HTMLElement) => element.getAttribute("aria-checked") === "true";
 
 test("removing a production instance: a final backup first by default, its name typed, and the button names the removal", async () => {
   del.mockResolvedValue({ data: { runId: "r1", backupId: "b1" }, response: { ok: true, status: 202 } });
-  renderRecord("owner", { production: true, ...withDatabase }, true);
+  renderRecord("owner", { production: true, ...withDatabase }, ready);
   const dialog = await openRemoval();
   expect(within(dialog).getAllByRole("checkbox").map(checked)).toEqual([false, false, true, false]);
+  // It names the storage the backup goes to.
+  expect(dialog.textContent).toContain("To Backups. If it fails, the instance stays as it was.");
   // A final backup and deleting the backups exclude each other.
   expect(box(dialog, "Delete its backups").hasAttribute("data-disabled")).toBe(true);
   expect(dialog.textContent).toContain("Not with a final backup.");
@@ -316,7 +321,7 @@ test("removing a production instance: a final backup first by default, its name 
 
 test("removing an instance off production needs no typed name; deleting its backups turns off the final backup", async () => {
   del.mockResolvedValue({ data: { runId: "r1", backupId: null }, response: { ok: true, status: 202 } });
-  renderRecord("admin", withDatabase, true);
+  renderRecord("admin", withDatabase, ready);
   const dialog = await openRemoval();
   expect(within(dialog).queryByRole("textbox")).toBeNull();
   expect(checked(box(dialog, "Take a final backup first"))).toBe(false);
@@ -327,9 +332,9 @@ test("removing an instance off production needs no typed name; deleting its back
   expect(del).toHaveBeenCalledWith(...removalCall({ ...none, deleteBackups: true }));
 });
 
-test("without backup storage or a database, no final backup, and without a database nothing to keep", async () => {
+test("without a ready storage or a database, no final backup, and without a database nothing to keep", async () => {
   del.mockResolvedValue({ data: { runId: "r1", backupId: null }, response: { ok: true, status: 202 } });
-  renderRecord("owner", { production: true, ...withDatabase }, false);
+  renderRecord("owner", { production: true, ...withDatabase }, null);
   let dialog = await openRemoval();
   expect(checked(box(dialog, "Take a final backup first"))).toBe(false);
   expect(box(dialog, "Take a final backup first").hasAttribute("data-disabled")).toBe(true);
@@ -337,7 +342,15 @@ test("without backup storage or a database, no final backup, and without a datab
   expect(within(dialog).getByRole("button", { name: "Remove shop" })).toBeDefined();
   cleanup();
 
-  renderRecord("admin", {}, true);
+  // Its storage isn't ready yet: a server folder being set up.
+  renderRecord("owner", { production: true, ...withDatabase }, { name: "Folder", ready: false });
+  dialog = await openRemoval();
+  expect(checked(box(dialog, "Take a final backup first"))).toBe(false);
+  expect(box(dialog, "Take a final backup first").hasAttribute("data-disabled")).toBe(true);
+  expect(dialog.textContent).toContain("Folder, where it backs up, isn't ready.");
+  cleanup();
+
+  renderRecord("admin", {}, ready);
   dialog = await openRemoval();
   expect(box(dialog, "Take a final backup first").hasAttribute("data-disabled")).toBe(true);
   expect(box(dialog, "Keep the database").hasAttribute("data-disabled")).toBe(true);

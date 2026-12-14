@@ -48,6 +48,9 @@ const toneOf: Record<string, Tone> = {
   "private address": "warning",
   "check failed": "warning",
   checking: "neutral",
+  // A backup storage: a server folder while Zillsh sets it up; an SFTP one before its first test.
+  "setting up": "warning",
+  untested: "warning",
 };
 
 /** The glyph's shape: each kind of status has its own, so a status never depends on color. */
@@ -63,6 +66,7 @@ const busy = new Set([
   "in progress",
   "applying",
   "checking",
+  "setting up",
 ]);
 const attention = new Set([
   "backup overdue",
@@ -72,6 +76,7 @@ const attention = new Set([
   "expiring",
   "private address",
   "check failed",
+  "untested",
 ]);
 
 /** The tone and the shape of a status word, in any case. */
@@ -266,6 +271,14 @@ export const statusWords = {
     private: "Private address",
     error: "Check failed",
   } satisfies Record<Schemas["DomainCheckDto"]["result"], string>,
+  /** A backup storage: only a ready one takes backups. */
+  storage: {
+    untested: "Untested",
+    setting_up: "Setting up",
+    ready: "Ready",
+    failed: "Failed",
+    removing: "Removing",
+  } satisfies Record<Schemas["StorageDto"]["status"], string>,
 };
 
 /** Every word with a tone of its own: the API's statuses and what needs attention. */

@@ -47,23 +47,29 @@ async function collectSizes() {
   }
 }
 
-/** The team's backup storage, T-029's dev S3, unless it has one already (e2e/backups.spec.ts sets it). */
+/**
+ * A backup storage for the team, T-029's dev S3, unless it has one already
+ * (e2e/backups.spec.ts adds it): the team's first, so its default.
+ */
 async function ensureStorage(page: Page, teamId: string) {
-  const storage = `/api/teams/${teamId}/backup-storage`;
-  if ((await page.request.get(storage)).ok()) return;
-  const answer = await page.request.put(storage, {
+  const storages = `/api/teams/${teamId}/backup-storages`;
+  const listed = await page.request.get(storages);
+  expect(listed.ok()).toBe(true);
+  if (((await listed.json()) as unknown[]).length > 0) return;
+  const answer = await page.request.post(storages, {
     data: {
-      endpoint: process.env.ZILL_DEV_S3_ENDPOINT,
-      region: process.env.ZILL_DEV_S3_REGION,
-      bucket: process.env.ZILL_DEV_S3_BUCKET,
-      accessKey: process.env.ZILL_DEV_S3_ACCESS_KEY,
-      secretKey: process.env.ZILL_DEV_S3_SECRET_KEY,
-      keepDaily: 7,
-      keepWeekly: 4,
-      keepMonthly: 3,
+      name: "Backups",
+      kind: "s3",
+      s3: {
+        endpoint: process.env.ZILL_DEV_S3_ENDPOINT,
+        region: process.env.ZILL_DEV_S3_REGION,
+        bucket: process.env.ZILL_DEV_S3_BUCKET,
+        accessKey: process.env.ZILL_DEV_S3_ACCESS_KEY,
+        secretKey: process.env.ZILL_DEV_S3_SECRET_KEY,
+      },
     },
   });
-  expect(answer.ok()).toBe(true);
+  expect(answer.status()).toBe(201);
 }
 
 /** The HTTP status the instance at `url` answers `path` with. */

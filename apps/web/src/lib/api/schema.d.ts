@@ -356,22 +356,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/teams/{teamId}/backup-storage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["BackupsController_getStorage"];
-        put: operations["BackupsController_setStorage"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/teams/{teamId}/backups": {
         parameters: {
             query?: never;
@@ -428,6 +412,86 @@ export interface paths {
             cookie?: never;
         };
         get: operations["BackupsController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/backups/{backupId}/files/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BackupsController_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/backup-storages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BackupStoragesController_list"];
+        put?: never;
+        post: operations["BackupStoragesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/backup-storages/{storageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BackupStoragesController_get"];
+        put?: never;
+        post?: never;
+        delete: operations["BackupStoragesController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["BackupStoragesController_change"];
+        trace?: never;
+    };
+    "/teams/{teamId}/backup-storages/{storageId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BackupStoragesController_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/backup-storages/{storageId}/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BackupStoragesController_publicKey"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1360,38 +1424,6 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        StorageDto: {
-            endpoint: string;
-            region: string;
-            bucket: string;
-            prefix: string;
-            accessKey: string;
-            keepDaily: number;
-            keepWeekly: number;
-            keepMonthly: number;
-        };
-        StorageInputDto: {
-            /** @example https://s3.eu-central-1.amazonaws.com */
-            endpoint: string;
-            /** @example eu-central-1 */
-            region: string;
-            /** @example acme-backups */
-            bucket: string;
-            /**
-             * @description Objects are stored under it
-             * @example zill
-             */
-            prefix?: string;
-            accessKey: string;
-            /** @description Required the first time; omit it to keep the stored one */
-            secretKey?: string;
-            /** @default 7 */
-            keepDaily: number;
-            /** @default 4 */
-            keepWeekly: number;
-            /** @default 3 */
-            keepMonthly: number;
-        };
         BackupDto: {
             /** Format: uuid */
             id: string;
@@ -1404,6 +1436,16 @@ export interface components {
             name: string;
             /** @description The instance's host name when it was backed up */
             hostname: string;
+            /**
+             * Format: uuid
+             * @description The storage that holds it
+             */
+            storageId: string;
+            /**
+             * @description Its storage's name
+             * @example Backups
+             */
+            storageName: string;
             /** @enum {string} */
             kind: "scheduled" | "manual";
             /** @enum {string} */
@@ -1429,9 +1471,222 @@ export interface components {
             runId: string;
         };
         DownloadDto: {
+            /** @description S3: a pre-signed URL. SFTP and server folders: the API's own path that streams the file, `/teams/…/backups/:backupId/files/database.dump`, to put after the API's base (the dashboard's `/api`) */
             database: string;
+            /** @description As database, for filestore.tar.gz */
             filestore: string;
-            expiresInSeconds: number;
+            /** @description S3: the links' lifetime, 900 seconds. Null for the API's paths, which take the session */
+            expiresInSeconds: number | null;
+            /** @description true: the links are the API's paths, streamed through it from an SFTP storage or a server folder */
+            streamed: boolean;
+        };
+        S3DetailsDto: {
+            endpoint: string;
+            region: string;
+            bucket: string;
+            prefix: string;
+            accessKey: string;
+        };
+        SftpDetailsDto: {
+            host: string;
+            port: number;
+            user: string;
+            path: string;
+            /**
+             * @description `key`: the storage's own key, whose public part `GET …/public-key` gives. `password`: the password set
+             * @enum {string}
+             */
+            auth: "key" | "password";
+            /**
+             * @description The recorded host key, checked on every connection. Null until the first successful test records it
+             * @example SHA256:…
+             */
+            hostKeyFingerprint: string | null;
+        };
+        ServerFolderDetailsDto: {
+            /** Format: uuid */
+            serverId: string;
+            serverName: string;
+            /** @example /srv/zillsh-backups */
+            folder: string;
+            /**
+             * @description Where backups go, as the SFTP user sees it, once the folder is set up
+             * @example /backups
+             */
+            path: string | null;
+        };
+        StorageDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example Backups */
+            name: string;
+            /** @enum {string} */
+            kind: "s3" | "sftp" | "server_folder";
+            /** @description Instances without a storage of their own back up here. One per team */
+            isDefault: boolean;
+            /**
+             * @description `ready`: backups can go to it. `untested`: an SFTP storage before its first successful test. `setting_up`, `removing`: a server folder while its run is queued or running. `failed`: a server folder whose last run failed
+             * @enum {string}
+             */
+            status: "untested" | "setting_up" | "ready" | "failed" | "removing";
+            /**
+             * Format: uuid
+             * @description A server folder's latest backup_folder run, on its server; null for the others
+             */
+            runId: string | null;
+            s3: components["schemas"]["S3DetailsDto"] | null;
+            sftp: components["schemas"]["SftpDetailsDto"] | null;
+            serverFolder: components["schemas"]["ServerFolderDetailsDto"] | null;
+            keepDaily: number;
+            keepWeekly: number;
+            keepMonthly: number;
+            /** @description How many backups it holds, any status */
+            backups: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        S3FieldsDto: {
+            /** @example https://s3.eu-central-1.amazonaws.com */
+            endpoint: string;
+            /** @example eu-central-1 */
+            region: string;
+            /** @example acme-backups */
+            bucket: string;
+            /**
+             * @description Objects are stored under it
+             * @example zill
+             */
+            prefix?: string;
+            accessKey: string;
+            /** @description Required when the storage is added; left out, the stored one stays. Stored encrypted, never returned */
+            secretKey?: string;
+        };
+        SftpFieldsDto: {
+            /** @example u123456.your-storagebox.de */
+            host: string;
+            /** @default 22 */
+            port: number;
+            /** @example u123456 */
+            user: string;
+            /**
+             * @description The folder backups go under, as the SFTP user sees it: absolute, or from the folder it logs in to (`backups`), or `/`
+             * @example /backups
+             */
+            path: string;
+            /** @description Logs in with it instead of the storage's key. One line without control characters. Stored encrypted, never returned */
+            password?: string;
+        };
+        ServerFolderFieldsDto: {
+            /**
+             * Format: uuid
+             * @description Never changed
+             */
+            serverId: string;
+            /**
+             * @description An absolute path, not `/`. It and every folder above it must be root's and writable by root alone, or the set-up run fails and says so
+             * @example /srv/zillsh-backups
+             */
+            folder: string;
+        };
+        NewStorageDto: {
+            /** @default 7 */
+            keepDaily: number;
+            /** @default 4 */
+            keepWeekly: number;
+            /** @default 3 */
+            keepMonthly: number;
+            /**
+             * @description Unique in the team
+             * @example Storage Box
+             */
+            name: string;
+            /**
+             * @description Its fields go in the object of the same name (`serverFolder` for `server_folder`); any other is 400
+             * @enum {string}
+             */
+            kind: "s3" | "sftp" | "server_folder";
+            /** @description Make it the team's default. The team's first storage always is */
+            isDefault?: boolean;
+            s3?: components["schemas"]["S3FieldsDto"];
+            sftp?: components["schemas"]["SftpFieldsDto"];
+            serverFolder?: components["schemas"]["ServerFolderFieldsDto"];
+        };
+        SftpChangeDto: {
+            /** @description A new host or port forgets the recorded host key: test the connection again */
+            host?: string;
+            port?: number;
+            user?: string;
+            path?: string;
+            /** @description A password to log in with; null logs in with the storage's key again. Left out, it stays as it is */
+            password?: string | null;
+        };
+        ServerFolderChangeDto: {
+            /** @description Sets the folder up again there, also after a failed set-up. 409 has_backups while it holds backups */
+            folder?: string;
+        };
+        ChangeStorageDto: {
+            /** @default 7 */
+            keepDaily: number;
+            /** @default 4 */
+            keepWeekly: number;
+            /** @default 3 */
+            keepMonthly: number;
+            /**
+             * @description Unique in the team
+             * @example Storage Box
+             */
+            name?: string;
+            /** @description true makes it the default, in place of the one before: the instances that follow the default move with it. false is 409 on the default: make another one the default instead */
+            isDefault?: boolean;
+            /** @description Every field but secretKey; the storage must then take a test write, else 422 */
+            s3?: components["schemas"]["S3FieldsDto"];
+            sftp?: components["schemas"]["SftpChangeDto"];
+            serverFolder?: components["schemas"]["ServerFolderChangeDto"];
+        };
+        StorageConflictDto: {
+            /** @example 409 */
+            statusCode: number;
+            message: string;
+            /**
+             * @description `picked`: instances pick it (`instances`). `default`: the default, while other storages exist. `has_backups`: it holds backups (`backups`) and deleteBackups is off. `busy`: a backup to it, or its own run, is queued or running
+             * @enum {string}
+             */
+            code: "picked" | "default" | "has_backups" | "busy";
+            /** @description With picked: the instances that pick it */
+            instances?: {
+                id?: string;
+                name?: string;
+            }[];
+            /** @description With has_backups: how many it holds */
+            backups?: number;
+        };
+        RemoveStorageDto: {
+            /**
+             * @description Delete the backups it holds too, files and records. Without it, a storage that holds backups isn't removed (409 has_backups)
+             * @default false
+             */
+            deleteBackups: boolean;
+        };
+        StorageRemovalDto: {
+            /**
+             * Format: uuid
+             * @description A server folder: the backup_folder run that takes it down; the storage is `removing` until it succeeds, then gone. Null for the others, removed at once
+             */
+            runId: string | null;
+        };
+        StorageTestDto: {
+            ok: boolean;
+            /** @description Why not, in plain words; null when ok */
+            error: string | null;
+            /** @description The storage after the test: its host key, if this one recorded it */
+            storage: components["schemas"]["StorageDto"];
+        };
+        PublicKeyDto: {
+            /**
+             * @description One authorized_keys line: add it to the SFTP account. A server folder installs it itself
+             * @example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5… zill
+             */
+            publicKey: string;
         };
         ServerSummaryDto: {
             /** Format: uuid */
@@ -1558,10 +1813,10 @@ export interface components {
             /** Format: date-time */
             at: string;
             /**
-             * @description The host of the team's backup storage
-             * @example s3.eu-central-1.amazonaws.com
+             * @description The name of the backup storage that holds it
+             * @example Backups
              */
-            storage: string | null;
+            storage: string;
         };
         FirstRepositoryDto: {
             /** @example main */
@@ -1787,6 +2042,11 @@ export interface components {
             pythonVersion: "3.10" | "3.12";
             /** @example zill_k3x9m2pa */
             database: string;
+            /**
+             * Format: uuid
+             * @description The backup storage it picked; null: it follows the team's default
+             */
+            backupStorageId: string | null;
             /** @description Zillsh's lines of odoo.conf, the database manager password masked, as the last successful run reported them */
             managedConf: string | null;
             /** @description The latest successful update */
@@ -1804,6 +2064,11 @@ export interface components {
         UpdateInstanceDto: {
             /** @description Owners only. Queues an update */
             production?: boolean;
+            /**
+             * Format: uuid
+             * @description Owners and admins. The team's backup storage its backups go to, null to follow the team's default. Queues nothing; backups made before stay where they are
+             */
+            backupStorageId?: string | null;
         };
         InstanceChangeDto: {
             instance: components["schemas"]["InstanceDetailDto"];
@@ -1827,7 +2092,7 @@ export interface components {
              */
             keepFilestore: boolean;
             /**
-             * @description Take a backup first, to the team's storage, and remove only once it succeeded: if it fails, the instance stays as it was. 400 when the team has no backup storage, or with deleteBackups; 409 no_database without a database. The dashboard defaults it on for Production; the API never does
+             * @description Take a backup first, to the instance's backup storage (else the team's default), and remove only once it succeeded: if it fails, the instance stays as it was. 400 when there is no storage to go to, or with deleteBackups; 409 when that storage isn't ready, and no_database without a database. The dashboard defaults it on for Production; the API never does
              * @default false
              */
             finalBackup: boolean;
@@ -3576,80 +3841,6 @@ export interface operations {
             };
         };
     };
-    BackupsController_getStorage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Never includes the secret key */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StorageDto"];
-                };
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BackupsController_setStorage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StorageInputDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StorageDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The storage refused a test write; the message says why */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     BackupsController_list: {
         parameters: {
             query?: {
@@ -3741,7 +3932,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The queued backup */
+            /** @description The queued backup, to the storage the instance picked, else the default */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3763,7 +3954,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No storage yet, or the instance is not running */
+            /** @description The instance has no storage (it follows the default and the team has none), its storage isn't ready, or the instance is neither running nor stopped */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3809,7 +4000,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not finished, another instance's backup into a production instance, an instance without a database, or an update or settings change on its way */
+            /** @description Not finished, its storage isn't ready (being removed, say), another instance's backup into a production instance, an instance without a database, or an update or settings change on its way */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3830,7 +4021,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Pre-signed links, valid 15 minutes */
+            /** @description From its own storage. S3: pre-signed links, valid 15 minutes. SFTP and server folders: the API's paths that stream each file (`streamed`) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3844,6 +4035,377 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupsController_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupId: string;
+                file: "database.dump" | "filestore.tar.gz";
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An SFTP or server folder backup's file, streamed from its storage through the API (Content-Disposition: attachment; filename="<name>-<UTC time>-<file>") */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not finished, or on S3, whose links `…/download` gives */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The storage could not be read; the message says why */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupStoragesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By name. Every role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupStoragesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewStorageDto"];
+            };
+        };
+        responses: {
+            /** @description The team's first storage is its default. sftp and server_folder get a key of their own (`GET …/public-key`). sftp is `untested` until a test records its host key; server_folder is `setting_up` while its backup_folder run (`runId`) sets the folder up on the server */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageDto"];
+                };
+            };
+            /** @description Invalid fields, the kind's object missing, or another kind's object given */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is taken; server_folder: the server isn't ready, or holds a backup folder already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description S3: the storage refused a test write; the message says why */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupStoragesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storageId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupStoragesController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storageId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RemoveStorageDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageRemovalDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code picked: instances pick it (`instances`). default: the default while other storages exist. has_backups: it holds backups (`backups`) without deleteBackups. busy: a backup to it, or its own run, is queued or running, or it is being removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageConflictDto"];
+                };
+            };
+            /** @description S3, SFTP: the storage refused to delete the backups, so nothing was removed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupStoragesController_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storageId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeStorageDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageDto"];
+                };
+            };
+            /** @description Invalid fields, or another kind's object */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code default: isDefault false on the default. has_backups: a server folder's new folder while it holds backups. busy: it is being set up or removed. Without a code: the name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageConflictDto"];
+                };
+            };
+            /** @description S3: the storage refused a test write; nothing changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupStoragesController_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storageId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Writes and removes a test object or folder, from Zillsh itself. An SFTP storage without a recorded host key records the one it finds, if the test succeeds with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageTestDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code busy: a server folder being set up or removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageConflictDto"];
+                };
+            };
+        };
+    };
+    BackupStoragesController_publicKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storageId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description sftp and server_folder: the storage's own public key. Every role. 404 for s3 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicKeyDto"];
+                };
             };
             /** @description Not in your team */
             404: {
@@ -3990,7 +4552,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A run is queued or running */
+            /** @description A run is queued or running, instances are on it, or a server folder backup storage lives on it */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4431,7 +4993,7 @@ export interface operations {
                     "application/json": components["schemas"]["RemovalDto"];
                 };
             };
-            /** @description A production instance without confirmName equal to the instance's name; finalBackup with deleteBackups, or without the team's backup storage */
+            /** @description A production instance without confirmName equal to the instance's name; finalBackup with deleteBackups, or with no storage to go to (none picked, and the team has no default) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4452,7 +5014,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Already being removed (no code). code no_database: finalBackup on an instance without a database. server_not_ready: its server is new */
+            /** @description Already being removed (no code), or finalBackup while the instance's backup storage isn't ready. code no_database: finalBackup on an instance without a database. server_not_ready: its server is new */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4479,7 +5041,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The instance, and the update a change queued. Before an update created the database, a change waits for the one that will. Domains are changed under /domains */
+            /** @description The instance, and the update a change queued. Before an update created the database, a change waits for the one that will. A backup storage change queues nothing. Domains are changed under /domains */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4502,14 +5064,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not in your team */
+            /** @description The instance, or the backup storage, is not in your team */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The instance is being removed. code stopped: a change that queues an update, on a stopped instance */
+            /** @description The instance, or the backup storage it picks, is being removed. code stopped: a change that queues an update, on a stopped instance */
             409: {
                 headers: {
                     [name: string]: unknown;

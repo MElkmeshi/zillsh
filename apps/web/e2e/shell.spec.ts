@@ -47,8 +47,8 @@ test("the home page opens the first team, with the sidebar beside it and the top
   await page.getByRole("menuitem", { name: "All teams" }).click();
   await expect(page).toHaveURL("/teams");
   await expect(page.getByRole("heading", { level: 1, name: "Teams" })).toBeVisible();
-  // Outside a team: the same shell, without the team's sections, Live or the bell.
-  await expect(sections.getByRole("link")).toHaveCount(0);
+  // Outside a team: the same shell, without the team's sections, Live or the bell; only About (T-096).
+  await expect(sections.getByRole("link")).toHaveText(["About"]);
   await expect(page.getByRole("link", { name: firstTeam, exact: true })).toBeVisible();
   await expect(topBar.getByRole("button", { name: /^Notifications/ })).toHaveCount(0);
 

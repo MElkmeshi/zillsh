@@ -21,14 +21,15 @@ export const getInstance = cache(async (teamId: string, instanceId: string) => {
 });
 
 /**
- * Whether the team has backup storage, where a final backup before a removal
- * goes. Not found while it has none. Asked once per request.
+ * The team's backup storages, by name: where an instance's backups go (the one
+ * it picked, else the default), a final backup before a removal included. Empty
+ * when they can't be read. Asked once per request.
  */
-export const hasBackupStorage = cache(async (teamId: string) => {
-  const { response } = await serverApi((await cookies()).toString()).GET("/teams/{teamId}/backup-storage", {
+export const getBackupStorages = cache(async (teamId: string) => {
+  const { data } = await serverApi((await cookies()).toString()).GET("/teams/{teamId}/backup-storages", {
     params: { path: { teamId } },
   });
-  return response.ok;
+  return data ?? [];
 });
 
 /**

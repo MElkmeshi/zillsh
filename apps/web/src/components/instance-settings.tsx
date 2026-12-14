@@ -1,24 +1,27 @@
 import { cookies } from "next/headers";
+import { InstanceBackupStorage } from "@/components/instance-backup-storage";
 import { InstanceGeneral } from "@/components/instance-general";
 import { DangerZone } from "@/components/kit/danger-zone";
 import { RemoveInstanceDialog } from "@/components/remove-instance-dialog";
 import { SettingsFile, type SettingsKind } from "@/components/settings-file";
 import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
-import { getInstance, hasBackupStorage } from "@/lib/instance";
-import { canChangeSettings, canRemoveInstance, canSwitchProduction } from "@/lib/roles";
+import { getBackupStorages, getInstance } from "@/lib/instance";
+import { canChangeSettings, canManageStorages, canRemoveInstance, canSwitchProduction } from "@/lib/roles";
+import { finalBackupStorage } from "@/lib/storages";
 
 /**
  * An instance's Settings tab, in sections: General (its name, server and
- * version; where its domains are; Production), Odoo configuration (odoo.conf),
- * Python requirements (requirements.txt, beside the repositories' own), then
- * the danger zone. The files' sections are forms of their own.
+ * version; where its domains are; Production), Backups (the storage it backs up
+ * to), Odoo configuration (odoo.conf), Python requirements (requirements.txt,
+ * beside the repositories' own), then the danger zone. Backups and the files'
+ * sections are forms of their own.
  */
 export async function InstanceSettings({ teamId, instanceId }: { teamId: string; instanceId: string }) {
-  const [team, instance, storage] = await Promise.all([
+  const [team, instance, storages] = await Promise.all([
     getTeam(teamId),
     getInstance(teamId, instanceId),
-    hasBackupStorage(teamId),
+    getBackupStorages(teamId),
   ]);
   const hasDatabase = instance.currentUpdate !== null;
   const stopped = instance.status === "stopped";
@@ -47,6 +50,12 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
         canSwitchProduction={canSwitchProduction(team.role)}
         stopped={stopped}
       />
+      <InstanceBackupStorage
+        teamId={teamId}
+        instance={{ id: instance.id, name: instance.name, backupStorageId: instance.backupStorageId }}
+        storages={storages.map(({ id, name, isDefault, status }) => ({ id, name, isDefault, status }))}
+        canPick={canManageStorages(team.role)}
+      />
       <SettingsFile
         {...file}
         kind="odoo-conf"
@@ -73,7 +82,7 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
                   teamId={teamId}
                   instance={{ id: instance.id, name: instance.name, production: instance.production }}
                   hasDatabase={hasDatabase}
-                  hasBackupStorage={storage}
+                  backupStorage={finalBackupStorage(instance.backupStorageId, storages)}
                   trigger="Remove instance…"
                 />
               ),

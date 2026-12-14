@@ -37,6 +37,7 @@ import { api } from "@/lib/api/client";
 import { orThrow } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema";
 import type { RunFailure } from "@/lib/run-failure";
+import type { FinalBackupStorage } from "@/lib/storages";
 import { canBackUp, canManageInstances, canOpenShell, canRemoveInstance, type Role } from "@/lib/roles";
 
 type Instance = components["schemas"]["InstanceDetailDto"];
@@ -82,7 +83,7 @@ export function InstanceRecord({
   role,
   instance,
   failure = null,
-  hasBackupStorage = false,
+  backupStorage = null,
   children,
 }: {
   teamId: string;
@@ -90,8 +91,8 @@ export function InstanceRecord({
   instance: Instance;
   /** Where and why its latest update failed, when it did. */
   failure?: RunFailure | null;
-  /** Whether the team has backup storage, for a final backup before a removal. */
-  hasBackupStorage?: boolean;
+  /** Where a final backup before a removal goes: its storage, else the team's default. */
+  backupStorage?: FinalBackupStorage;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -330,7 +331,7 @@ export function InstanceRecord({
           teamId={teamId}
           instance={instance}
           hasDatabase={instance.currentUpdate !== null}
-          hasBackupStorage={hasBackupStorage}
+          backupStorage={backupStorage}
           {...dialog("remove")}
         />
       )}

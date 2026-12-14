@@ -101,3 +101,29 @@ test("ConfirmDialog opens without a trigger when controlled, as from a menu item
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
+
+test("ConfirmDialog keeps confirm disabled while `disabled`, as until a needed box is ticked", () => {
+  const { rerender } = render(
+    <ConfirmDialog
+      title="Remove Folder?"
+      description="Its backups go with it."
+      confirmLabel="Remove storage"
+      destructive
+      disabled
+      onConfirm={() => {}}
+      open
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Remove storage" })).toHaveProperty("disabled", true);
+  rerender(
+    <ConfirmDialog
+      title="Remove Folder?"
+      description="Its backups go with it."
+      confirmLabel="Remove storage"
+      destructive
+      onConfirm={() => {}}
+      open
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Remove storage" })).toHaveProperty("disabled", false);
+});

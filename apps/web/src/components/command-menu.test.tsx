@@ -142,7 +142,7 @@ test("the groups, in the spec's order: Actions, Go to, Instances, Servers, Teams
 
 test("Go to: the team's pages with their G shortcuts, then New instance and Add server for owners and admins only", () => {
   const labels = (role: MenuTeam["role"]) => goToEntries("t1", role).map((entry) => entry.label);
-  const pages = ["Overview", "Instances", "Servers", "Activity", "Settings", "Members", "Backup storage", "Notifications", "About"];
+  const pages = ["Overview", "Instances", "Servers", "Activity", "Settings", "Members", "Backup storages", "Notifications", "About"];
   expect(labels("owner")).toEqual([...pages, "New instance", "Add server"]);
   expect(labels("admin")).toEqual([...pages, "New instance", "Add server"]);
   expect(labels("developer")).toEqual(pages);

@@ -245,3 +245,82 @@ test("the Database tab, the log with an error, the removal dialog and a stopped 
     await instanceStatus(page, "Running", 5);
   });
 });
+
+// T-094's: Ops's Settings → Backup storages, with e2e/backups.spec.ts's S3 storage, the
+// default, and an SFTP storage and a folder on shop's server it adds through the API; the
+// Add storage dialog for each kind; and shop's storage picker. Each at 1440 and 768. It
+// removes what it added. Run on its own:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-094 e2e npx playwright test --project screenshots --no-deps -g "Backup storages"
+test("Backup storages, the Add storage dialog of each kind and an instance's storage picker, at 1440 and 768", async ({
+  page,
+}) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  test.setTimeout(15 * 60_000);
+  const shop = sharedInstance("shop");
+  const team = `/teams/${shop.path.split("/")[2]}`;
+  const storages = `/api${team}/backup-storages`;
+  const { serverId } = (await (await page.request.get(`/api${team}/instances/${shop.id}`)).json()) as {
+    serverId: string;
+  };
+  type Listed = { id: string; name: string; status: string };
+  const list = async () => (await (await page.request.get(storages)).json()) as Listed[];
+  const added: string[] = [];
+  for (const data of [
+    {
+      name: "Box",
+      kind: "sftp",
+      sftp: { host: "u1.your-storagebox.de", port: 23, user: "u1", path: "backups" },
+      keepDaily: 14,
+    },
+    { name: "Folder", kind: "server_folder", serverFolder: { serverId, folder: "/srv/zillsh-backups" } },
+  ]) {
+    const answer = await page.request.post(storages, { data });
+    expect(answer.status()).toBe(201);
+    added.push(((await answer.json()) as Listed).id);
+  }
+  await expect(async () => {
+    expect((await list()).find((storage) => storage.name === "Folder")?.status).toBe("ready");
+  }).toPass({ timeout: 5 * 60_000 });
+
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await test.step(`the storages list, at ${width}`, async () => {
+      await openPage(page, `${team}/settings/backup-storage`);
+      await expect(page.getByRole("row").filter({ hasText: "Folder" })).toContainText("Ready");
+      await shootBoth(page, "storages", width);
+    });
+
+    for (const [kind, radio, fill] of [
+      ["s3", /^S3-compatible/, { Name: "Wasabi", Endpoint: "https://s3.eu-central-2.wasabisys.com", Bucket: "acme-odoo" }],
+      ["sftp", /^SFTP/, { Name: "Storage Box", Host: "u1.your-storagebox.de", User: "u1", Path: "backups" }],
+      ["server-folder", /^A folder on a server/, { Name: "Backup server", Folder: "/srv/zillsh-backups" }],
+    ] as const) {
+      await test.step(`Add storage, ${kind}, at ${width}`, async () => {
+        await page.getByRole("button", { name: "Add storage" }).click();
+        const dialog = page.getByRole("dialog", { name: "Add storage" });
+        await dialog.getByRole("radio", { name: radio }).click();
+        for (const [label, value] of Object.entries(fill)) {
+          await dialog.getByRole("textbox", { name: label, exact: true }).fill(value);
+        }
+        await shootBoth(page, `storages-add-${kind}`, width);
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+      });
+    }
+
+    await test.step(`shop's storage picker, at ${width}`, async () => {
+      await openPage(page, `${shop.path}/settings`);
+      const section = page.getByRole("region", { name: "Backups" });
+      await section.scrollIntoViewIfNeeded();
+      await expect(section.getByRole("combobox", { name: "Backup storage" })).toHaveValue("");
+      await shootBoth(page, "storage-picker", width);
+    });
+  }
+
+  for (const id of added) {
+    expect((await page.request.delete(`${storages}/${id}`, { data: { deleteBackups: true } })).ok()).toBe(true);
+  }
+});

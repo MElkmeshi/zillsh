@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { api } from "@/lib/api/client";
 import { orThrow } from "@/lib/api/error-message";
+import type { FinalBackupStorage } from "@/lib/storages";
 
 type Choices = { keepDatabase: boolean; keepFilestore: boolean; finalBackup: boolean; deleteBackups: boolean };
 
@@ -30,17 +31,18 @@ export function removalLabel(name: string, choices: Choices): string {
  * Removes an instance from its server, with its site, repositories and updates,
  * as chosen in four boxes (decision 0010, point 4): keep its database or its
  * filestore on the server, take a final backup first, or delete its backups.
- * A final backup is on by default for production, and needs the team's backup
- * storage and a database; it and deleting the backups exclude each other. A
- * production instance asks for its name, typed. Opened from the record's "⋯"
- * menu or its danger zone; once queued, the Instances list opens, and the
- * removal's end, in Activity and a toast, says where kept parts went.
+ * A final backup is on by default for production, and needs a ready storage to
+ * go to, the instance's own or else the team's default, which it names, and a
+ * database; it and deleting the backups exclude each other. A production
+ * instance asks for its name, typed. Opened from the record's "⋯" menu or its
+ * danger zone; once queued, the Instances list opens, and the removal's end, in
+ * Activity and a toast, says where kept parts went.
  */
 export function RemoveInstanceDialog({
   teamId,
   instance,
   hasDatabase,
-  hasBackupStorage,
+  backupStorage,
   trigger,
   open,
   onOpenChange,
@@ -49,18 +51,19 @@ export function RemoveInstanceDialog({
   instance: { id: string; name: string; production: boolean };
   /** Whether an update has created its database yet. */
   hasDatabase: boolean;
-  /** Whether the team has backup storage, for a final backup. */
-  hasBackupStorage: boolean;
+  /** Where a final backup goes: the instance's storage, else the team's default; null when there is none. */
+  backupStorage: FinalBackupStorage;
   trigger?: ReactNode;
   open?: boolean;
   onOpenChange?(open: boolean): void;
 }) {
   const router = useRouter();
   const id = useId();
+  const canBackUpFirst = backupStorage?.ready === true && hasDatabase;
   const initial = (): Choices => ({
     keepDatabase: false,
     keepFilestore: false,
-    finalBackup: instance.production && hasBackupStorage && hasDatabase,
+    finalBackup: instance.production && canBackUpFirst,
     deleteBackups: false,
   });
   const [choices, setChoices] = useState(initial);
@@ -81,19 +84,21 @@ export function RemoveInstanceDialog({
     {
       key: "finalBackup",
       label: "Take a final backup first",
-      description: "To the team's storage. If it fails, the instance stays as it was.",
-      disabled: !hasBackupStorage
+      description: `To ${backupStorage?.name}. If it fails, the instance stays as it was.`,
+      disabled: !backupStorage
         ? "The team has no backup storage."
-        : !hasDatabase
-          ? "It has no database to back up."
-          : choices.deleteBackups
-            ? "Not while its backups are deleted."
-            : undefined,
+        : !backupStorage.ready
+          ? `${backupStorage.name}, where it backs up, isn't ready.`
+          : !hasDatabase
+            ? "It has no database to back up."
+            : choices.deleteBackups
+              ? "Not while its backups are deleted."
+              : undefined,
     },
     {
       key: "deleteBackups",
       label: "Delete its backups",
-      description: "From the team's storage, once it is removed.",
+      description: "From each storage that holds some, once it is removed.",
       disabled: choices.finalBackup ? "Not with a final backup." : undefined,
     },
   ];

@@ -54,6 +54,14 @@ export function canBackUp(me: Role): boolean {
   return me !== "developer";
 }
 
+/**
+ * Whether `me` may add, change, test, make default and remove the team's backup
+ * storages, and pick an instance's (T-093). Everyone in the team sees them.
+ */
+export function canManageStorages(me: Role): boolean {
+  return me !== "developer";
+}
+
 /** Whether `me` may restore a backup into an instance (T-030). */
 export function canRestore(me: Role): boolean {
   return me === "owner";
