@@ -2,7 +2,7 @@
 id: T-093
 title: Several backup storages in the API and engine
 area: api, engine
-status: ready
+status: in_progress
 depends_on: [T-092]
 ---
 
