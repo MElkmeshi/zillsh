@@ -101,6 +101,24 @@ test("every page, light and dark", async ({ page }) => {
   });
 });
 
+// T-097's: the login page, logged out, in light and dark at 1440, for the green primary
+// beside "every page". Run with it:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-097 e2e npx playwright test --project screenshots --no-deps -g "every page|login page"
+test.describe("without a session", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("the login page, light and dark, at 1440", async ({ page }) => {
+    test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/login");
+    // Enabled once hydrated: the primary button at its full color.
+    await expect(page.getByRole("button", { name: "Log in" })).toBeEnabled();
+    await shootBoth(page, "login", 1440);
+  });
+});
+
 // T-082's: the server edit form with a new host's warnings, on web-1 in Ops; an attached
 // repository's branch list, on shop's sample_addons; the failure banners with Retry, on
 // watch (e2e/monitoring.spec.ts), whose last update failed, and pulse-server
