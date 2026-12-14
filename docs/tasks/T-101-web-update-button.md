@@ -27,6 +27,26 @@ M20's dashboard part ([decision 0012](../decisions/0012-owner-batch-2026-12-14.m
   - the status glyphs and words: a good word is Ink since T-098
   - the command menu (a page action is offered there automatically)
 
+### What T-100 built, for the dashboard
+
+- **`GET /about/update`** (`ZillshUpdateDto`), for any signed-in user:
+  - `version`: the running version, without "v"
+  - `latest`: `vX.Y.Z` or null
+  - `checkedAt`
+  - `updateAvailable`: true, false, or null while unknown
+  - `updatable`: the install has a writable updater folder
+  - `mayUpdate`: the first account only
+  - `status`: `UpdaterStatusDto`, the updater's six fields, or null
+  - **`latest`, `checkedAt`, `updateAvailable` and `status` are null** for anyone who is neither the first account nor an owner or admin of any team.
+  - **After the API restarts,** `latest` is null for about a minute, until its first check.
+- **`POST /about/update {version}`:** 202 with the request written. The refusals:
+  - 400 for a bad body, or a version that isn't the newest known or isn't newer than the running one
+  - 403 for anyone but the first account
+  - 409 with no updater, while one runs, or while a request waits
+  - The exact messages are in T-100's Notes. Show the API's message.
+- **Disable Update once the 202 comes back,** until the status says the update ended. A second click in the second before the updater writes `running` would queue a second request, which would then fail and overwrite the first's `succeeded`.
+- **The API doesn't give the first account's name.** The line for other owners and admins is "Ask the first account, the one that set Zillsh up, to update". Don't add an endpoint.
+
 ## Deliverables
 
 1. **The version line:**
@@ -39,7 +59,7 @@ M20's dashboard part ([decision 0012](../decisions/0012-owner-batch-2026-12-14.m
      - what happens: Zillsh's database is backed up, the new release is built, and Zillsh restarts
      - that the dashboard is unavailable for a few minutes
      - that the managed servers and instances keep running
-   - **Everyone else** sees the update without the button. Owners and admins who aren't the first account see one line: "Ask <the first account's name> to update". Don't show their email unless the API gives it.
+   - **Everyone else** sees the update without the button. Owners and admins who aren't the first account see the "Ask the first account…" line above.
 3. **While updating:**
    - **A `StatusBanner`** under the page bar: "Updating to vX.Y.Z…". The page polls the state every few seconds.
    - **Failed calls during the restart** keep the banner as it is.
