@@ -41,22 +41,29 @@ test("an owner backs up production, changes it, restores it and sees the earlier
   test.setTimeout(25 * 60_000);
   const partner = `Made after the backup ${Date.now()}`;
 
-  await test.step("connect T-029's storage", async () => {
+  await test.step("add T-029's storage, the team's first, so its default", async () => {
     await page.goto("/");
     await expect(page).toHaveURL(teamUrl);
     await page.getByRole("link", { name: "Settings" }).click();
-    await page.getByRole("link", { name: "Backup storage" }).click();
+    await page.getByRole("link", { name: "Backup storages" }).click();
+    await page.getByRole("button", { name: "Add storage" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add storage" });
+    await expect(dialog.getByRole("radio", { name: /^S3-compatible/ })).toBeChecked();
     for (const [label, value] of [
+      ["Name", "Backups"],
       ["Endpoint", s3.endpoint],
       ["Region", s3.region],
       ["Bucket", s3.bucket],
       ["Access key", s3.accessKey],
     ]) {
-      await page.getByRole("textbox", { name: label }).fill(value);
+      await dialog.getByRole("textbox", { name: label }).fill(value);
     }
-    await page.getByLabel("Secret key", { exact: true }).filter({ visible: true }).fill(s3.secretKey);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText(/wrote a test object to the bucket/).filter({ visible: true })).toBeVisible();
+    await dialog.getByLabel("Secret key", { exact: true }).fill(s3.secretKey);
+    await dialog.getByRole("button", { name: "Add storage" }).click();
+    await expect(page.getByText(/Backups added: Zillsh wrote a test object to it/)).toBeVisible();
+    const row = page.getByRole("row").filter({ hasText: `${s3.bucket} at` });
+    await expect(row).toContainText("BackupsDefault");
+    await expect(row).toContainText("Ready");
   });
 
   await test.step("open the production instance's backups, from the Instances list", async () => {

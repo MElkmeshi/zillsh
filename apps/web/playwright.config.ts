@@ -18,7 +18,7 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore:
-        /(instances|monitoring|devtools|instance|production|backups|settings|domains|instance-tools|overview|layout|about|screenshots|command-menu)\.spec\.ts/,
+        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|instance-tools|overview|layout|about|screenshots|command-menu)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -78,13 +78,22 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["production"],
     },
-    // After "backups": it edits shop's odoo.conf and requirements.txt and applies them,
+    // After "backups", whose S3 storage is the team's default: it adds a folder on shop's
+    // server, has shop back up there, and removes it, while no other playbook runs on the
+    // test server (e2e/storages.spec.ts). It leaves shop following the default.
+    {
+      name: "storages",
+      testMatch: /storages\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["backups"],
+    },
+    // After "storages": it edits shop's odoo.conf and requirements.txt and applies them,
     // while no other playbook runs on the test server.
     {
       name: "settings",
       testMatch: /settings\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["backups"],
+      dependencies: ["storages"],
     },
     // After "settings": it puts Ops on Let's Encrypt, with the fake certbot on the test
     // server, and adds, changes and removes shop's domains, while no other playbook runs
