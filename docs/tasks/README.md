@@ -65,6 +65,15 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-100 The update check and the update request](T-100-api-update-check-and-request.md) | api | T-099 |
 | [T-101 Update on the About page](T-101-web-update-button.md) | web | T-100 |
 
+## M21: Cloudflare-proxied domains ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-102 Certificates through Cloudflare's DNS](T-102-ansible-cloudflare-certificates.md) | ansible | |
+| [T-103 A fake Cloudflare API for development](T-103-platform-fake-provider-apis.md) | platform | |
+| [T-104 The team's Cloudflare token, DNS-01 runs, their renewals, and Check DNS behind the proxy](T-104-api-engine-cloudflare.md) | api, engine | T-102, T-103 |
+| [T-105 Settings → Integrations, and Cloudflare in the Domains tab](T-105-web-integrations-and-cloudflare.md) | web | T-104 |
+
 
 ## M15: a compact dashboard
 
