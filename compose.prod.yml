@@ -27,6 +27,8 @@ services:
       ZILL_UPDATE_DIR: ${ZILL_UPDATE_DIR:-}
       # The repository whose tags vX.Y.Z are Zillsh's releases.
       ZILL_REPO_URL: ${ZILL_REPO_URL:-https://github.com/herawais/zillsh.git}
+      # off: no daily check for a newer release (T-100).
+      ZILL_UPDATE_CHECK: ${ZILL_UPDATE_CHECK:-on}
     volumes:
       - /var/lib/zillsh/update:/var/lib/zillsh/update
     # The folder is root's and the host's zillsh group's: the API joins that group
