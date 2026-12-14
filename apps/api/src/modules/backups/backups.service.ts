@@ -5,10 +5,10 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
+import type { Response } from 'express';
 import { DataSource, ILike, Repository } from 'typeorm';
 import { contains, type Page, paging } from '../../common/pagination.js';
 import { ENGINE_QUEUE } from '../../engine/engine.module.js';
@@ -22,41 +22,21 @@ import { ActivityService } from '../activity/activity.service.js';
 import { Instance } from '../instances/entities.js';
 import { lockReadyServer } from '../instances/server-ready.js';
 import { instanceLink } from '../instances/views.js';
-import { SecretBox } from '../secrets/secret-box.js';
 import { Run } from '../servers/entities.js';
-import type {
-  BackupDto,
-  BackupsQuery,
-  DownloadDto,
-  StorageDto,
-  StorageInputDto,
-} from './dto.js';
-import { Backup, BackupStorage } from './entities.js';
-import {
-  backupKey,
-  checkAccess,
-  downloadLinks,
-  type StorageAccess,
-} from './storage.js';
+import type { BackupDto, BackupsQuery, DownloadDto } from './dto.js';
+import { Backup } from './entities.js';
+import type { BackupFile } from './storage.js';
+import { BackupStores, newBackupKey, notReady, storageOf } from './stores.js';
 
 const INSTANCE_ID = /^[a-z0-9]{8}$/;
-
-const toStorage = (s: BackupStorage): StorageDto => ({
-  endpoint: s.endpoint,
-  region: s.region,
-  bucket: s.bucket,
-  prefix: s.prefix,
-  accessKey: s.accessKey,
-  keepDaily: s.keepDaily,
-  keepWeekly: s.keepWeekly,
-  keepMonthly: s.keepMonthly,
-});
 
 const toBackup = (b: Backup): BackupDto => ({
   id: b.id,
   instanceId: b.instanceId,
   name: b.sourceName,
   hostname: b.sourceHostname,
+  storageId: b.storageId,
+  storageName: b.storage.name,
   kind: b.kind,
   status: b.status,
   runId: b.runId,
@@ -68,58 +48,12 @@ const toBackup = (b: Backup): BackupDto => ({
 @Injectable()
 export class BackupsService {
   constructor(
-    @InjectRepository(BackupStorage)
-    private readonly storages: Repository<BackupStorage>,
     @InjectRepository(Backup) private readonly backups: Repository<Backup>,
     @InjectQueue(ENGINE_QUEUE) private readonly queue: Queue,
     private readonly dataSource: DataSource,
-    private readonly secrets: SecretBox,
+    private readonly stores: BackupStores,
     private readonly activity: ActivityService,
   ) {}
-
-  async getStorage(teamId: string): Promise<StorageDto> {
-    const storage = await this.storages.findOneBy({ teamId });
-    if (!storage)
-      throw new NotFoundException('This team has no backup storage yet');
-    return toStorage(storage);
-  }
-
-  async setStorage(
-    teamId: string,
-    input: StorageInputDto,
-  ): Promise<StorageDto> {
-    const existing = await this.storages.findOneBy({ teamId });
-    const secretKey =
-      input.secretKey ?? (existing && this.secrets.decrypt(existing.secretKey));
-    if (!secretKey) throw new BadRequestException('secretKey is required');
-    const access: StorageAccess = {
-      endpoint: input.endpoint.replace(/\/$/, ''),
-      region: input.region,
-      bucket: input.bucket,
-      accessKey: input.accessKey,
-      secretKey,
-    };
-    try {
-      await checkAccess(access, input.prefix ?? '');
-    } catch (error) {
-      throw new UnprocessableEntityException(
-        `Zillsh could not write to this storage: ${(error as Error).name}: ${(error as Error).message}`,
-      );
-    }
-    const saved = await this.storages.save({
-      teamId,
-      endpoint: access.endpoint,
-      region: access.region,
-      bucket: access.bucket,
-      prefix: input.prefix ?? '',
-      accessKey: access.accessKey,
-      secretKey: this.secrets.encrypt(secretKey),
-      keepDaily: input.keepDaily ?? existing?.keepDaily ?? 7,
-      keepWeekly: input.keepWeekly ?? existing?.keepWeekly ?? 4,
-      keepMonthly: input.keepMonthly ?? existing?.keepMonthly ?? 3,
-    });
-    return toStorage(saved);
-  }
 
   /** Newest first; `q` searches the source host name. Filters apply before counting. */
   async list(teamId: string, query: BackupsQuery): Promise<Page<BackupDto>> {
@@ -137,6 +71,7 @@ export class BackupsService {
             { ...where, sourceHostname: ILike(contains(q)) },
           ]
         : where,
+      relations: { storage: true },
       order: { createdAt: 'DESC', id: 'DESC' },
       ...paging(query),
     });
@@ -160,22 +95,24 @@ export class BackupsService {
     return this.list(teamId, query);
   }
 
-  /** A backup of an instance, made now (or by the schedule, T-031). */
+  /** A backup of an instance to its storage, made now (or by the schedule, T-031). */
   async backUp(
     teamId: string,
     instanceId: string,
     userId: string | null,
     kind: 'manual' | 'scheduled' = 'manual',
   ): Promise<BackupDto> {
-    const { backup, run, instance } = await this.dataSource.transaction(
+    const { backup, instance } = await this.dataSource.transaction(
       async (manager) => {
         const instance = INSTANCE_ID.test(instanceId)
           ? await manager.findOneBy(Instance, { id: instanceId, teamId })
           : null;
         if (!instance) throw new NotFoundException('Instance not found');
-        const storage = await manager.findOneBy(BackupStorage, { teamId });
+        const storage = await storageOf(manager, instance);
         if (!storage)
-          throw new ConflictException("Set up the team's backup storage first");
+          throw new ConflictException('Add a backup storage to the team first');
+        const problem = notReady(storage);
+        if (problem) throw new ConflictException(problem);
         // A stopped instance's database and filestore are as it left them (T-089).
         if (instance.status !== 'running' && instance.status !== 'stopped')
           throw new ConflictException(
@@ -198,18 +135,23 @@ export class BackupsService {
             sourceInstanceId: instance.id,
             sourceName: instance.name,
             sourceHostname: instance.hostname,
+            storageId: storage.id,
             kind,
-            key: backupKey(storage.prefix, teamId, instance.id),
+            key: newBackupKey(storage, teamId, instance.id),
             status: 'queued',
             runId: run.id,
             createdBy: userId,
           }),
         );
-        return { backup, run, instance };
+        backup.storage = storage;
+        return { backup, instance };
       },
     );
-    const job: InstanceBackupJob = { backupId: backup.id, runId: run.id };
-    await this.enqueue(INSTANCE_BACKUP, job, run.id);
+    const job: InstanceBackupJob = {
+      backupId: backup.id,
+      runId: backup.runId as string,
+    };
+    await this.enqueue(INSTANCE_BACKUP, job, job.runId);
     await this.activity.record({
       teamId,
       kind: 'backup.queued',
@@ -230,10 +172,16 @@ export class BackupsService {
     userId: string,
   ) {
     const queued = await this.dataSource.transaction(async (manager) => {
-      const backup = await manager.findOneBy(Backup, { id: backupId, teamId });
+      const backup = await manager.findOne(Backup, {
+        where: { id: backupId, teamId },
+        relations: { storage: true },
+      });
       if (!backup) throw new NotFoundException('Backup not found');
       if (backup.status !== 'success')
         throw new ConflictException('Only a finished backup can be restored');
+      // Read from the backup's own storage, wherever the instance backs up now.
+      const problem = notReady(backup.storage);
+      if (problem) throw new ConflictException(problem);
       const instance = await manager.findOne(Instance, {
         where: { id: instanceId, teamId },
         lock: { mode: 'pessimistic_write' },
@@ -294,24 +242,79 @@ export class BackupsService {
     return { runId: run.id };
   }
 
+  /**
+   * S3: pre-signed links, valid 15 minutes. SFTP and server folders: the
+   * API's own paths, which stream each file through it (decision 0011,
+   * point 10).
+   */
   async download(teamId: string, backupId: string): Promise<DownloadDto> {
-    const backup = await this.backups.findOneBy({ id: backupId, teamId });
+    const backup = await this.finished(teamId, backupId);
+    if (backup.storage.kind === 's3')
+      return {
+        ...(await this.stores.links(backup.storage, backup.key)),
+        streamed: false,
+      };
+    const path = (file: BackupFile) =>
+      `/teams/${teamId}/backups/${backup.id}/files/${file}`;
+    return {
+      database: path('database.dump'),
+      filestore: path('filestore.tar.gz'),
+      expiresInSeconds: null,
+      streamed: true,
+    };
+  }
+
+  /**
+   * Streams one of an SFTP or server folder backup's files to `out`. The
+   * headers go out with its first byte, so a storage that fails at once
+   * answers a JSON error; one that fails later cuts the download short.
+   */
+  async file(
+    teamId: string,
+    backupId: string,
+    file: BackupFile,
+    out: Response,
+  ): Promise<void> {
+    const backup = await this.finished(teamId, backupId);
+    if (backup.storage.kind === 's3')
+      throw new ConflictException(
+        "This backup's storage gives download links: GET …/download",
+      );
+    const size =
+      file === 'database.dump' ? backup.databaseBytes : backup.filestoreBytes;
+    const stamp = backup.key.split('/').at(-1) ?? 'backup';
+    try {
+      await this.stores.stream(backup.storage, backup.key, file, out, () =>
+        out.writeHead(200, {
+          'Content-Type':
+            file === 'database.dump'
+              ? 'application/octet-stream'
+              : 'application/gzip',
+          'Content-Disposition': `attachment; filename="${backup.sourceName}-${stamp}-${file}"`,
+          'Cache-Control': 'no-store',
+          'X-Accel-Buffering': 'no',
+          ...(size !== null && { 'Content-Length': size }),
+        }),
+      );
+    } catch (error) {
+      if (!out.headersSent)
+        throw new ServiceUnavailableException((error as Error).message);
+      out.destroy(); // the client sees an incomplete download
+      return;
+    }
+    out.end();
+  }
+
+  /** A finished backup of the team, with its storage. */
+  private async finished(teamId: string, backupId: string) {
+    const backup = await this.backups.findOne({
+      where: { id: backupId, teamId },
+      relations: { storage: true },
+    });
     if (!backup) throw new NotFoundException('Backup not found');
     if (backup.status !== 'success')
       throw new ConflictException('This backup has not finished');
-    const storage = await this.storages.findOneBy({ teamId });
-    if (!storage)
-      throw new ConflictException("The team's backup storage is not set up");
-    return downloadLinks(
-      {
-        endpoint: storage.endpoint,
-        region: storage.region,
-        bucket: storage.bucket,
-        accessKey: storage.accessKey,
-        secretKey: this.secrets.decrypt(storage.secretKey),
-      },
-      backup.key,
-    );
+    return backup;
   }
 
   private async enqueue(

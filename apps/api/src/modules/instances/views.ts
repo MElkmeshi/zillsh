@@ -44,16 +44,6 @@ export const instanceUrl = (
 ) =>
   `${tls === 'letsencrypt' && mainCertificate === 'issued' ? 'https' : 'http'}://${hostname}`;
 
-/** The host of a storage endpoint, for "where the last backup is stored". */
-export function storageHost(endpoint: string | null | undefined) {
-  if (!endpoint) return null;
-  try {
-    return new URL(endpoint).host;
-  } catch {
-    return null;
-  }
-}
-
 export function toInstanceDto(
   instance: Pick<
     Instance,
@@ -70,7 +60,6 @@ export function toInstanceDto(
   serverName: string,
   tls: Team['tls'],
   usage: Usage | undefined,
-  storage: string | null,
 ): Fields<InstanceDto> {
   return {
     id: instance.id,
@@ -87,9 +76,7 @@ export function toInstanceDto(
     memoryUsed: usage?.memoryUsed ?? null,
     memoryLimit: MEMORY_LIMIT,
     cpuPercent: usage?.cpuPercent ?? null,
-    lastBackup: usage?.lastBackupAt
-      ? { at: usage.lastBackupAt, storage }
-      : null,
+    lastBackup: usage?.lastBackup ?? null,
     firstRepository: usage?.firstRepository ?? null,
     createdAt: instance.createdAt,
   };

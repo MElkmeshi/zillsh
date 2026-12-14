@@ -4,9 +4,9 @@ import {
   Get,
   HttpCode,
   Param,
+  NotFoundException,
   ParseUUIDPipe,
   Post,
-  Put,
   Query,
   Res,
   UseGuards,
@@ -18,9 +18,10 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
-  ApiTags,
-  ApiUnprocessableEntityResponse,
   ApiParam,
+  ApiProduces,
+  ApiServiceUnavailableResponse,
+  ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { ApiPage, sendPage } from '../../common/pagination.js';
@@ -40,9 +41,8 @@ import {
   DownloadDto,
   QueuedRunDto,
   RestoreDto,
-  StorageDto,
-  StorageInputDto,
 } from './dto.js';
+import { BACKUP_FILES, type BackupFile } from './storage.js';
 
 @ApiTags('backups')
 @ApiCookieAuth()
@@ -52,29 +52,6 @@ import {
 @UseGuards(TeamGuard)
 export class BackupsController {
   constructor(private readonly backups: BackupsService) {}
-
-  @Get('backup-storage')
-  @ApiOkResponse({
-    type: StorageDto,
-    description: 'Never includes the secret key',
-  })
-  getStorage(@CurrentMembership() me: Membership): Promise<StorageDto> {
-    return this.backups.getStorage(me.teamId);
-  }
-
-  @Put('backup-storage')
-  @TeamRoles('owner')
-  @ApiOkResponse({ type: StorageDto })
-  @ApiUnprocessableEntityResponse({
-    description: 'The storage refused a test write; the message says why',
-  })
-  @ApiForbiddenResponse()
-  setStorage(
-    @CurrentMembership() me: Membership,
-    @Body() body: StorageInputDto,
-  ): Promise<StorageDto> {
-    return this.backups.setStorage(me.teamId, body);
-  }
 
   @Get('backups')
   @ApiPage(BackupDto, 'Newest first. `q` searches the source host name')
@@ -106,9 +83,14 @@ export class BackupsController {
   @Post('instances/:instanceId/backups')
   @HttpCode(202)
   @TeamRoles(...MANAGERS)
-  @ApiAcceptedResponse({ type: BackupDto, description: 'The queued backup' })
+  @ApiAcceptedResponse({
+    type: BackupDto,
+    description:
+      'The queued backup, to the storage the instance picked, else the default',
+  })
   @ApiConflictResponse({
-    description: 'No storage yet, or the instance is not running',
+    description:
+      "The instance has no storage (it follows the default and the team has none), its storage isn't ready, or the instance is neither running nor stopped",
   })
   @ApiForbiddenResponse()
   backUp(
@@ -125,7 +107,7 @@ export class BackupsController {
   @ApiAcceptedResponse({ type: QueuedRunDto })
   @ApiConflictResponse({
     description:
-      "Not finished, another instance's backup into a production instance, an instance without a database, or an update or settings change on its way",
+      "Not finished, its storage isn't ready (being removed, say), another instance's backup into a production instance, an instance without a database, or an update or settings change on its way",
   })
   @ApiForbiddenResponse()
   restore(
@@ -147,13 +129,43 @@ export class BackupsController {
   @TeamRoles(...MANAGERS)
   @ApiOkResponse({
     type: DownloadDto,
-    description: 'Pre-signed links, valid 15 minutes',
+    description:
+      "From its own storage. S3: pre-signed links, valid 15 minutes. SFTP and server folders: the API's paths that stream each file (`streamed`)",
   })
+  @ApiConflictResponse({ description: 'Not finished' })
   @ApiForbiddenResponse()
   download(
     @CurrentMembership() me: Membership,
     @Param('backupId', ParseUUIDPipe) backupId: string,
   ): Promise<DownloadDto> {
     return this.backups.download(me.teamId, backupId);
+  }
+
+  @Get('backups/:backupId/files/:file')
+  @TeamRoles(...MANAGERS)
+  @ApiParam({ name: 'file', enum: BACKUP_FILES })
+  @ApiProduces('application/octet-stream', 'application/gzip')
+  @ApiOkResponse({
+    description:
+      'An SFTP or server folder backup\'s file, streamed from its storage through the API (Content-Disposition: attachment; filename="<name>-<UTC time>-<file>")',
+  })
+  @ApiConflictResponse({
+    description: 'Not finished, or on S3, whose links `…/download` gives',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'The storage could not be read; the message says why',
+  })
+  @ApiForbiddenResponse()
+  async file(
+    @CurrentMembership() me: Membership,
+    @Param('backupId', ParseUUIDPipe) backupId: string,
+    @Param('file') file: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    if (!(BACKUP_FILES as readonly string[]).includes(file))
+      throw new NotFoundException(
+        'A backup has database.dump and filestore.tar.gz',
+      );
+    await this.backups.file(me.teamId, backupId, file as BackupFile, res);
   }
 }

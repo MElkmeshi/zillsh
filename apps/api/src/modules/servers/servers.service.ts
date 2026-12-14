@@ -320,6 +320,14 @@ export class ServersService {
         throw new ConflictException(
           'Wait for the current run to finish before deleting this server',
         );
+      const [folder] = (await manager.query(
+        'SELECT name FROM backup_storages WHERE server_id = $1',
+        [serverId],
+      )) as { name: string }[];
+      if (folder)
+        throw new ConflictException(
+          `Remove the backup storage ${folder.name} first: its backup folder is on this server`,
+        );
       try {
         await manager.delete(Server, server.id);
       } catch (error) {

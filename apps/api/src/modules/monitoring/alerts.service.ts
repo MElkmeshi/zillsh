@@ -134,6 +134,7 @@ export class AlertsService {
         ? `Restore into ${name} failed`
         : `Restore on server ${row.server} failed`,
       instance_domains: `Applying the domains of ${name ?? 'an instance'} failed`,
+      backup_folder: `Backup folder change on server ${row.server} failed`,
     };
     const onInstance = (path: string) =>
       instanceId ? `${instanceLink(row.team_id, instanceId)}${path}` : null;

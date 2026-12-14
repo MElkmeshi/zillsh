@@ -83,6 +83,7 @@ export const CHANGE_KINDS = [
   'domains',
   'server',
   'backup',
+  'backup_storage',
   'notification',
   'member',
 ] as const;

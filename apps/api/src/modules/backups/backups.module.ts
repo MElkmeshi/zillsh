@@ -7,6 +7,9 @@ import { TeamsModule } from '../teams/teams.module.js';
 import { BackupsController } from './backups.controller.js';
 import { BackupsService } from './backups.service.js';
 import { Backup, BackupStorage } from './entities.js';
+import { BackupStoragesController } from './storages.controller.js';
+import { BackupStoragesService } from './storages.service.js';
+import { BackupStores } from './stores.js';
 
 @Module({
   imports: [
@@ -16,8 +19,8 @@ import { Backup, BackupStorage } from './entities.js';
     SecretsModule,
     ActivityModule,
   ],
-  controllers: [BackupsController],
-  providers: [BackupsService],
-  exports: [BackupsService],
+  controllers: [BackupsController, BackupStoragesController],
+  providers: [BackupsService, BackupStoragesService, BackupStores],
+  exports: [BackupsService, BackupStores],
 })
 export class BackupsModule {}

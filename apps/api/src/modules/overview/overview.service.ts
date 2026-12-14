@@ -3,12 +3,7 @@ import { DataSource } from 'typeorm';
 import { ActivityService } from '../activity/activity.service.js';
 import type { InstanceStatus, OdooVersion } from '../instances/entities.js';
 import { instanceUsage } from '../instances/usage.js';
-import {
-  instanceLink,
-  storageHost,
-  toInstanceDto,
-  updateLink,
-} from '../instances/views.js';
+import { instanceLink, toInstanceDto, updateLink } from '../instances/views.js';
 import { openAlertMessage } from '../monitoring/alerts.service.js';
 import type { AlertKind } from '../monitoring/entities.js';
 import type { Team } from '../teams/entities.js';
@@ -308,12 +303,10 @@ export class OverviewService {
       hostname: string;
       created_at: Date;
       tls: Team['tls'];
-      endpoint: string | null;
       total: string;
     }[] = await this.dataSource.query(
       `SELECT i.id, i.name, i.status, i.production, i.server_id, s.name AS server_name,
               i.odoo_version, i.domain, i.hostname, i.created_at, t.tls,
-              (SELECT endpoint FROM backup_storages WHERE team_id = t.id) AS endpoint,
               count(*) OVER () AS total
        FROM instances i
        JOIN servers s ON s.id = i.server_id
@@ -337,13 +330,7 @@ export class OverviewService {
     const usage = await instanceUsage(this.dataSource, instances);
     return {
       production: instances.map((i, n) =>
-        toInstanceDto(
-          i,
-          rows[n].server_name,
-          rows[n].tls,
-          usage.get(i.id),
-          storageHost(rows[n].endpoint),
-        ),
+        toInstanceDto(i, rows[n].server_name, rows[n].tls, usage.get(i.id)),
       ),
       productionTotal: Number(rows[0]?.total ?? 0),
     };

@@ -134,6 +134,17 @@ export class UpdateInstanceDto {
   @IsOptional()
   @IsBoolean()
   production?: boolean;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      "Owners and admins. The team's backup storage its backups go to, null to follow the team's default. Queues nothing; backups made before stay where they are",
+  })
+  @IsOptional()
+  @IsUUID()
+  backupStorageId?: string | null;
 }
 
 export class RemoveInstanceDto {
@@ -168,7 +179,7 @@ export class RemoveInstanceDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      "Take a backup first, to the team's storage, and remove only once it succeeded: if it fails, the instance stays as it was. 400 when the team has no backup storage, or with deleteBackups; 409 no_database without a database. The dashboard defaults it on for Production; the API never does",
+      "Take a backup first, to the instance's backup storage (else the team's default), and remove only once it succeeded: if it fails, the instance stays as it was. 400 when there is no storage to go to, or with deleteBackups; 409 when that storage isn't ready, and no_database without a database. The dashboard defaults it on for Production; the API never does",
   })
   @IsOptional()
   @IsBoolean()
@@ -396,12 +407,10 @@ export class LastBackupDto {
   @ApiProperty() at: Date;
 
   @ApiProperty({
-    type: String,
-    nullable: true,
-    example: 's3.eu-central-1.amazonaws.com',
-    description: "The host of the team's backup storage",
+    example: 'Backups',
+    description: 'The name of the backup storage that holds it',
   })
-  storage: string | null;
+  storage: string;
 }
 
 export class FirstRepositoryDto {
@@ -499,6 +508,15 @@ export class InstanceDetailDto extends InstanceDto {
   @ApiProperty() demo: boolean;
   @ApiProperty({ enum: ['3.10', '3.12'] }) pythonVersion: '3.10' | '3.12';
   @ApiProperty({ example: 'zill_k3x9m2pa' }) database: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      "The backup storage it picked; null: it follows the team's default",
+  })
+  backupStorageId: string | null;
 
   @ApiProperty({
     type: String,

@@ -1,6 +1,7 @@
-// Talking to a team's S3-compatible storage from the control plane: checking
+// Talking to an S3-compatible storage from the control plane: checking
 // access, signing download links, and (T-031) deleting expired backups. The
 // backups themselves go straight from the server to the storage (T-028).
+// SFTP storages and server folders go through rclone instead (stores.ts).
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
@@ -20,6 +21,7 @@ export interface StorageAccess {
 }
 
 export const BACKUP_FILES = ['database.dump', 'filestore.tar.gz'] as const;
+export type BackupFile = (typeof BACKUP_FILES)[number];
 const LINK_SECONDS = 15 * 60;
 
 const client = (s: StorageAccess) =>
