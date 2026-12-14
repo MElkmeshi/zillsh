@@ -1124,6 +1124,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/about/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["UpdateController_state"];
+        put?: never;
+        post: operations["UpdateController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -2857,6 +2873,76 @@ export interface components {
             packages: components["schemas"]["PackageDto"][];
             /** @description What Zillsh installs on the servers it manages, with each one's license (infra/ansible/server-tools.yml) */
             serverTools: components["schemas"]["ServerToolDto"][];
+        };
+        UpdaterStatusDto: {
+            /** @enum {string} */
+            state: "running" | "succeeded" | "failed";
+            /**
+             * @description The release it updates, or updated, to. Null when the request named none
+             * @example v0.12.0
+             */
+            version: string | null;
+            /**
+             * @description What ran when it started
+             * @example v0.11.0
+             */
+            from: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-12-14T17:52:21Z
+             */
+            startedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Null while running
+             * @example 2026-12-14T17:54:03Z
+             */
+            finishedAt: string | null;
+            /** @description One line for the dashboard, never a secret. It may name the backup it made and the installer log */
+            message: string | null;
+        };
+        ZillshUpdateDto: {
+            /**
+             * @description Zillsh's running version, as GET /about has it: the root package.json's, without a v
+             * @example 0.11.0
+             */
+            version: string;
+            /**
+             * @description The newest release, a vX.Y.Z tag of Zillsh's repository, as the last successful check found it. Null before the first check, when the check is off, when the repository has no release, and for a user who is neither the first account nor an owner or admin of any team
+             * @example v0.12.0
+             */
+            latest: string | null;
+            /**
+             * Format: date-time
+             * @description When the last successful check ran. Null when latest is unknown: before the first check, when the check is off, or hidden from this user
+             */
+            checkedAt: string | null;
+            /** @description Whether latest is newer than the running version: "Update available". Null when latest is unknown, as for checkedAt */
+            updateAvailable: boolean | null;
+            /** @description Whether this install can update itself: its host updater's folder (ZILL_UPDATE_DIR) exists and the API can write to it. False in development, and with Docker without the installer */
+            updatable: boolean;
+            /** @description Whether this user may press Update: only the first account, the oldest account still there, may */
+            mayUpdate: boolean;
+            /** @description The updater's last status.json: the update running, or the last one, which stays until the next. Null when there is none, and hidden as latest is */
+            status: components["schemas"]["UpdaterStatusDto"] | null;
+        };
+        RequestZillshUpdateDto: {
+            /**
+             * @description The release to update to: the newest, GET /about/update's latest, and newer than the running version
+             * @example v0.12.0
+             */
+            version: string;
+        };
+        ZillshUpdateRequestDto: {
+            /** @example v0.12.0 */
+            version: string;
+            /**
+             * Format: uuid
+             * @description The first account
+             */
+            requestedBy: string;
+            /** Format: date-time */
+            requestedAt: string;
         };
         HealthStatus: {
             /** @enum {string} */
@@ -6588,6 +6674,71 @@ export interface operations {
             };
             /** @description teamId is not one of your teams */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateController_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Zillsh's own update, for any signed-in user: the running version, the newest release and whether it is newer, whether this install can update itself, whether you may, and the updater's last status. The newest release and the status are shown to the first account and to owners and admins of any team only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZillshUpdateDto"];
+                };
+            };
+        };
+    };
+    UpdateController_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestZillshUpdateDto"];
+            };
+        };
+        responses: {
+            /** @description Update: request.json, written for the host updater, which starts on it within seconds. Follow it in GET /about/update's status. The update restarts Zillsh */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZillshUpdateRequestDto"];
+                };
+            };
+            /** @description version is not a vX.Y.Z, not the newest release the last check found, or not newer than the running version; or no release is known yet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the first account may update Zillsh */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This install has no updater (updatable is false), an update is running, or one was asked for and the updater hasn't started it yet */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
