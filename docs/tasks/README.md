@@ -62,6 +62,8 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | Task | Area | Depends on |
 |---|---|---|
 | [T-099 Releases, the installer on the latest release, and the host updater](T-099-platform-releases-and-updater.md) | platform | |
+| [T-100 The update check and the update request](T-100-api-update-check-and-request.md) | api | T-099 |
+| [T-101 Update on the About page](T-101-web-update-button.md) | web | T-100 |
 
 
 ## M15: a compact dashboard
