@@ -12,7 +12,8 @@ export function formatPercent(percent: number): string {
  * share reads "–". `detail` ("191 MB of 2 GB") shows on hover and is read with
  * the share. `label` names the meter; the caller shows it, beside the bar or as
  * a column header, which starts where the bar does. `compact` narrows the bar,
- * for a table cell.
+ * for a table cell. It fills with the data color, `--chart-1`: a green fill read
+ * as "fine" however full it was.
  */
 export function UsageBar({
   label,
@@ -40,7 +41,7 @@ export function UsageBar({
         aria-valuetext={spoken}
         className={cn("h-1.5 overflow-hidden rounded-full bg-border", compact ? "w-16" : "min-w-0 flex-1")}
       >
-        {share !== null && <div className="h-full rounded-full bg-primary" style={{ width: `${share}%` }} />}
+        {share !== null && <div className="h-full rounded-full bg-chart-1" style={{ width: `${share}%` }} />}
       </div>
       <span
         aria-hidden
