@@ -1643,6 +1643,8 @@ main() {
   fi
   if [[ -n $mode ]]; then check_mode; fi
   if [[ $mode == native ]]; then env_file=$NATIVE_ENV; fi
+  # A first run's --database-url is tried before git comes, too.
+  if [[ -z $installed && $mode == native && -n $database_url ]]; then check_database_url; fi
   # The code to install; its own installer takes over from here (decision 0012).
   choose_code "$@"
 
