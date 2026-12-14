@@ -3,7 +3,7 @@
 # container, as `curl … | sudo bash` would run it on a new server. On the host,
 # with git and Docker only:
 #
-#   infra/docker/installer-test.sh [case …]    # 1 to 21; all of them when none given
+#   infra/docker/installer-test.sh [case …]    # 1 to 23; all of them when none given
 #
 # The container is the test server's image: Ubuntu 24.04, or 26.04 when
 # ZILL_TESTSERVER_UBUNTU names the resolute tag (in the environment or .env).
@@ -12,7 +12,10 @@
 # from an empty Docker data directory. The others reuse its images and build
 # cache, but never Zillsh's containers, volumes, /opt/zillsh or .env. Cases 17
 # to 20 install without Docker (decision 0005); 17 also starts the test server,
-# and 18 the dev stack's postgres, as a PostgreSQL of the operator's own.
+# and 18 the dev stack's postgres, as a PostgreSQL of the operator's own. Cases
+# 22 (Docker) and 23 (without) test releases and the updater (decision 0012),
+# from repositories made on the host in a temporary folder, with tags made from
+# that commit (make_releases).
 # Each case's output, timed, goes to test-results/installer/case<N>.log.
 # It runs with macOS's bash 3.2 too: keep backslash-newlines out of "$(…)",
 # which that bash splits into extra words.
@@ -43,6 +46,8 @@ inside_env() {
   dc exec -T "${env[@]}" installer-test bash -c "$2"
 }
 installer() { git show "$ref:install.sh"; }
+# Where install.sh takes the code from; a case may change it (reset per case).
+code_args=(--repo /src --ref "$ref")
 
 pass() { printf '  ok    %s\n' "$*"; }
 fail() {
@@ -84,7 +89,7 @@ run_installer() {
   local log=$1
   shift
   set +e
-  installer | dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" installer-test bash -s -- --repo /src --ref "$ref" "$@" 2>&1 |
+  installer | dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" installer-test bash -s -- "${code_args[@]}" "$@" 2>&1 |
     stamp | tee -a "$log" | grep --line-buffered -E '==>|Warning|Error|running at'
   status=${PIPESTATUS[1]}
   set -e
@@ -97,7 +102,7 @@ install_tty() {
   set +e
   printf '%s' "$answers" |
     dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" installer-test script -qec \
-      "bash -c 'cat /root/install.sh | bash -s -- --repo /src --ref $ref'" /dev/null 2>&1 |
+      "bash -c 'cat /root/install.sh | bash -s -- ${code_args[*]}'" /dev/null 2>&1 |
     tr -d '\r' | stamp | tee -a "$log" | grep --line-buffered -E '==>|Warning|Error|running at|Choose|Domain|Address \[|Continue|Change them'
   status=${PIPESTATUS[1]}
   set -e
@@ -366,8 +371,8 @@ case8() { # another host
 }
 
 case9() { # static checks
-  check 'shellcheck passes on install.sh and this script' \
-    docker compose -f compose.dev.yml run --rm --no-deps dev shellcheck install.sh infra/docker/installer-test.sh
+  check 'shellcheck passes on install.sh, scripts/release.sh and this script' \
+    docker compose -f compose.dev.yml run --rm --no-deps dev shellcheck install.sh scripts/release.sh infra/docker/installer-test.sh
   check 'compose.prod.yml is valid without the caddy profile' \
     env POSTGRES_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x docker compose -f compose.prod.yml config -q
   check 'compose.prod.yml is valid with the caddy profile' \
@@ -813,8 +818,9 @@ case18() { # without Docker, with your own PostgreSQL, by URL
     grep -q 'Database: logging in to postgres:5432/zillsh_own' "$log.right"
   check 'DATABASE_URL is that URL, in the env file' native_env_has "DATABASE_URL=$url" ZILL_DATABASE=own
   check_native_install "$log.right" || return 0
-  check 'no PostgreSQL here: no package, no cluster, no PGDG' \
-    inside '! dpkg -s postgresql-18 >/dev/null 2>&1 && [ ! -e /etc/postgresql ] && ! grep -rqs apt.postgresql.org /etc/apt/sources.list.d'
+  check "no PostgreSQL server here, no cluster: only PGDG's client 18, for the updater's backups" \
+    inside '! dpkg -s postgresql-18 >/dev/null 2>&1 && [ -z "$(ls -A /etc/postgresql 2>/dev/null)" ] &&
+      dpkg -s postgresql-client-18 >/dev/null 2>&1'
   expect 'the link creates the first account' 201 \
     "$(setup "http://$(address):3000" "$(token_of "$(link_in "$log.right")")")"
   expect 'in your database' 1 "$(dc exec -T postgres psql -U zill -d zillsh_own -tAc 'SELECT count(*) FROM users' | tr -d '[:space:]')"
@@ -898,10 +904,226 @@ case20() { # without Docker, this server: a team adds it, and its bootstrap reac
   check 'ZILL_THIS_SERVER=no' native_env_has ZILL_THIS_SERVER=no
 }
 
+# --- Releases and the updater (decision 0012) --------------------------------------
+
+# make_releases: once per run, in $releases on the host, from $ref's last commit,
+# a work repository with an annotated tag for each of v0.9.0, v0.10.0, v0.11.0
+# and v0.12.0, on a commit that sets package.json's versions, as
+# scripts/release.sh does. v0.11.0 also breaks the API's build, and v0.12.0
+# comes after v0.10.0 without it. Then the bare repositories the cases copy in:
+# none.git has main alone, two.git adds v0.9.0 and v0.10.0, and four.git all four.
+releases=''
+make_releases() {
+  [[ -z $releases ]] || return 0
+  local commit name
+  releases=$(mktemp -d)
+  commit=$(git rev-parse "$ref^{commit}")
+  git clone --quiet --no-checkout "$ZILL_INSTALLER_GIT_DIR" "$releases/work"
+  (
+    cd "$releases/work"
+    git checkout --quiet --detach "$commit"
+    release v0.9.0
+    release v0.10.0
+    printf '\nthis is not TypeScript: a build that fails, for the installer test\n' >>apps/api/src/main.ts
+    release v0.11.0
+    git checkout --quiet --detach v0.10.0
+    release v0.12.0
+  )
+  for name in none two four; do git init --quiet --bare "$releases/$name.git"; done
+  git -C "$releases/work" push --quiet "$releases/none.git" "$commit:refs/heads/main"
+  git -C "$releases/work" push --quiet "$releases/two.git" "$commit:refs/heads/main" v0.9.0 v0.10.0
+  git -C "$releases/work" push --quiet "$releases/four.git" "$commit:refs/heads/main" v0.9.0 v0.10.0 v0.11.0 v0.12.0
+}
+release() { # vX.Y.Z, in the work repository
+  local file
+  for file in package.json apps/api/package.json apps/web/package.json; do
+    sed "s/^  \"version\": \"[^\"]*\",\$/  \"version\": \"${1#v}\",/" "$file" >"$file.new"
+    mv "$file.new" "$file"
+  done
+  git -c user.name='Installer test' -c user.email=installer-test@zill.test -c commit.gpgsign=false \
+    commit --quiet --no-verify -am "Release $1"
+  git -c user.name='Installer test' -c user.email=installer-test@zill.test -c tag.gpgsign=false \
+    tag -a "$1" -m "Zillsh $1"
+}
+
+# use_releases NAME: that bare repository as /srv/zillsh.git in the container,
+# root's, which git lets zillsh read too (safe.directory), as it does /src.
+use_releases() {
+  make_releases
+  inside 'rm -rf /srv/zillsh.git; mkdir -p /srv
+    grep -q "directory = /srv/zillsh.git" /etc/gitconfig || printf "[safe]\n\tdirectory = /srv/zillsh.git\n" >>/etc/gitconfig'
+  dc cp "$releases/$1.git" installer-test:/srv/zillsh.git >/dev/null 2>&1
+}
+
+# update_request LOG BODY: request.json as the API writes it, whole (under
+# another name, then renamed): from the API's container with Docker, as zillsh
+# without. Then it prints status.json once the updater is done, waiting up to 25
+# minutes, or 1 if it never starts. Both go to LOG.status.
+update_request() {
+  local log=$1 i body=''
+  inside 'rm -f /var/lib/zillsh/update/status.json'
+  inside_env "BODY=$2" -- 'write="cd /var/lib/zillsh/update && printf %s \"\$BODY\" >request.tmp && mv request.tmp request.json"
+    if [ -f /etc/zillsh/zillsh.env ]; then runuser -u zillsh -- sh -c "$write"
+    else cd /opt/zillsh && docker compose -f compose.prod.yml exec -T -e "BODY=$BODY" api sh -c "$write"; fi' ||
+    printf 'The request was not written.\n' >>"$log.status"
+  for ((i = 0; i < 300; i++)); do
+    body=$(inside 'cat /var/lib/zillsh/update/status.json 2>/dev/null' || true)
+    case $body in
+      '') ((i < 12)) || break ;;
+      *'"state":"running"'*) ;;
+      *) break ;;
+    esac
+    sleep 5
+  done
+  printf '%s\n%s\n' "$2" "${body:-no status.json}" >>"$log.status"
+  printf '%s' "$body"
+}
+
+# status_is JSON STATE VERSION FROM: a finished status.json with decision 0012's
+# fields, in its order. VERSION is JSON: "vX.Y.Z" in quotes, or null.
+status_is() {
+  local time='"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"'
+  local shape="^[{]\"state\":\"$2\",\"version\":$3,\"from\":\"$4\",\"startedAt\":$time,\"finishedAt\":$time,\"message\":\"[^\"]+\"[}]\$"
+  [[ $1 =~ $shape ]]
+}
+
+recorded_ref() { inside 'f=/etc/zillsh/zillsh.env; [ -f $f ] || f=/opt/zillsh/.env; sed -n "s/^ZILL_REF=//p" $f'; }
+# The running API: its unit's invocation without Docker, its container with.
+api_instance() {
+  inside 'if [ -f /etc/zillsh/zillsh.env ]; then systemctl show -p InvocationID --value zillsh-api
+    else cd /opt/zillsh && docker compose -f compose.prod.yml ps -q api; fi'
+}
+backup_count() { inside 'ls /var/lib/zillsh/backups | wc -l | tr -d " "'; }
+health() { inside 'curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health'; }
+about_says() { matches_all "$(about "$1" || true)" "\"version\":\"$2\""; } # BASE VERSION
+
+# check_updater TAG: the updater is that tag's installer, its path unit is on,
+# and its folders are as the installer makes them.
+check_updater() {
+  check "the updater is $1's installer, root's, mode 0755" inside_env "TAG=$1" -- \
+    '[ "$(stat -c "%U %a" /usr/local/lib/zillsh/update)" = "root 755" ] &&
+      git --git-dir=/srv/zillsh.git show "$TAG:install.sh" | cmp -s - /usr/local/lib/zillsh/update'
+  expect 'zillsh-update.path is enabled and active; the service starts only through it' 'enabled active static' \
+    "$(inside 'printf "%s %s %s" "$(systemctl is-enabled zillsh-update.path)" "$(systemctl is-active zillsh-update.path)" "$(systemctl is-enabled zillsh-update.service)"')"
+  expect "the update folder is root:zillsh 0770, the backups' root:root 0700" 'root:zillsh 770 root:root 700' \
+    "$(inside 'stat -c "%U:%G %a" /var/lib/zillsh/update /var/lib/zillsh/backups | paste -sd " " -')"
+}
+
+case22() { # releases with Docker: main until the first tag; the latest release, by its
+  # own installer; then the updater refuses bad requests, survives a failed build, and updates
+  local log=$results/case22.log addr body before
+  fresh warm
+  code_args=(--repo /srv/zillsh.git)
+  use_releases none
+  install_tty "$log.main" $'1\n\n\nn\n'
+  check 'with no tag yet, it says it installs main' grep -q '/srv/zillsh.git has no release yet: installing main' "$log.main"
+  check "…which main's own installer shows as the code" grep -q 'Code:     /srv/zillsh.git, main' "$log.main"
+  check '…and stops there, as told' test "$status" = 1
+
+  use_releases two
+  run_installer "$log" --yes
+  check 'with v0.9.0 and v0.10.0, it exits 0' test "$status" = 0
+  check 'without --ref, it installs v0.10.0, the newest by version' \
+    grep -q 'Installing v0.10.0, the latest release of /srv/zillsh.git' "$log"
+  check "…with v0.10.0's own installer" grep -q 'Running the installer of v0.10.0' "$log"
+  check '.env records it, the repository and the update folder' \
+    env_has ZILL_REF=v0.10.0 ZILL_REPO_URL=/srv/zillsh.git ZILL_UPDATE_DIR=/var/lib/zillsh/update
+  check_updater v0.10.0
+  expect "the API's container has the update folder and the repository" '/var/lib/zillsh/update /srv/zillsh.git' \
+    "$(inside 'cd /opt/zillsh && docker compose -f compose.prod.yml exec -T api printenv ZILL_UPDATE_DIR ZILL_REPO_URL | paste -sd " " -')"
+  addr=$(address)
+  expect 'the first account is created' 201 "$(setup "http://$addr:3000" "$(token_of "$(link_in "$log")")")"
+  check 'the About data says 0.10.0' about_says "http://$addr:3000" 0.10.0
+
+  use_releases four
+  before="$(recorded_ref) $(api_instance) $(backup_count)"
+  body=$(update_request "$log" 'not JSON at all')
+  check 'junk: failed, with no version, saying so' status_is "$body" failed null v0.10.0
+  check '…"names no version"' grep -q 'names no version of the form vX.Y.Z. Nothing was changed.' <<<"$body"
+  body=$(update_request "$log" '{"version": "v9.9.9", "requestedBy": "u1", "requestedAt": "2026-12-14T10:00:00Z"}')
+  check 'v9.9.9, no tag: failed' status_is "$body" failed '"v9.9.9"' v0.10.0
+  check "…\"not a release of Zillsh's repository\"" grep -q "v9.9.9 is not a release of Zillsh's repository" <<<"$body"
+  body=$(update_request "$log" '{"version":"v0.9.0","requestedBy":"u1","requestedAt":"2026-12-14T10:00:00Z"}')
+  check 'v0.9.0, older: failed' status_is "$body" failed '"v0.9.0"' v0.10.0
+  check '…"not newer"' grep -q 'v0.9.0 is not newer than v0.10.0' <<<"$body"
+  expect "none changed anything: the recorded ref, the API's container, no backup" "$before" \
+    "$(recorded_ref) $(api_instance) $(backup_count)"
+  check 'and each request is gone' inside '[ ! -e /var/lib/zillsh/update/request.json ]'
+
+  before=$(api_instance)
+  body=$(update_request "$log" '{"version":"v0.11.0","requestedBy":"u1","requestedAt":"2026-12-14T10:00:00Z"}')
+  check "v0.11.0, whose API doesn't build: failed" status_is "$body" failed '"v0.11.0"' v0.10.0
+  check '…before anything changed, v0.10.0 still running' grep -q 'failed before anything changed: v0.10.0 still runs' <<<"$body"
+  expect "the API's container was not replaced" "$before" "$(api_instance)"
+  expect 'the recorded ref is still v0.10.0' v0.10.0 "$(recorded_ref)"
+  expect "/opt/zillsh is back on v0.10.0's commit" "$(inside 'git --git-dir=/srv/zillsh.git rev-parse "v0.10.0^{commit}"')" \
+    "$(inside 'git -C /opt/zillsh rev-parse HEAD')"
+  expect '/api/health answers' 200 "$(health)"
+  check 'the About data still says 0.10.0' about_says "http://$addr:3000" 0.10.0
+  expect 'a backup was taken first' 1 "$(backup_count)"
+
+  body=$(update_request "$log" '{"version":"v0.12.0","requestedBy":"u1","requestedAt":"2026-12-14T10:00:00Z"}')
+  check 'v0.12.0: succeeded' status_is "$body" succeeded '"v0.12.0"' v0.10.0
+  expect '/api/health answers' 200 "$(health)"
+  check 'the About data says 0.12.0' about_says "http://$addr:3000" 0.12.0
+  expect 'the recorded ref is v0.12.0' v0.12.0 "$(recorded_ref)"
+  check "a backup of v0.10.0's database is a pg_dump archive" \
+    inside 'f=$(ls -t /var/lib/zillsh/backups/zillsh-v0.10.0-*.dump | head -n 1) && [ "$(head -c 5 "$f")" = PGDMP ]'
+  check_updater v0.12.0
+  inside 'cat /var/log/zillsh-install.log' >"$log.install" 2>&1 || true
+  tidy
+}
+
+case23() { # releases without Docker: --ref with a tag; a failed build beside the running
+  # Zillsh changes nothing that runs; then the update
+  local log=$results/case23.log addr body before
+  fresh warm
+  code_args=(--repo /srv/zillsh.git)
+  use_releases four
+  run_installer "$log" --mode native --ref v0.10.0 --yes
+  check 'exits 0' test "$status" = 0
+  check_native_install "$log" || return 0
+  check "--ref v0.10.0 runs v0.10.0's own installer" grep -q 'Running the installer of v0.10.0' "$log"
+  check 'the env file records it, the repository and the update folder' \
+    native_env_has ZILL_REF=v0.10.0 ZILL_REPO_URL=/srv/zillsh.git ZILL_UPDATE_DIR=/var/lib/zillsh/update
+  expect "zillsh's home is root's, writable by its group, sticky" 'root:zillsh 1770' "$(inside 'stat -c "%U:%G %a" /var/lib/zillsh')"
+  check_updater v0.10.0
+  addr=$(address)
+  expect 'the first account is created' 201 "$(setup "http://$addr:3000" "$(token_of "$(link_in "$log")")")"
+  check 'the About data says 0.10.0' about_says "http://$addr:3000" 0.10.0
+
+  body=$(update_request "$log" '{"version":"v0.9.0"}')
+  check 'zillsh can ask; v0.9.0, older, fails' status_is "$body" failed '"v0.9.0"' v0.10.0
+
+  before=$(api_instance)
+  body=$(update_request "$log" '{"version":"v0.11.0","requestedBy":"u1","requestedAt":"2026-12-14T10:00:00Z"}')
+  check "v0.11.0, whose API doesn't build: failed" status_is "$body" failed '"v0.11.0"' v0.10.0
+  check '…before anything changed, v0.10.0 still running' grep -q 'failed before anything changed: v0.10.0 still runs' <<<"$body"
+  expect 'zillsh-api was not restarted' "$before" "$(api_instance)"
+  check 'the build beside it is gone' inside '[ ! -e /opt/zillsh.new ]'
+  expect 'the recorded ref is still v0.10.0' v0.10.0 "$(recorded_ref)"
+  expect '/api/health answers' 200 "$(health)"
+  check 'the About data still says 0.10.0' about_says "http://$addr:3000" 0.10.0
+  expect 'a backup was taken first' 1 "$(backup_count)"
+
+  body=$(update_request "$log" '{"version":"v0.12.0","requestedBy":"u1","requestedAt":"2026-12-14T10:00:00Z"}')
+  check 'v0.12.0: succeeded' status_is "$body" succeeded '"v0.12.0"' v0.10.0
+  check 'zillsh-api and zillsh-web are active, enabled, and run as zillsh' units_ok
+  expect '/api/health answers' 200 "$(health)"
+  check 'the About data says 0.12.0' about_says "http://$addr:3000" 0.12.0
+  expect 'the recorded ref is v0.12.0' v0.12.0 "$(recorded_ref)"
+  check "/opt/zillsh is zillsh's, and the old checkout is gone" \
+    inside '[ "$(stat -c %U /opt/zillsh)" = zillsh ] && [ ! -e /opt/zillsh.old ] && [ ! -e /opt/zillsh.new ]'
+  check "a backup of v0.10.0's database, from Zillsh's cluster, is a pg_dump archive" \
+    inside 'f=$(ls -t /var/lib/zillsh/backups/zillsh-v0.10.0-*.dump | head -n 1) && [ "$(head -c 5 "$f")" = PGDMP ]'
+  check_updater v0.12.0
+  inside 'cat /var/log/zillsh-install.log' >"$log.install" 2>&1 || true
+}
+
 # Cold cases first, so the warm ones reuse case 1's images. Then those without
 # Docker, which need no images.
 cases=("$@")
-((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15 16 21 17 18 19 20)
+((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15 16 21 22 17 18 19 20 23)
 dc build installer-test
 release=$(docker run --rm "$(dc config --images installer-test)" sh -c '. /etc/os-release && printf %s "$PRETTY_NAME"')
 printf 'install.sh from %s, on %s; logs in %s\n' "$ref" "$release" "$results"
@@ -913,6 +1135,7 @@ for n in "${cases[@]}"; do
   rm -f "$results/case$n".log*
   printf '\nCase %s\n' "$n"
   lookup=$no_lookup
+  code_args=(--repo /src --ref "$ref")
   started=$SECONDS
   "case$n"
   printf '  case %s took %ds\n' "$n" $((SECONDS - started))
@@ -920,5 +1143,6 @@ done
 tidy
 trap - EXIT
 dc rm -sf installer-test >/dev/null 2>&1 || true
+[[ -z $releases ]] || rm -rf "$releases"
 printf '\n%s\n' "$( ((failures)) && echo "$failures check(s) failed." || echo 'All checks passed.')"
 ((failures == 0))
