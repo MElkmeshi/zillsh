@@ -2,7 +2,7 @@
 id: T-079
 title: The installer also prints the setup link for this machine
 area: platform
-status: in_progress
+status: done
 depends_on: [T-078]
 ---
 
@@ -75,3 +75,14 @@ The owner (2026-12-11): when the installer shows the setup link, it also shows i
 - **The domain check is in case 6, not case 13.** Case 13's later run, with the domain, comes after the first account exists, so it prints no link at all (case 4 checks this). A "no localhost line" check there would pass whatever the installer did. Case 6 is the Docker install with a domain that prints the box. So the test run is cases 1, 6, 13 and 17. Case 6 took 64 s in T-073's run.
 - **Case 17 checks the localhost line too,** with one line, since the task asks for both modes and case 17 runs anyway.
 - **The localhost link drops the scheme and host from the printed link** (`${link#*://*/}`) instead of stripping `$public_url`. It doesn't depend on how the API writes `ZILL_PUBLIC_URL` back.
+
+### Results (the coordinator, 2026-12-14)
+
+- **Rebased onto main** (e021028) before testing. It rebased cleanly over T-096's and T-091's changes to both files.
+- **`COMPOSE_PROJECT_NAME=t-079 infra/docker/installer-test.sh 9 1 6 13 17`**, once, on Ubuntu 24.04.5: "All checks passed", 63 checks ok, 0 failed.
+  - **Case 9:** shellcheck passes on install.sh and the test (6 s).
+  - **Case 1:** Docker, no domain. The box shows the link at the server's address, then "Or, in a browser on this machine:" and the same link at `http://localhost:3000` (965 s).
+  - **Case 6:** a domain with Nginx. The link is the domain's, with no localhost line (65 s).
+  - **Case 13:** a later run adds a domain (61 s).
+  - **Case 17:** native, no domain. The localhost line is the same link (311 s).
+- **Cleanup:** the t-079 stack is taken down with `down -v`.
