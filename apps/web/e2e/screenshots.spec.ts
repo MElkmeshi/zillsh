@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { instanceStatus, odooError, sharedInstance } from "./helpers";
+import { instanceStatus, mockUpdate, odooError, sharedInstance, updateAvailable, updaterStatus, type UpdateAnswer } from "./helpers";
 import { fileNameOf, firstRowLink, openPage, pagesToWalk, teamPath } from "./pages";
 import { admin, firstTeam } from "./test-user";
 
@@ -341,4 +341,47 @@ test("Backup storages, the Add storage dialog of each kind and an instance's sto
   for (const id of added) {
     expect((await page.request.delete(`${storages}/${id}`, { data: { deleteBackups: true } })).ok()).toBe(true);
   }
+});
+
+// T-101's: Ops's About page up to date, with an update available, its Update dialog,
+// and updating, at 1440. The dev stack has no updater and no check, so GET and POST
+// /api/about/update are answered in the browser (mockUpdate). Run on its own:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-101 e2e npx playwright test --project screenshots --no-deps -g "About page's update"
+test("the About page's update: up to date, available, its dialog, and updating, at 1440", async ({ page }) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  let now: UpdateAnswer = { ...updateAvailable, latest: "v0.1.0", updateAvailable: false };
+  await mockUpdate(page, () => now);
+  const about = `${await teamPath(page, firstTeam)}/about`;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+  const zillsh = page.getByRole("region", { name: "Zillsh" });
+
+  await test.step("up to date", async () => {
+    await openPage(page, about);
+    await expect(zillsh.getByText("Up to date")).toBeVisible();
+    await shootBoth(page, "about-up-to-date", 1440);
+  });
+
+  await test.step("an update available, and its dialog", async () => {
+    now = { ...updateAvailable };
+    await openPage(page, about);
+    await expect(zillsh.getByText("Update available: v0.2.0")).toBeVisible();
+    const update = page.locator("[data-page-actions]:visible").getByRole("button", { name: "Update to v0.2.0" });
+    await expect(update).toBeEnabled();
+    await shootBoth(page, "about-update-available", 1440);
+    await update.click();
+    const dialog = page.getByRole("alertdialog", { name: "Update Zillsh to v0.2.0?" });
+    await expect(dialog).toBeVisible();
+    await shootBoth(page, "about-update-dialog", 1440);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  await test.step("updating", async () => {
+    now = { ...updateAvailable, status: updaterStatus("running", "Backing up Zillsh's database.") };
+    await openPage(page, about);
+    await expect(page.getByRole("region", { name: "Updating to v0.2.0…" })).toBeVisible();
+    await shootBoth(page, "about-updating", 1440);
+  });
 });
