@@ -20,6 +20,7 @@ describe('loadConfig', () => {
       thisServerHost: 'host.docker.internal',
       activityRecheckMs: 60_000,
       mode: 'development',
+      updateCheck: true,
     });
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).production).toBe(
       true,
@@ -63,6 +64,47 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, ZILL_MODE: 'kubernetes' })).toThrow(
       'ZILL_MODE must be docker or native',
     );
+  });
+
+  it('reads the updater: ZILL_UPDATE_DIR, ZILL_REPO_URL and ZILL_UPDATE_CHECK, and never echoes the URL', () => {
+    expect(loadConfig(base)).toMatchObject({
+      updateDir: undefined,
+      repoUrl: undefined,
+      updateCheck: true,
+    });
+    const url = 'https://zillsh:token@git.example.test/zillsh.git';
+    const updater = {
+      ...base,
+      ZILL_UPDATE_DIR: '/var/lib/zillsh/update',
+      ZILL_REPO_URL: url,
+    };
+    expect(loadConfig(updater)).toMatchObject({
+      updateDir: '/var/lib/zillsh/update',
+      repoUrl: url,
+      updateCheck: true,
+    });
+    // Empty is unset, as compose.prod.yml passes it without the installer.
+    expect(loadConfig({ ...base, ZILL_UPDATE_DIR: '' }).updateDir).toBe(
+      undefined,
+    );
+    // A local path is no error: the check just doesn't run.
+    expect(
+      loadConfig({ ...base, ZILL_REPO_URL: '/srv/zillsh.git' }).repoUrl,
+    ).toBe('/srv/zillsh.git');
+    expect(loadConfig({ ...base, ZILL_UPDATE_CHECK: 'off' }).updateCheck).toBe(
+      false,
+    );
+    expect(loadConfig({ ...base, ZILL_UPDATE_CHECK: 'on' }).updateCheck).toBe(
+      true,
+    );
+    expect(() => loadConfig({ ...base, ZILL_UPDATE_CHECK: 'false' })).toThrow(
+      'ZILL_UPDATE_CHECK must be on or off',
+    );
+    const relative = { ...updater, ZILL_UPDATE_DIR: 'update' };
+    expect(() => loadConfig(relative)).toThrow(
+      'ZILL_UPDATE_DIR must be an absolute path',
+    );
+    expect(() => loadConfig(relative)).not.toThrow(/token/);
   });
 
   it('reads ACTIVITY_RECHECK_MS', () => {
