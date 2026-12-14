@@ -133,10 +133,10 @@ describe('instance tools on a server', () => {
       .expect(200);
     prefix = `t089-${Date.now()}`;
     await request(ctx.http)
-      .put(team('/backup-storage'))
+      .post(team('/backup-storages'))
       .set('Cookie', owner)
-      .send({ ...storage, prefix })
-      .expect(200);
+      .send({ name: 'Backups', kind: 's3', s3: { ...storage, prefix } })
+      .expect(201);
     serverId = (
       await request(ctx.http)
         .post(team('/servers'))

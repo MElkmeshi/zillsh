@@ -9,7 +9,7 @@ import { DataSource, type EntityManager } from 'typeorm';
 import { contains, type Page, paging } from '../../common/pagination.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { Backup, BackupStorage } from '../backups/entities.js';
-import { backupKey } from '../backups/storage.js';
+import { newBackupKey, notReady, storageOf } from '../backups/stores.js';
 import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
@@ -41,7 +41,6 @@ import {
   type Fields,
   instanceLink,
   PYTHON_VERSIONS,
-  storageHost,
   toInstanceDto,
 } from './views.js';
 
@@ -84,7 +83,7 @@ export class InstancesService {
       .limit(take)
       .offset(skip)
       .getManyAndCount();
-    return { rows: await this.cards(teamId, rows), total };
+    return { rows: await this.cards(rows), total };
   }
 
   async get(teamId: string, instanceId: string): Promise<InstanceDetailDto> {
@@ -95,7 +94,7 @@ export class InstancesService {
         })
       : null;
     if (!instance) throw new NotFoundException('Instance not found');
-    const [card] = await this.cards(teamId, [instance]);
+    const [card] = await this.cards([instance]);
     return {
       ...card,
       language: instance.language,
@@ -103,6 +102,7 @@ export class InstancesService {
       demo: instance.demo,
       pythonVersion: PYTHON_VERSIONS[instance.odooVersion],
       database: `zill_${instance.id}`,
+      backupStorageId: instance.backupStorageId,
       managedConf: instance.managedConf,
       ...(await this.updates.latest(instance)),
     };
@@ -185,8 +185,9 @@ export class InstancesService {
   }
 
   /**
-   * Production (owners). A change queues one update. Domains are changed
-   * under /domains since T-084 (DomainsService).
+   * Production (owners): a change queues one update. The backup storage
+   * (owners and admins, T-093) queues nothing. Domains are changed under
+   * /domains since T-084 (DomainsService).
    */
   async change(
     teamId: string,
@@ -194,9 +195,17 @@ export class InstancesService {
     input: UpdateInstanceDto,
     actor: { userId: string; role: Role },
   ): Promise<InstanceChangeDto> {
+    let picked = false;
     const changed = await this.dataSource.transaction(async (manager) => {
       const instance = await this.updates.lock(manager, teamId, instanceId);
       this.updates.notRemoving(instance);
+      if (
+        input.backupStorageId !== undefined &&
+        input.backupStorageId !== instance.backupStorageId
+      ) {
+        await this.pickStorage(manager, instance, input.backupStorageId);
+        picked = true;
+      }
       if (
         input.production === undefined ||
         input.production === instance.production
@@ -221,8 +230,14 @@ export class InstancesService {
       return { instance, inserted };
     });
     let update: UpdateDto | null = null;
-    if (!changed)
+    if (!changed) {
+      if (picked)
+        await this.activity.changed(teamId, {
+          kind: 'instance',
+          id: instanceId,
+        });
       return { instance: await this.get(teamId, instanceId), update };
+    }
     const { instance, inserted } = changed;
     const switched = instance.production ? 'on' : 'off';
     if (inserted)
@@ -241,6 +256,30 @@ export class InstancesService {
     });
     await this.activity.changed(teamId, { kind: 'instance', id: instanceId });
     return { instance: await this.get(teamId, instanceId), update };
+  }
+
+  /**
+   * The storage the instance's backups go to: one of its team's that isn't
+   * being removed, or null for the default. Its share lock makes a removal of
+   * the storage wait, and see the pick.
+   */
+  private async pickStorage(
+    manager: EntityManager,
+    instance: Instance,
+    storageId: string | null,
+  ) {
+    if (storageId) {
+      const storage = await manager.findOne(BackupStorage, {
+        where: { id: storageId, teamId: instance.teamId },
+        lock: { mode: 'pessimistic_read' },
+      });
+      if (!storage) throw new NotFoundException('Backup storage not found');
+      if (storage.status === 'removing')
+        throw new ConflictException(`${storage.name} is being removed`);
+    }
+    await manager.update(Instance, instance.id, {
+      backupStorageId: storageId,
+    });
   }
 
   /**
@@ -269,12 +308,16 @@ export class InstancesService {
           );
         if (instance.status === 'removing')
           throw new ConflictException('This instance is already being removed');
-        const storage = await manager.findOneBy(BackupStorage, { teamId });
+        const storage = choices.finalBackup
+          ? await storageOf(manager, instance)
+          : null;
         const refusal = removalRefusal(choices, {
-          hasStorage: storage !== null,
+          hasStorage: !choices.finalBackup || storage !== null,
           hasDatabase: instance.currentUpdateId !== null,
         });
         if (refusal) throw refusal;
+        const problem = storage && notReady(storage);
+        if (problem) throw new ConflictException(problem);
         await lockReadyServer(manager, instance.serverId);
         const run = await manager.save(
           manager.create(Run, {
@@ -340,8 +383,9 @@ export class InstancesService {
         sourceInstanceId: instance.id,
         sourceName: instance.name,
         sourceHostname: instance.hostname,
+        storageId: storage.id,
         kind: 'manual',
-        key: backupKey(storage.prefix, instance.teamId, instance.id),
+        key: newBackupKey(storage, instance.teamId, instance.id),
         status: 'queued',
         runId: run.id,
         createdBy: userId,
@@ -390,17 +434,10 @@ export class InstancesService {
   }
 
   /** Cards for instances of one team, loaded with their server and team. */
-  private async cards(
-    teamId: string,
-    instances: Instance[],
-  ): Promise<Fields<InstanceDto>[]> {
+  private async cards(instances: Instance[]): Promise<Fields<InstanceDto>[]> {
     const usage = await instanceUsage(this.dataSource, instances);
-    const storage = await this.dataSource.manager.findOneBy(BackupStorage, {
-      teamId,
-    });
-    const host = storageHost(storage?.endpoint);
     return instances.map((i) =>
-      toInstanceDto(i, i.server.name, i.team.tls, usage.get(i.id), host),
+      toInstanceDto(i, i.server.name, i.team.tls, usage.get(i.id)),
     );
   }
 

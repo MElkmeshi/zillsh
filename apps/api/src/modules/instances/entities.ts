@@ -11,6 +11,7 @@ import {
   type Relation,
   Unique,
 } from 'typeorm';
+import { BackupStorage } from '../backups/entities.js';
 import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import { User } from '../users/user.entity.js';
@@ -148,6 +149,15 @@ export class Instance {
    */
   @Column({ name: 'domains_run_id', type: 'uuid', nullable: true })
   domainsRunId: string | null;
+
+  /** The backup storage it picked (T-093). Null: it follows the team's default. */
+  @Column({ name: 'backup_storage_id', type: 'uuid', nullable: true })
+  backupStorageId: string | null;
+
+  // NO ACTION: a storage that instances pick is never removed.
+  @ManyToOne(() => BackupStorage)
+  @JoinColumn({ name: 'backup_storage_id' })
+  backupStorage: Relation<BackupStorage> | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

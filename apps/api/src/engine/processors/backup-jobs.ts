@@ -9,14 +9,10 @@ import {
   type BackupStatus,
   BackupStorage,
 } from '../../modules/backups/entities.js';
-import {
-  deleteBackups,
-  type StorageAccess,
-} from '../../modules/backups/storage.js';
+import { BackupStores } from '../../modules/backups/stores.js';
 import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { Instance } from '../../modules/instances/entities.js';
 import { instanceLink } from '../../modules/instances/views.js';
-import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
 import {
@@ -35,18 +31,11 @@ const bytes = (value: unknown) =>
 
 type Outcome = 'succeeded' | 'failed';
 
-/** The storage variables both playbooks take (playbook-contract.md); the secret is decrypted here, in memory only. */
-function storageVars(storage: BackupStorage, secrets: SecretBox) {
-  return {
-    zill_s3_endpoint: storage.endpoint,
-    zill_s3_region: storage.region,
-    zill_s3_bucket: storage.bucket,
-    zill_s3_access_key: storage.accessKey,
-    zill_s3_secret_key: secrets.decrypt(storage.secretKey),
-  };
-}
-
-/** instance.backup: copies an instance's database and filestore to its team's storage. */
+/**
+ * instance.backup: copies an instance's database and filestore to the
+ * backup's storage, which backUp chose: the instance's, else its team's
+ * default (T-093).
+ */
 @Injectable()
 export class InstanceBackup {
   private readonly logger = new Logger(InstanceBackup.name);
@@ -54,7 +43,7 @@ export class InstanceBackup {
   constructor(
     private readonly dataSource: DataSource,
     private readonly runs: PlaybookRuns,
-    private readonly secrets: SecretBox,
+    private readonly stores: BackupStores,
     private readonly alerts: AlertsService,
     private readonly activity: ActivityService,
   ) {}
@@ -63,15 +52,16 @@ export class InstanceBackup {
     const claimed = await this.runs.claim(runId);
     if (!claimed) return;
     const db = this.dataSource.manager;
-    const backup = await db.findOneBy(Backup, { id: backupId });
+    const backup = await db.findOne(Backup, {
+      where: { id: backupId },
+      relations: { storage: true },
+    });
     const instance = backup?.instanceId
       ? await db.findOneBy(Instance, { id: backup.instanceId })
       : null;
     const server =
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
-    const storage =
-      backup && (await db.findOneBy(BackupStorage, { teamId: backup.teamId }));
-    if (!backup || !instance || !server || !storage) {
+    if (!backup || !instance || !server) {
       await this.runs.finish(runId, { ok: false, unreachable: false });
       if (backup) await this.setStatus(backup, 'failed');
       // Without its instance there is nothing to name: its removal tells the story.
@@ -79,29 +69,33 @@ export class InstanceBackup {
         await this.record(backup, instance, 'failed', claimed.actorId);
       return;
     }
+    const { storage } = backup;
 
     await this.setStatus(backup, 'running');
     const outcome = await this.runs.execute(
       runId,
       server,
       'instance_backup',
-      () => ({
+      async () => ({
         zill_instance_id: instance.id,
         zill_backup_key: backup.key,
-        ...storageVars(storage, this.secrets),
+        ...(await this.stores.playbookVars(storage)),
       }),
     );
+    if (!outcome.ok && storage.kind === 'server_folder')
+      await this.folderHint(runId, storage, server);
     await this.runs.finish(runId, outcome);
     if (!outcome.ok) {
       await this.setStatus(backup, 'failed');
       await this.alerts.runFailed(runId);
       // A backup that failed during its upload can leave partial objects at its key.
-      await deleteBackups(this.access(storage), [backup.key]).catch(
-        (error: Error) =>
+      await this.stores
+        .deleteBackups(storage, [backup.key])
+        .catch((error: Error) =>
           this.logger.error(
             `Partial backup ${backup.key} not deleted: ${error.message}`,
           ),
-      );
+        );
       await this.record(backup, instance, 'failed', claimed.actorId);
       return;
     }
@@ -123,6 +117,33 @@ export class InstanceBackup {
           `Retention for instance ${instance.id} failed: ${error.message}`,
         ),
       );
+  }
+
+  /**
+   * A backup to a server folder failed: the instance's server must reach the
+   * folder's server on its SSH port, which a firewall that admits only
+   * Zillsh's control plane blocks (T-092). The run's log says so after
+   * rclone's own message.
+   */
+  private async folderHint(
+    runId: string,
+    storage: BackupStorage,
+    from: Server,
+  ): Promise<void> {
+    const folder = storage.serverId
+      ? await this.dataSource.manager.findOneBy(Server, {
+          id: storage.serverId,
+        })
+      : null;
+    if (!folder) return;
+    await this.dataSource.query(
+      'UPDATE runs SET log = log || $2 WHERE id = $1',
+      [
+        runId,
+        `Zillsh: this backup goes over SFTP to the folder on server ${folder.name}, at ${folder.host} port ${folder.port}. ` +
+          `Server ${from.name} must reach it there: a firewall on ${folder.name} that admits only Zillsh's control plane to its SSH port blocks these backups.\n`,
+      ],
+    );
   }
 
   private async setStatus(
@@ -157,67 +178,70 @@ export class InstanceBackup {
     });
   }
 
-  /** Deletes the instance's scheduled backups its team's policy no longer keeps: files first, then rows. */
+  /**
+   * Deletes the instance's scheduled backups in the storage that its policy
+   * no longer keeps: files first, then rows. Retention works within each
+   * storage, on the backups it holds (decision 0011, point 6).
+   */
   async applyRetention(
     instanceId: string,
     storage: BackupStorage,
   ): Promise<void> {
     const db = this.dataSource.manager;
     const scheduled = await db.find(Backup, {
-      where: { instanceId, kind: 'scheduled', status: 'success' },
+      where: {
+        instanceId,
+        storageId: storage.id,
+        kind: 'scheduled',
+        status: 'success',
+      },
       select: { id: true, key: true, createdAt: true },
     });
     const ids = expired(scheduled, storage);
     if (!ids.length) return;
-    await deleteBackups(
-      this.access(storage),
+    await this.stores.deleteBackups(
+      storage,
       scheduled.filter((b) => ids.includes(b.id)).map((b) => b.key),
     );
     await db.delete(Backup, { id: In(ids) });
   }
 
   /**
-   * Deletes every backup of an instance, for a removal that asks (T-089):
-   * files first, then rows, so a storage that refuses keeps both, and says
-   * why. Returns how many went.
+   * Deletes every backup of an instance, for a removal that asks (T-089),
+   * from each storage that holds some: files first, then rows, so a storage
+   * that refuses keeps both, and says why. Returns how many went.
    */
   async deleteOf(instanceId: string, teamId: string): Promise<number> {
     const db = this.dataSource.manager;
-    const storage = await db.findOneBy(BackupStorage, { teamId });
     const backups = await db.find(Backup, {
       where: { instanceId },
-      select: { id: true, key: true },
+      relations: { storage: true },
     });
-    if (!backups.length) return 0;
-    if (!storage) throw new Error("the team's backup storage is gone");
-    await deleteBackups(
-      this.access(storage),
-      backups.map((b) => b.key),
-    );
-    await db.delete(Backup, { id: In(backups.map((b) => b.id)) });
-    for (const { id } of backups)
-      await this.activity.changed(teamId, { kind: 'backup', id });
-    return backups.length;
-  }
-
-  private access(storage: BackupStorage): StorageAccess {
-    return {
-      endpoint: storage.endpoint,
-      region: storage.region,
-      bucket: storage.bucket,
-      accessKey: storage.accessKey,
-      secretKey: this.secrets.decrypt(storage.secretKey),
-    };
+    const byStorage = new Map<string, Backup[]>();
+    for (const b of backups)
+      byStorage.set(b.storageId, [...(byStorage.get(b.storageId) ?? []), b]);
+    let deleted = 0;
+    for (const held of byStorage.values()) {
+      await this.stores.deleteBackups(
+        held[0].storage,
+        held.map((b) => b.key),
+      );
+      await db.delete(Backup, { id: In(held.map((b) => b.id)) });
+      for (const { id } of held)
+        await this.activity.changed(teamId, { kind: 'backup', id });
+      deleted += held.length;
+    }
+    return deleted;
   }
 }
 
-/** instance.restore: replaces an instance's database and filestore with a backup's. */
+/** instance.restore: replaces an instance's database and filestore with a backup's, read from the backup's own storage. */
 @Injectable()
 export class InstanceRestore {
   constructor(
     private readonly dataSource: DataSource,
     private readonly runs: PlaybookRuns,
-    private readonly secrets: SecretBox,
+    private readonly stores: BackupStores,
     private readonly alerts: AlertsService,
     private readonly activity: ActivityService,
   ) {}
@@ -230,19 +254,14 @@ export class InstanceRestore {
     const claimed = await this.runs.claim(runId);
     if (!claimed) return;
     const db = this.dataSource.manager;
-    const backup = await db.findOneBy(Backup, { id: backupId });
+    const backup = await db.findOne(Backup, {
+      where: { id: backupId },
+      relations: { storage: true },
+    });
     const instance = await db.findOneBy(Instance, { id: instanceId });
     const server =
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
-    const storage =
-      backup && (await db.findOneBy(BackupStorage, { teamId: backup.teamId }));
-    if (
-      !backup ||
-      !instance ||
-      !server ||
-      !storage ||
-      instance.status === 'removing'
-    ) {
+    if (!backup || !instance || !server || instance.status === 'removing') {
       await this.runs.finish(runId, { ok: false, unreachable: false });
       if (instance)
         await this.record(instance, backup, 'failed', claimed.actorId);
@@ -254,10 +273,10 @@ export class InstanceRestore {
       runId,
       server,
       'instance_restore',
-      () => ({
+      async () => ({
         zill_instance_id: instance.id,
         zill_backup_key: backup.key,
-        ...storageVars(storage, this.secrets),
+        ...(await this.stores.playbookVars(backup.storage)),
       }),
     );
     await this.runs.finish(runId, outcome);
@@ -324,7 +343,11 @@ export class InstanceRestore {
   }
 }
 
-/** Every hour: a backup for each running or stopped production instance without a scheduled one in 24 hours. */
+/**
+ * Every hour: a backup for each running or stopped production instance
+ * whose storage is ready, without a scheduled one in 24 hours. Its storage
+ * is the one it picked, else its team's default.
+ */
 @Injectable()
 export class BackupSchedule implements OnModuleInit {
   private readonly logger = new Logger(BackupSchedule.name);
@@ -350,7 +373,8 @@ export class BackupSchedule implements OnModuleInit {
         `SELECT i.id AS instance_id, i.team_id
          FROM instances i
          JOIN backup_storages s ON s.team_id = i.team_id
-         WHERE i.production AND i.status IN ('running', 'stopped')
+           AND (s.id = i.backup_storage_id OR (i.backup_storage_id IS NULL AND s.is_default))
+         WHERE i.production AND i.status IN ('running', 'stopped') AND s.status = 'ready'
            AND NOT EXISTS (
              SELECT 1 FROM backups b
              WHERE b.instance_id = i.id AND b.kind = 'scheduled'

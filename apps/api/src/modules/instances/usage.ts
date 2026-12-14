@@ -37,7 +37,8 @@ export function cpuPercent(
 export interface Usage {
   memoryUsed: number | null;
   cpuPercent: number | null;
-  lastBackupAt: Date | null;
+  /** The latest successful backup, and the name of the storage that holds it. */
+  lastBackup: { at: Date; storage: string } | null;
   edition: 'community' | 'enterprise';
   firstRepository: { branch: string; deployedAt: Date | null } | null;
   /** The main domain's certificate: its URL is https once it is issued. */
@@ -55,7 +56,7 @@ export async function instanceUsage(
     memory_used: string | null;
     cpu_count: number | null;
     cpu: { at: string; cpu: number }[] | null;
-    last_backup_at: Date | null;
+    last_backup: { at: string; storage: string } | null;
     enterprise: boolean;
     branch: string | null;
     deployed_at: Date | null;
@@ -72,8 +73,10 @@ export async function instanceUsage(
          (SELECT json_agg(json_build_object('at', at, 'cpu', cpu_seconds) ORDER BY at) FROM metrics
           WHERE server_id = i.server_id AND instance_id = i.id AND cpu_seconds IS NOT NULL
             AND at > now() - interval '5 minutes') AS cpu,
-         (SELECT max(created_at) FROM backups
-          WHERE instance_id = i.id AND status = 'success') AS last_backup_at,
+         (SELECT json_build_object('at', b.created_at, 'storage', s.name)
+          FROM backups b JOIN backup_storages s ON s.id = b.storage_id
+          WHERE b.instance_id = i.id AND b.status = 'success'
+          ORDER BY b.created_at DESC LIMIT 1) AS last_backup,
          EXISTS (SELECT 1 FROM repositories
                  WHERE instance_id = i.id AND kind = 'enterprise') AS enterprise,
          (SELECT certificate FROM instance_domains
@@ -95,7 +98,10 @@ export async function instanceUsage(
           (r.cpu ?? []).map((c) => ({ at: new Date(c.at), cpuSeconds: c.cpu })),
           r.cpu_count,
         ),
-        lastBackupAt: r.last_backup_at,
+        lastBackup: r.last_backup && {
+          at: new Date(r.last_backup.at),
+          storage: r.last_backup.storage,
+        },
         edition: r.enterprise ? 'enterprise' : 'community',
         firstRepository:
           r.branch === null

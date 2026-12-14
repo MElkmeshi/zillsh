@@ -1,4 +1,8 @@
-import { createTestApp, resetDatabase } from '../../../test/app.js';
+import {
+  createTestApp,
+  defaultStorage,
+  resetDatabase,
+} from '../../../test/app.js';
 import { OverviewService } from './overview.service.js';
 
 // The dashboard's numbers against the test database: bucketing, days and
@@ -86,14 +90,29 @@ describe('OverviewService', () => {
       [instanceId, runId],
     );
   };
-  const backup = (instanceId: string, status: string, minutesAgo: number) =>
-    sql(
-      `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname,
-                            kind, key, status, created_at)
-       SELECT team_id, id, id, name, hostname, 'scheduled', 'k', $2, now() - $3 * interval '1 minute'
-       FROM instances WHERE id = $1`,
-      [instanceId, status, minutesAgo],
+  const backup = async (
+    instanceId: string,
+    status: string,
+    minutesAgo: number,
+  ) => {
+    // TRUNCATE servers CASCADE empties backup_storages too (server folders).
+    const [{ team_id: team }] = await sql(
+      'SELECT team_id FROM instances WHERE id = $1',
+      [instanceId],
     );
+    await sql(
+      `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname,
+                            storage_id, kind, key, status, created_at)
+       SELECT team_id, id, id, name, hostname, $4, 'scheduled', 'k', $2, now() - $3 * interval '1 minute'
+       FROM instances WHERE id = $1`,
+      [
+        instanceId,
+        status,
+        minutesAgo,
+        await defaultStorage(ctx.dataSource, team as string),
+      ],
+    );
+  };
 
   beforeAll(async () => {
     ctx = await createTestApp();

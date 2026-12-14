@@ -4,7 +4,9 @@ import { DelayedError, type Job } from 'bullmq';
 import { DataSource } from 'typeorm';
 import { ENGINE_QUEUE } from '../engine.module.js';
 import {
+  BACKUP_FOLDER,
   BACKUP_SCHEDULE,
+  type BackupFolderJob,
   CERTIFICATES_PROBE,
   INSTANCE_BACKUP,
   INSTANCE_CONFIGURE,
@@ -40,6 +42,7 @@ import {
   InstanceBackup,
   InstanceRestore,
 } from './backup-jobs.js';
+import { BackupFolder } from './backup-folder.js';
 import { InstanceConfigure } from './instance-configure.js';
 import { InstanceDomains } from './instance-domains.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
@@ -72,6 +75,7 @@ export class EngineProcessor extends WorkerHost {
     private readonly activity: ActivityService,
     private readonly stopStart: InstanceStopStart,
     private readonly sizes: SizesCollector,
+    private readonly backupFolder: BackupFolder,
   ) {
     super();
   }
@@ -128,6 +132,8 @@ export class EngineProcessor extends WorkerHost {
         return this.instanceBackup.run(job.data as InstanceBackupJob);
       case INSTANCE_RESTORE:
         return this.instanceRestore.run(job.data as InstanceRestoreJob);
+      case BACKUP_FOLDER:
+        return this.backupFolder.run(job.data as BackupFolderJob);
       case BACKUP_SCHEDULE:
         return this.backupSchedule.queueDue().then(() => undefined);
       case METRICS_COLLECT:

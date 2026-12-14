@@ -113,11 +113,11 @@ export interface InstanceRemoveJob {
   finalBackupId?: string;
   /** With finalBackupId: the status the instance goes back to when that backup fails. */
   statusBefore?: 'running' | 'stopped' | 'failed';
-  /** After a successful removal, delete the instance's backups from the team's storage, and their records. */
+  /** After a successful removal, delete the instance's backups from their storages, and their records. */
   deleteBackups?: boolean;
 }
 
-/** Back up an instance's database and filestore to the team's storage. */
+/** Back up an instance's database and filestore to the backup's storage: the instance's, or its team's default (T-093). */
 export const INSTANCE_BACKUP = 'instance.backup';
 
 export interface InstanceBackupJob {
@@ -132,6 +132,23 @@ export interface InstanceRestoreJob {
   backupId: string;
   instanceId: string;
   runId: string;
+}
+
+/**
+ * Set up or take down a server folder storage with the backup_folder playbook
+ * (T-093), on the server that holds the folder. `present` makes the storage
+ * `ready` and records its path; `absent` deletes it, with its backups' records
+ * when `deleteBackups`. A failed run makes it `failed`.
+ */
+export const BACKUP_FOLDER = 'backup.folder';
+
+export interface BackupFolderJob {
+  storageId: string;
+  /** The queued Run that records it, also the storage's runId. */
+  runId: string;
+  state: 'present' | 'absent';
+  /** With absent: delete the folder's backups too (zill_delete_backups). */
+  deleteBackups?: boolean;
 }
 
 /** Hourly: queues the scheduled backups that are due (T-031). No payload. */

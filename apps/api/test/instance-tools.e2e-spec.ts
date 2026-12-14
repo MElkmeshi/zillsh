@@ -302,9 +302,9 @@ describe('instance tools: Stop, Start, removal choices, database, log', () => {
   it('backs up a stopped instance', async () => {
     const shop = await instance('cold');
     await ctx.dataSource.query(
-      `INSERT INTO backup_storages (team_id, endpoint, region, bucket, prefix, access_key, secret_key)
-       VALUES ($1, 'http://s3:7070', 'us-east-1', 'zill-backups', 't089', 'zill-dev', $2)
-       ON CONFLICT (team_id) DO NOTHING`,
+      `INSERT INTO backup_storages (team_id, name, kind, is_default, endpoint, region, bucket, prefix, access_key, secret_key)
+       VALUES ($1, 'Backups', 's3', true, 'http://s3:7070', 'us-east-1', 'zill-backups', 't089', 'zill-dev', $2)
+       ON CONFLICT (team_id) WHERE is_default DO NOTHING`,
       [teamId, ctx.app.get(SecretBox).encrypt('zill-dev-secret-key')],
     );
     await ctx.dataSource.query(
@@ -336,9 +336,9 @@ describe('instance tools: Stop, Start, removal choices, database, log', () => {
     }).expect(400);
     expect(both.body.message).toMatch(/can't go together/);
 
-    // Without the team's backup storage, no final backup.
+    // Without a storage to go to (none picked, no default), no final backup.
     await ctx.dataSource.query(
-      'DELETE FROM backup_storages WHERE team_id = $1',
+      'UPDATE backup_storages SET is_default = false WHERE team_id = $1',
       [teamId],
     );
     const noStorage = await remove({ confirmName, finalBackup: true }).expect(
@@ -346,9 +346,8 @@ describe('instance tools: Stop, Start, removal choices, database, log', () => {
     );
     expect(noStorage.body.message).toMatch(/backup storage/);
     await ctx.dataSource.query(
-      `INSERT INTO backup_storages (team_id, endpoint, region, bucket, prefix, access_key, secret_key)
-       VALUES ($1, 'http://s3:7070', 'us-east-1', 'zill-backups', 't089', 'zill-dev', $2)`,
-      [teamId, ctx.app.get(SecretBox).encrypt('zill-dev-secret-key')],
+      `UPDATE backup_storages SET is_default = true WHERE team_id = $1 AND name = 'Backups'`,
+      [teamId],
     );
     // Without a database, nothing to back up.
     const [{ current_update_id: current }] = await ctx.dataSource.query(

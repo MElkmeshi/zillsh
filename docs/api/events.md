@@ -101,7 +101,8 @@ A `changed` frame says "refetch what shows this". It carries no id and is never 
 | `repository` | the repository's id, with `instanceId` | it is attached, changed, reordered or detached (api), or an update deployed it (engine) |
 | `settings` | the settings version's id, with `instanceId` | a version of `odoo.conf` or `requirements.txt` is saved (api), or its run applied it or failed (engine): refetch the instance's settings files |
 | `server` | the server's id | its status changes during a bootstrap (engine), or it is edited (api) |
-| `backup` | the backup's id | its status changes (engine), or a removal deleted it (engine, T-089) |
+| `backup` | the backup's id | its status changes (engine), or a removal deleted it (engine, T-089), or it was deleted with its storage (api or engine, T-093) |
+| `backup_storage` | the storage's id | it is added, changed, tested with a new host key recorded, or removed (api), or its `backup_folder` run ended (engine), T-093: refetch `…/backup-storages`. An instance picking a storage sends `instance` |
 | `notification` | the notification's id | a notification for the bell is raised: refresh the bell. Never for a success, which reaches destinations only |
 | `member` | the user's id | a member is removed or leaves |
 

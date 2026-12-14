@@ -18,7 +18,8 @@ const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
  * An instance whose removal was interrupted is `failed`, so it can be removed
  * again. Queued runs are left alone, because their jobs survive in Redis and
  * will run. Then no update whose run ended keeps a creation's admin password,
- * and no settings version whose run ended stays pending.
+ * no settings version whose run ended stays pending, and no server folder
+ * storage whose run ended stays setting up or removing (T-093).
  */
 // ponytail: assumes one engine process. With several, a starting process
 // would fail runs another one is still executing; track the owner first.
@@ -81,6 +82,12 @@ export class StaleRuns implements OnApplicationBootstrap {
          WHERE r.id = v.run_id AND v.status = 'pending'
            AND r.status IN ('success', 'failed')`,
         [INTERRUPTED.trim()],
+      );
+      // A server folder storage whose backup_folder run ended without it: set it up or remove it again.
+      await manager.query(
+        `UPDATE backup_storages s SET status = 'failed' FROM runs r
+         WHERE r.id = s.run_id AND s.status IN ('setting_up', 'removing')
+           AND r.status IN ('success', 'failed')`,
       );
     });
   }

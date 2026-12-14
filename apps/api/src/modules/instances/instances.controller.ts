@@ -136,17 +136,20 @@ export class InstancesController {
   @ApiOkResponse({
     type: InstanceChangeDto,
     description:
-      'The instance, and the update a change queued. Before an update created the database, a change waits for the one that will. Domains are changed under /domains',
+      'The instance, and the update a change queued. Before an update created the database, a change waits for the one that will. A backup storage change queues nothing. Domains are changed under /domains',
   })
   @ApiBadRequestResponse({
     description: 'An unknown field, domain included since T-084',
+  })
+  @ApiNotFoundResponse({
+    description: 'The instance, or the backup storage, is not in your team',
   })
   @ApiForbiddenResponse({
     description: 'Developers; and admins, for Production',
   })
   @ApiConflictResponse({
     description:
-      'The instance is being removed. code stopped: a change that queues an update, on a stopped instance',
+      'The instance, or the backup storage it picks, is being removed. code stopped: a change that queues an update, on a stopped instance',
   })
   change(
     @CurrentMembership() me: Membership,
@@ -167,7 +170,7 @@ export class InstancesController {
   })
   @ApiBadRequestResponse({
     description:
-      "A production instance without confirmName equal to the instance's name; finalBackup with deleteBackups, or without the team's backup storage",
+      "A production instance without confirmName equal to the instance's name; finalBackup with deleteBackups, or with no storage to go to (none picked, and the team has no default)",
   })
   @ApiForbiddenResponse({
     description: 'Developers; and admins, for a production instance',
@@ -175,7 +178,7 @@ export class InstancesController {
   @ApiConflictResponse({
     type: InstanceConflictDto,
     description:
-      'Already being removed (no code). code no_database: finalBackup on an instance without a database. server_not_ready: its server is new',
+      "Already being removed (no code), or finalBackup while the instance's backup storage isn't ready. code no_database: finalBackup on an instance without a database. server_not_ready: its server is new",
   })
   remove(
     @CurrentMembership() me: Membership,

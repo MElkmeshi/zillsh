@@ -8,7 +8,12 @@ import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
 import { ActivityService } from '../src/modules/activity/activity.service.js';
 import { BackupsService } from '../src/modules/backups/backups.service.js';
 import { AlertsService } from '../src/modules/monitoring/alerts.service.js';
-import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import {
+  createTestApp,
+  defaultStorage,
+  resetDatabase,
+  sessionCookie,
+} from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
 
 // Workers are off in tests (test-env.ts): queued jobs stay queued, and the
@@ -628,11 +633,7 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     });
 
     // Backups: the storage and a running instance, set up directly.
-    await ctx.dataSource.query(
-      `INSERT INTO backup_storages (team_id, endpoint, region, bucket, access_key, secret_key)
-       VALUES ($1, 'http://s3.invalid', 'us-east-1', 'b', 'k', 'not-used')`,
-      [teamId],
-    );
+    await defaultStorage(ctx.dataSource, teamId);
     const backup = (
       await request(ctx.http)
         .post(team(`/instances/${shop}/backups`))

@@ -22,9 +22,9 @@ export const removalChoices = (body: RemoveInstanceDto): RemovalChoices => ({
 });
 
 /**
- * Why these choices can't be: a final backup needs the team's backup storage
- * and a database, and would itself be deleted with deleteBackups. Null when
- * they can.
+ * Why these choices can't be: a final backup needs a backup storage (the
+ * instance's, else the team's default) and a database, and would itself be
+ * deleted with deleteBackups. Null when they can.
  */
 export function removalRefusal(
   choices: RemovalChoices,
@@ -37,7 +37,7 @@ export function removalRefusal(
     );
   if (!instance.hasStorage)
     return new BadRequestException(
-      "Set up the team's backup storage first: a final backup goes there",
+      'Add a backup storage to the team first: a final backup goes to the default',
     );
   if (!instance.hasDatabase)
     return conflict(

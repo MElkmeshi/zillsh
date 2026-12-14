@@ -55,14 +55,23 @@ export class SshTools {
     }
   }
 
-  async scanHostKey(host: string, port: number): Promise<ScannedHostKey> {
+  /**
+   * The host key a server offers: Ed25519 for a managed server. With
+   * `types`, the first of them it has, such as an SFTP storage's (T-093):
+   * ssh-keyscan's names, `ed25519`, `ecdsa` or `rsa`.
+   */
+  async scanHostKey(
+    host: string,
+    port: number,
+    types: string[] = ['ed25519'],
+  ): Promise<ScannedHostKey> {
     assertHost(host);
     assertPort(port);
     const { stdout, stderr } = await this.exec(
       'ssh-keyscan',
       [
         '-t',
-        'ed25519',
+        types.join(','),
         '-T',
         String(SCAN_TIMEOUT_S),
         '-p',
@@ -72,15 +81,24 @@ export class SshTools {
       ],
       (SCAN_TIMEOUT_S + 5) * 1000,
     );
-    const line = stdout.split('\n').find((l) => l && !l.startsWith('#'));
-    const hostKey = line?.split(' ').slice(1, 3).join(' ');
+    const keys = stdout
+      .split('\n')
+      .filter((l) => l && !l.startsWith('#'))
+      .map((l) => l.split(' ').slice(1, 3).join(' '));
+    const rank = (key: string) =>
+      types.findIndex((t) => key.split(' ')[0].includes(t));
+    const hostKey = keys.sort((a, b) => rank(a) - rank(b))[0];
     if (!hostKey) {
       const reason = stderr
         .split('\n')
         .find((l) => l && !l.startsWith('#'))
         ?.trim();
+      const what =
+        types.length === 1 && types[0] === 'ed25519'
+          ? 'an Ed25519 host key'
+          : 'a host key';
       throw new HostKeyScanError(
-        `Could not read an Ed25519 host key from ${host} on port ${port}` +
+        `Could not read ${what} from ${host} on port ${port}` +
           (reason
             ? `: ${reason}`
             : '. Check the host, the port and that SSH is running.'),

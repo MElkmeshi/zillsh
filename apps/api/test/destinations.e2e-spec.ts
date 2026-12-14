@@ -172,14 +172,15 @@ describe('destinations', () => {
 
   it('moves an existing team webhook into the list, with its secret, and it still delivers', async () => {
     const migrations = ctx.dataSource.migrations.map((m) => m.name);
-    expect(migrations.slice(-4)).toEqual([
+    expect(migrations.slice(-5)).toEqual([
       'Destinations1796970712176',
       'Domains1797096299326',
       'DomainAlerts1797106988950',
       'InstanceSizes1797113200612',
+      'BackupStorages1797252602580',
     ]);
     // Back to before M14: a team with a webhook, as T-038 stored it.
-    for (let i = 0; i < 4; i++) await ctx.dataSource.undoLastMigration();
+    for (let i = 0; i < 5; i++) await ctx.dataSource.undoLastMigration();
     const secret = 'a'.repeat(64);
     const stored = ctx.app.get(SecretBox).encrypt(secret);
     const url = `${base}/legacy/MIGRATED-PATH-1234`;
@@ -254,14 +255,14 @@ describe('destinations', () => {
   });
 
   it('gives every destination stored before M17 its two new kinds, each once, and takes them off going down', async () => {
-    // T-089's InstanceSizes comes after it: each undo below takes both.
-    expect(ctx.dataSource.migrations.slice(-2).map((m) => m.name)).toEqual([
+    // T-089's InstanceSizes and T-093's BackupStorages come after it: each undo below takes all three.
+    expect(ctx.dataSource.migrations.slice(-3).map((m) => m.name)).toEqual([
       'DomainAlerts1797106988950',
       'InstanceSizes1797113200612',
+      'BackupStorages1797252602580',
     ]);
     const undoDomainAlerts = async () => {
-      await ctx.dataSource.undoLastMigration();
-      await ctx.dataSource.undoLastMigration();
+      for (let i = 0; i < 3; i++) await ctx.dataSource.undoLastMigration();
     };
     const events = async () =>
       Object.fromEntries((await list()).map((d) => [d.name, d.events]));

@@ -25,6 +25,24 @@ export async function resetDatabase(dataSource: DataSource) {
     await dataSource.query(`TRUNCATE ${tables.join(', ')} CASCADE`);
 }
 
+/**
+ * The team's default backup storage, an S3 one named "Backups" stored
+ * directly when it has none, for tests that insert backups. Its id.
+ */
+export async function defaultStorage(
+  dataSource: DataSource,
+  teamId: string,
+): Promise<string> {
+  const [row] = (await dataSource.query(
+    `INSERT INTO backup_storages (team_id, name, kind, is_default, endpoint, region, bucket, access_key, secret_key)
+     VALUES ($1, 'Backups', 's3', true, 'http://s3.invalid', 'us-east-1', 'b', 'k', 'not-used')
+     ON CONFLICT (team_id) WHERE is_default DO UPDATE SET is_default = true
+     RETURNING id`,
+    [teamId],
+  )) as { id: string }[];
+  return row.id;
+}
+
 /** The session cookie from a response, ready to send back. */
 export function sessionCookie(res: {
   headers: Record<string, unknown>;

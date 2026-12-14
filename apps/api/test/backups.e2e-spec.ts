@@ -19,7 +19,7 @@ const storage = {
   secretKey: env.ZILL_DEV_S3_SECRET_KEY,
 };
 
-describe('backup storage and backups', () => {
+describe('an S3 backup storage and backups', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
   let queue: Queue;
   let owner: string;
@@ -112,38 +112,45 @@ describe('backup storage and backups', () => {
     await ctx.app.close();
   });
 
-  it('checks storage access before saving it, and keeps the secret', async () => {
-    const refused = await request(ctx.http)
-      .put(team('/backup-storage'))
-      .set('Cookie', owner)
-      .send({ ...storage, secretKey: 'wrong' })
-      .expect(422);
+  it('checks S3 access before saving a storage, and keeps the secret', async () => {
+    const add = (body: object, cookie = owner) =>
+      request(ctx.http)
+        .post(team('/backup-storages'))
+        .set('Cookie', cookie)
+        .send({ name: 'Backups', kind: 's3', ...body });
+    const refused = await add({
+      s3: { ...storage, secretKey: 'wrong' },
+    }).expect(422);
     expect(refused.body.message).toMatch(
       /^Zillsh could not write to this storage: /,
     );
-    await request(ctx.http)
-      .put(team('/backup-storage'))
-      .set('Cookie', admin)
-      .send(storage)
-      .expect(403);
+    await add({ s3: storage }, developer).expect(403);
 
-    const saved = await request(ctx.http)
-      .put(team('/backup-storage'))
-      .set('Cookie', owner)
-      .send(storage)
-      .expect(200);
-    expect(saved.body).toEqual({
-      endpoint: storage.endpoint,
-      region: storage.region,
-      bucket: storage.bucket,
-      prefix: 'e2e',
-      accessKey: storage.accessKey,
+    const saved = (await add({ s3: storage }, admin).expect(201)).body;
+    expect(saved).toEqual({
+      id: expect.any(String),
+      name: 'Backups',
+      kind: 's3',
+      isDefault: true,
+      status: 'ready',
+      runId: null,
+      s3: {
+        endpoint: storage.endpoint,
+        region: storage.region,
+        bucket: storage.bucket,
+        prefix: 'e2e',
+        accessKey: storage.accessKey,
+      },
+      sftp: null,
+      serverFolder: null,
       keepDaily: 7,
       keepWeekly: 4,
       keepMonthly: 3,
+      backups: 0,
+      createdAt: expect.any(String),
     });
     const shown = await request(ctx.http)
-      .get(team('/backup-storage'))
+      .get(team('/backup-storages'))
       .set('Cookie', developer)
       .expect(200);
     expect(shown.text).not.toContain(storage.secretKey);
@@ -152,13 +159,22 @@ describe('backup storage and backups', () => {
     );
     expect(row.secret_key).toMatch(/^v1\./);
 
-    // Updating without the secret keeps the stored one.
+    // A change without the secret keeps the stored one, and still checks access.
     const { secretKey: _omitted, ...withoutSecret } = storage;
     await request(ctx.http)
-      .put(team('/backup-storage'))
+      .patch(team(`/backup-storages/${saved.id}`))
       .set('Cookie', owner)
-      .send({ ...withoutSecret, keepDaily: 3 })
+      .send({ s3: withoutSecret, keepDaily: 3 })
       .expect(200);
+    await request(ctx.http)
+      .patch(team(`/backup-storages/${saved.id}`))
+      .set('Cookie', owner)
+      .send({ s3: { ...storage, secretKey: 'wrong' } })
+      .expect(422);
+    const [kept] = await ctx.dataSource.query(
+      'SELECT secret_key, keep_daily FROM backup_storages',
+    );
+    expect(kept).toEqual({ secret_key: row.secret_key, keep_daily: 3 });
   });
 
   it('queues a manual backup with ids only in the job', async () => {
@@ -173,6 +189,8 @@ describe('backup storage and backups', () => {
       instanceId: instance.id,
       name: 'addons',
       hostname: instance.hostname,
+      storageId: expect.any(String),
+      storageName: 'Backups',
     });
     const job = await queue.getJob(res.body.runId);
     expect(job?.name).toBe('instance.backup');
@@ -261,7 +279,15 @@ describe('backup storage and backups', () => {
       .get(team(`/backups/${backup.id}/download`))
       .set('Cookie', admin)
       .expect(200);
-    expect(links.body.expiresInSeconds).toBe(900);
+    expect(links.body).toMatchObject({
+      expiresInSeconds: 900,
+      streamed: false,
+    });
+    // An S3 backup's files aren't streamed through the API.
+    await request(ctx.http)
+      .get(team(`/backups/${backup.id}/files/database.dump`))
+      .set('Cookie', admin)
+      .expect(409);
     expect(await (await fetch(links.body.database)).text()).toBe(
       'database bytes',
     );

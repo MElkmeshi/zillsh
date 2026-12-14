@@ -199,7 +199,10 @@ export class ServersController {
   @HttpCode(204)
   @TeamRoles(...MANAGERS)
   @ApiNoContentResponse()
-  @ApiConflictResponse({ description: 'A run is queued or running' })
+  @ApiConflictResponse({
+    description:
+      'A run is queued or running, instances are on it, or a server folder backup storage lives on it',
+  })
   @ApiForbiddenResponse()
   remove(
     @CurrentMembership() me: Membership,
