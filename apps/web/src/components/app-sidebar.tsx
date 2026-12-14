@@ -227,7 +227,7 @@ function Sections() {
   );
 }
 
-/** A section: 28px, its icon and its words. The current one has the Selected surface and an indigo marker. */
+/** A section: 28px, its icon and its words. The current one has the Selected surface and a green marker. */
 function Item({ label, icon: Icon, href, current, trailing }: Section) {
   return (
     <SidebarTip label={label}>

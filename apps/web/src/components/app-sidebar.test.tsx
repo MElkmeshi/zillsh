@@ -91,7 +91,7 @@ test("inside a team: the switcher, Overview, Instances, Servers and Activity wit
     ["About", "/teams/t1/about", null],
   ]);
   expect(within(sidebar).queryByRole("img", { name: /Failed|Unreachable/ })).toBeNull();
-  // The current one: the Selected surface and an indigo marker.
+  // The current one: the Selected surface and a green marker.
   const current = within(sidebar).getByRole("link", { name: /Instances/ });
   expect(current.className).toEqual(expect.stringContaining("bg-selected"));
   expect(current.className).toEqual(expect.stringContaining("before:bg-primary"));

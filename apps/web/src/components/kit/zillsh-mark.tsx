@@ -1,9 +1,9 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Zillsh's mark: the white "Z" on indigo, as the browser icon draws it
- * (src/lib/brand-mark.tsx). 20px in the sidebar's team switcher. Decorative:
- * what sits beside it names it.
+ * Zillsh's mark: the white "Z" on green, #13704c, as the browser icon draws it
+ * (src/lib/brand-mark.tsx); the dark theme draws it in its own primary pair.
+ * 20px in the sidebar's team switcher. Decorative: what sits beside it names it.
  */
 export function ZillshMark({ className }: { className?: string }) {
   return (

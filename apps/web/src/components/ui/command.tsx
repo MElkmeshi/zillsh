@@ -167,7 +167,7 @@ function CommandGroup({
 
 /**
  * A 28px result: an icon, its words, and at its end a status glyph or a
- * shortcut hint. The active one has the Selected surface and an indigo marker.
+ * shortcut hint. The active one has the Selected surface and a green marker.
  */
 function CommandItem({
   className,
