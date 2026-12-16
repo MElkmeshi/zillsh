@@ -6,6 +6,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-16
+
 ### Added
 
 - **Team setup (M25):** creating a team asks for its base domain and certificates (none, or Let's Encrypt with an email) in the same step. A second step, which can be skipped, creates invite links and adds notification destinations.
