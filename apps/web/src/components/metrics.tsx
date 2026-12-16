@@ -311,7 +311,7 @@ function MetricChart({ chart, points, range }: { chart: Chart; points: Point[]; 
             minTickGap={32}
           />
           <YAxis
-            width={48}
+            width={64}
             domain={chart.domain ?? [0, "auto"]}
             tickFormatter={chart.axis}
             tickLine={false}

@@ -66,14 +66,18 @@ export function ActivityList({
         columns={[
           {
             header: "What",
-            cell: (row) =>
-              row.link ? (
-                <Link href={row.link} className="font-medium text-foreground hover:underline">
-                  {row.message}
-                </Link>
-              ) : (
-                row.message
-              ),
+            // A long message is cut, so the other columns stay in view; its title has it all.
+            cell: (row) => (
+              <span className="inline-block max-w-2xl truncate align-bottom" title={row.message}>
+                {row.link ? (
+                  <Link href={row.link} className="font-medium text-foreground hover:underline">
+                    {row.message}
+                  </Link>
+                ) : (
+                  row.message
+                )}
+              </span>
+            ),
           },
           { header: "Instance", cell: (row) => (row.instanceId ? (instanceName.get(row.instanceId) ?? "–") : "–") },
           { header: "By", cell: (row) => row.actor?.name ?? "Zillsh" },

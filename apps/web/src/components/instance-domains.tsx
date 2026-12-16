@@ -385,7 +385,7 @@ function Certificate({
       <span className="flex items-center gap-2">
         <StatusPill status={statusWords.certificate.failed} />
         {error && (
-          <span className="max-w-72 truncate text-muted-foreground" title={domain.certificateError ?? undefined}>
+          <span className="max-w-48 truncate text-muted-foreground" title={domain.certificateError ?? undefined}>
             {error}
           </span>
         )}
