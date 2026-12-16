@@ -47,7 +47,7 @@ async function rowAction(page: Page, name: string, item: string) {
   await page.getByRole("menuitem", { name: item }).click();
 }
 
-const header = (page: Page) => page.locator("[data-record-header]").filter({ visible: true });
+const header = (page: Page) => page.locator("[data-page-header]").filter({ visible: true });
 
 test.beforeAll(() => {
   fakeCertbot("install", ...allowed);

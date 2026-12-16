@@ -21,26 +21,36 @@ test("the home page opens the first team, with the sidebar beside it and the top
   for (const name of ["Overview", "Instances", "Servers", "Activity", "Settings"]) {
     await expect(sections.getByRole("link", { name })).toBeVisible();
   }
+  // Overview on its own, then its groups under their labels.
+  await expect(sections.getByRole("group", { name: "Resources", exact: true }).getByRole("link")).toHaveText([
+    /^Instances/,
+    /^Servers/,
+  ]);
+  await expect(sections.getByRole("group", { name: "Team", exact: true }).getByRole("link")).toHaveText([
+    "Activity",
+    "Settings",
+    "About",
+  ]);
   // A team opens on its Overview: its lists, or, while it is empty, where to start
   // (e2e/servers.spec.ts adds this team's first server meanwhile).
   await expect(sections.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("heading", { name: "Needs attention" }).or(page.getByRole("region", { name: "Get started" })),
   ).toBeVisible();
-  // The page bar's crumb is the page's title; the sidebar names the team.
-  await expect(page.locator("[data-page-bar]").getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  // The page header's title is the page's; the sidebar names the team.
+  await expect(page.locator("[data-page-header]").getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
 
   // It collapses to its icons with its button at the foot, and stays so after a
   // reload; [ expands it again.
   await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(sidebar).toHaveCSS("width", "48px");
+  await expect(sidebar).toHaveCSS("width", "56px");
   // The top bar starts at the sidebar's edge, wherever it is.
-  await expect.poll(async () => (await topBar.boundingBox())?.x).toBe(48);
+  await expect.poll(async () => (await topBar.boundingBox())?.x).toBe(56);
   await page.reload();
-  await expect(sidebar).toHaveCSS("width", "48px");
+  await expect(sidebar).toHaveCSS("width", "56px");
   await expect(sidebar.getByRole("button", { name: "Expand sidebar" })).toBeAttached();
   await page.locator("body").press("[");
-  await expect(sidebar).toHaveCSS("width", "224px");
+  await expect(sidebar).toHaveCSS("width", "256px");
 
   // Every team is listed at /teams, from the switcher's All teams.
   await page.getByRole("button", { name: `Team ${firstTeam}` }).click();

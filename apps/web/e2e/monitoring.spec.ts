@@ -22,7 +22,7 @@ test("after a minute of collection, the test server's page shows a memory chart 
 }) => {
   test.setTimeout(5 * 60_000);
   await page.goto("/");
-  await page.getByRole("link", { name: "Servers" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Servers" }).click();
   await page.getByRole("link", { name: "web-1" }).click();
   await expect(page.getByRole("heading", { name: "Metrics" })).toBeVisible();
 

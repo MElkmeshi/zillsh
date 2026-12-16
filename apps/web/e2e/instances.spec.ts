@@ -57,7 +57,7 @@ test("an owner bootstraps the test server and creates an instance, seeing its ad
   await test.step("create shop, with demo data, and keep its admin login", async () => {
     const shop = await createInstance(page, { name: "shop", server: "build-server", demo: true });
     saveInstance(shop);
-    await expect(page.locator("[data-record-header]").filter({ visible: true })).toContainText("Community");
+    await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText("Community");
     await expect(page.getByRole("link", { name: "http://shop.zill.test" })).toBeVisible();
   });
 
@@ -216,7 +216,7 @@ test("the Instances list shows shop as a row, and as a card once chosen, which i
   await expect(row).toContainText("Running");
   await expect(row).toContainText("build-server");
   await expect(row).toContainText("17.0");
-  const view = page.locator("[data-page-bar]").getByRole("group", { name: "View" });
+  const view = page.locator("[data-list-toolbar]").getByRole("group", { name: "View" });
   await expect(view.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
 
   await view.getByRole("button", { name: "Cards" }).click();
