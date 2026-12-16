@@ -309,7 +309,14 @@ function blocksOf(page: Page) {
           other.bottom > rect.bottom + 1 &&
           across(other, below),
       );
-      return between ? [] : [{ above: what(a), below: what(b), gap: below.top - rect.bottom }];
+      // A sticking footer shows at the window's bottom, but still takes its place between them.
+      const footer = elements.some(
+        (element) =>
+          sticky(element) &&
+          a.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING &&
+          b.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING,
+      );
+      return between || footer ? [] : [{ above: what(a), below: what(b), gap: below.top - rect.bottom }];
     });
 
     const danger = [...main.querySelectorAll("[data-danger-zone]")].find(shown)?.getBoundingClientRect();
