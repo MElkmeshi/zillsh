@@ -109,7 +109,7 @@ test("every part loads inside its own panel, then the dashboard: the stat strip,
   await vi.waitFor(() =>
     expect(get).toHaveBeenCalledWith("/teams/{teamId}/overview", { params: { path: { teamId: "t1" } } }),
   );
-  // The page bar's crumb is the title; the team's name is in the sidebar.
+  // The page header's title; the team's name is in the sidebar.
   expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeDefined();
   const glance = screen.getByRole("region", { name: "At a glance" });
   expect(glance.hasAttribute("data-stat-strip")).toBe(true);
@@ -120,8 +120,10 @@ test("every part loads inside its own panel, then the dashboard: the stat strip,
   expect(within(production).getByRole("status").textContent).toBe("Loading…");
 
   await act(async () => answer(ok(overview)));
-  // No line of counts under the bar: the stat strip shows them.
-  expect((document.querySelector("[data-page-bar]") as HTMLElement).textContent).toBe("Overview");
+  // The header has its title and description, and no line of counts: the stat strip shows them.
+  expect((document.querySelector("[data-page-header]") as HTMLElement).textContent).toBe(
+    "OverviewWhat is running, updating or needs attention in this team.",
+  );
   expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(0);
   expect(within(glance).getByRole("link", { name: "Instances 3 of 4 running" })).toBeDefined();
   expect(within(screen.getByRole("region", { name: "Servers, last 24 hours" })).getAllByRole("figure")).toHaveLength(2);
@@ -142,7 +144,7 @@ test("every part loads inside its own panel, then the dashboard: the stat strip,
 test("the stat strip: five numbers, links where the spec says, and a note line red or amber only when bad", () => {
   const { unmount } = render(<OverviewStats base="/teams/t1" tiles={tiles} />);
   const glance = screen.getByRole("region", { name: "At a glance" });
-  // The label first for screen readers; the value shows above it.
+  // The label first, then the value, then the note.
   const statTexts = Array.from(glance.querySelectorAll("[data-stat]"), (stat) => stat.textContent);
   expect(statTexts).toEqual([
     "Instances3of 4 running",
@@ -211,7 +213,7 @@ test("what needs attention: kind pill, details linking where to act, since; noth
   const panel = screen.getByRole("region", { name: "Needs attention" });
   expect(panel.textContent).toContain("Needs attention2");
   const rows = within(within(panel).getByRole("list", { name: "What needs attention" })).getAllByRole("listitem");
-  for (const row of rows) expect(row.className).toContain("min-h-9"); // 36px rows
+  for (const row of rows) expect(row.className).toContain("min-h-11"); // 44px rows
   expect(rows.map((row) => row.textContent)).toEqual([
     "UnreachableServer db-1 does not answer4 min ago",
     "Update failedUpdate of acme failed3 h ago",
@@ -228,8 +230,8 @@ test("what needs attention: kind pill, details linking where to act, since; noth
   expect(calm.className).toContain("text-foreground");
   expect(calm.className).not.toContain("text-status-good-text");
   expect(calm.querySelector("svg")!.getAttribute("class")).toContain("text-status-good");
-  // One 36px row, not a tall empty panel.
-  expect(calm.className).toContain("min-h-9");
+  // One 44px row, not a tall empty panel.
+  expect(calm.className).toContain("min-h-11");
   expect(calm.className).not.toContain("min-h-24");
   again();
 

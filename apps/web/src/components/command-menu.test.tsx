@@ -211,12 +211,12 @@ test("⌘K opens it from a field: grouped results, arrows move, Enter runs, Esc 
   });
   const headings = [...dialog.querySelectorAll("[cmdk-group-heading]")].map((heading) => heading.textContent);
   expect(headings).toEqual(["Actions", "Go to", "Instances", "Servers", "Teams"]);
-  // Results are 28px rows with an icon, the status glyph where there is one, and the shortcut hint.
+  // Results are 32px rows, as menu items are, with an icon, the status glyph where there is one, and the shortcut hint.
   const instance = within(dialog).getByRole("option", { name: /^shop/ });
   expect(within(instance).getByRole("img", { name: "Running" })).toBeDefined();
   expect(instance.textContent).toBe("shop17.0, web-1");
   expect(within(dialog).getByRole("option", { name: /^Instances/ }).textContent).toBe("InstancesGthenI");
-  expect(instance.className).toEqual(expect.stringContaining("h-7"));
+  expect(instance.className.split(" ")).toContain("h-8");
 
   // The first result is active; the combobox names it for screen readers.
   expect(selected()?.textContent).toBe("Update now");

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { PageBar } from "@/components/kit/page-bar";
+import { PageHeader } from "@/components/kit/page-header";
 import { useSidebar } from "@/components/kit/shell";
 import { AppShell } from "./app-sidebar";
 import { NotificationBell } from "./notification-bell";
@@ -47,7 +47,7 @@ async function renderShell(at: { teamId?: string } = { teamId: "t1" }) {
       commandMenu={<MenuProbe />}
     >
       <main>
-        <PageBar breadcrumb={[{ label: "Instances" }]} />
+        <PageHeader breadcrumb={[{ label: "Instances" }]} />
       </main>
     </AppShell>,
   );
@@ -72,13 +72,16 @@ test("beside the sidebar, above the page: a 44px sticky band on Paper with a Lin
   expect(content.firstElementChild).toBe(topBar);
   expect(topBar.nextElementSibling).toBe(screen.getByRole("main"));
   expect(topBar.contains(screen.getByRole("complementary", { name: "Sidebar" }))).toBe(false);
-  // The content area sets the inset the top bar and the page's bands share: 16px, 24px from 768px.
-  expect(classes(content)).toEqual(expect.arrayContaining(["[--inset:--spacing(4)]", "md:[--inset:--spacing(6)]"]));
+  // The content area is the ground, Rail, and sets the inset the top bar and the page share: 16px, 24px from 768px.
+  expect(classes(content)).toEqual(
+    expect.arrayContaining(["bg-rail", "[--inset:--spacing(4)]", "md:[--inset:--spacing(6)]"]),
+  );
 
-  // The page bar keeps its place under it and sticks just below it, without a menu button.
-  const bar = document.querySelector("[data-page-bar]")!;
-  expect(classes(bar)).toEqual(expect.arrayContaining(["sticky", "top-11"]));
-  expect(within(bar as HTMLElement).queryByRole("button", { name: "Open navigation" })).toBeNull();
+  // The page header is in the page under it and scrolls away: only the top bar sticks. No menu button in it.
+  const header = document.querySelector("[data-page-header]")!;
+  expect(screen.getByRole("main").contains(header)).toBe(true);
+  expect(classes(header)).not.toContain("sticky");
+  expect(within(header as HTMLElement).queryByRole("button", { name: "Open navigation" })).toBeNull();
 });
 
 test("in the middle, the search field opens the command menu; below 768px it is a 28px icon button", async () => {

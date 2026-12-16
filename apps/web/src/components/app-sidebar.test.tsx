@@ -67,20 +67,18 @@ const sectionLinks = (sidebar: HTMLElement) =>
     .getAllByRole("link")
     .map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")]);
 
-test("inside a team: the switcher, Overview, Instances, Servers and Activity with their counts, Settings and About at the foot", async () => {
+test("inside a team: the switcher, Overview, then Resources (Instances and Servers with their counts) and Team (Activity, Settings, About)", async () => {
   const sidebar = await renderShell({ teamId: "t1", pathname: "/teams/t1/instances/k3x9m2pa/logs" });
-  // 224px on Rail, with a Line at its edge; not the page's banner, which the top bar is.
+  // 256px on Paper, with a Line at its edge; not the page's banner, which the top bar is.
   expect(sidebar.tagName).toBe("ASIDE");
-  expect(sidebar.className).toEqual(expect.stringContaining("w-56"));
-  expect(sidebar.className).toEqual(expect.stringContaining("bg-rail"));
-  expect(sidebar.className).toEqual(expect.stringContaining("border-r"));
+  expect(sidebar.className.split(" ")).toEqual(expect.arrayContaining(["w-64", "bg-background", "border-r"]));
+  expect(sidebar.className).not.toContain("bg-rail");
 
   // The switcher in a 44px row with a Line under it across the sidebar, which meets the top bar's.
   const switcher = within(sidebar).getByRole("button", { name: "Team Ops" });
   const top = switcher.closest("[data-sidebar-top]")!;
   expect(top).toBe(sidebar.firstElementChild);
-  for (const name of ["h-11", "border-b", "-mx-2", "px-2", "lg:collapsed:-mx-1.5"])
-    expect(top.className.split(" ")).toContain(name);
+  for (const name of ["h-11", "border-b", "px-3", "lg:collapsed:px-2"]) expect(top.className.split(" ")).toContain(name);
 
   expect(sectionLinks(sidebar)).toEqual([
     ["Overview", "/teams/t1", null],
@@ -91,10 +89,36 @@ test("inside a team: the switcher, Overview, Instances, Servers and Activity wit
     ["About", "/teams/t1/about", null],
   ]);
   expect(within(sidebar).queryByRole("img", { name: /Failed|Unreachable/ })).toBeNull();
-  // The current one: the Selected surface and a green marker.
+  // Overview on its own, then the groups, each named by its label.
+  const nav = within(sidebar).getByRole("navigation", { name: "Main" });
+  expect(nav.firstElementChild!.textContent).toBe("Overview");
+  const groups = within(nav).getAllByRole("group");
+  expect(groups).toEqual([
+    within(nav).getByRole("group", { name: "Resources" }),
+    within(nav).getByRole("group", { name: "Team" }),
+  ]);
+  const linksOf = (name: string) =>
+    within(within(nav).getByRole("group", { name })).getAllByRole("link").map((link) => link.textContent);
+  expect(linksOf("Resources")).toEqual(["Instances12", "Servers3"]);
+  expect(linksOf("Team")).toEqual(["Activity", "Settings", "About"]);
+  // A label in Small 500, Ink 2.
+  const label = document.getElementById(groups[0].getAttribute("aria-labelledby")!)!;
+  expect(label.className.split(" ")).toEqual(expect.arrayContaining(["text-xs", "font-medium", "text-muted-foreground"]));
+
+  // An item: 34px, Small 500 in Ink, 12px at its sides, 8px corners, its 16px icon 12px from its words.
   const current = within(sidebar).getByRole("link", { name: /Instances/ });
+  for (const item of within(nav).getAllByRole("link")) {
+    expect(item.className.split(" ")).toEqual(
+      expect.arrayContaining(["h-8.5", "text-xs", "font-medium", "text-foreground", "px-3", "rounded-lg", "gap-3"]),
+    );
+    expect(item.querySelector("svg")!.getAttribute("class")).toContain("size-4");
+  }
+  expect(within(sidebar).getByRole("link", { name: "Activity" }).querySelector("svg")!.getAttribute("class")).toContain(
+    "text-muted-foreground",
+  );
+  // The current one: the Selected surface, without a marker.
   expect(current.className).toEqual(expect.stringContaining("bg-selected"));
-  expect(current.className).toEqual(expect.stringContaining("before:bg-primary"));
+  expect(current.className).not.toContain("before:");
 
   // One row each from the list endpoints, for their totals.
   const path = { teamId: "t1" };
@@ -105,11 +129,14 @@ test("inside a team: the switcher, Overview, Instances, Servers and Activity wit
     ["/teams/{teamId}/servers", { params: { path, query: { limit: 1, status: "unreachable" } } }],
   ]);
 
-  // The foot: Settings, then the collapse button, its icon under the sections' icons.
+  // The foot: a 48px row with a Line above it and the collapse button, its icon under the sections' icons.
   const collapse = within(sidebar).getByRole("button", { name: "Collapse sidebar" });
-  expect(collapse.className.split(" ")).toEqual(expect.arrayContaining(["h-7", "px-2"]));
-  expect(sidebar.lastElementChild!.contains(collapse)).toBe(true);
-  expect(sidebar.lastElementChild!.className).toContain("max-lg:hidden");
+  expect(collapse.className.split(" ")).toEqual(expect.arrayContaining(["h-8.5", "px-3"]));
+  const foot = sidebar.lastElementChild!;
+  expect(foot.contains(collapse)).toBe(true);
+  expect(foot.className.split(" ")).toEqual(expect.arrayContaining(["h-12", "border-t", "px-3", "max-lg:hidden"]));
+  // The nav pads its items as the foot pads the button: their icons line up.
+  expect(nav.className.split(" ")).toContain("p-3");
 
   // What moved to the top bar is not in the sidebar.
   expect(within(sidebar).queryByRole("button", { name: /Search or jump to/ })).toBeNull();
@@ -176,8 +203,14 @@ test("outside a team: only About, the same shell", async () => {
 test("it collapses to icons with its button or [, kept in a cookie; [ in a field types a [", async () => {
   const sidebar = await renderShell({ teamId: "t1", pathname: "/teams/t1" });
   expect(document.documentElement.dataset.sidebar).toBe("expanded");
-  // 48px from 1024px when collapsed (the collapsed: variant reads <html data-sidebar>).
-  expect(sidebar.className).toEqual(expect.stringContaining("lg:collapsed:w-12"));
+  // 56px from 1024px when collapsed (the collapsed: variant reads <html data-sidebar>).
+  expect(sidebar.className.split(" ")).toContain("lg:collapsed:w-14");
+  // Collapsed, a Line takes a group's label's place; the label stays for screen readers.
+  const group = within(sidebar).getByRole("group", { name: "Resources" });
+  expect(group.className.split(" ")).toEqual(expect.arrayContaining(["lg:collapsed:border-t"]));
+  expect(document.getElementById(group.getAttribute("aria-labelledby")!)!.className.split(" ")).toContain(
+    "lg:collapsed:sr-only",
+  );
 
   fireEvent.click(within(sidebar).getByRole("button", { name: "Collapse sidebar" }));
   expect(document.documentElement.dataset.sidebar).toBe("collapsed");

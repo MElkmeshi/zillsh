@@ -17,7 +17,7 @@ test("FormSection is a titled region with its description", () => {
   expect(screen.getByRole("textbox", { name: "Base domain" })).toBeDefined();
 });
 
-test("FormSection: from lg, the title on the left third and the fields across the right two, without a panel", () => {
+test("FormSection: a card; from lg, the title on the left third and the fields across the right two, without a box of their own", () => {
   render(
     <FormSection title="Team" description="Its name.">
       <input aria-label="Team name" />
@@ -40,8 +40,11 @@ test("FormSection: from lg, the title on the left third and the fields across th
   expect(panel.matches("[data-form-panel]")).toBe(true);
   expect(classes(panel)).toContain("lg:@3xl:col-span-2");
   expect(classes(panel).filter((name) => /^(rounded|border|bg-|shadow|p-|px-|py-)/.test(name))).toEqual([]);
-  // A band: edge to edge in the content, its content inset, 24px above and below.
-  expect(classes(section)).toEqual(expect.arrayContaining(["-mx-(--inset)", "px-(--inset)", "py-6"]));
+  // A card: Paper, a Line around it, 8px corners, a soft shadow and 24px padding, inside the page's inset.
+  expect(classes(section)).toEqual(expect.arrayContaining(["rounded-lg", "border", "bg-card", "shadow-xs", "p-6"]));
+  expect(classes(section).filter((name) => name.includes("-mx-"))).toEqual([]);
+  // Sections are cards apart from each other, without a rule between them.
+  expect(classes(section).filter((name) => name.includes("border-t"))).toEqual([]);
   expect(classes(heading.querySelector("h2")!)).toContain("text-emphasis");
   expect(panel.contains(screen.getByRole("textbox", { name: "Team name" }))).toBe(true);
 
@@ -49,63 +52,6 @@ test("FormSection: from lg, the title on the left third and the fields across th
   expect([section, ...section.querySelectorAll("*")].flatMap(classes).filter((name) => name.includes("max-w"))).toEqual(
     [],
   );
-});
-
-test("FormSection: a section that follows another starts with a rule", () => {
-  render(
-    <div>
-      <FormSection title="General">
-        <p>shop</p>
-      </FormSection>
-      <form>
-        <p role="alert">Saved.</p>
-        <FormSection title="First">
-          <input aria-label="One" />
-        </FormSection>
-        <FormSection title="Second">
-          <input aria-label="Two" />
-        </FormSection>
-      </form>
-    </div>,
-  );
-  const general = screen.getByRole("region", { name: "General" });
-  const first = screen.getByRole("region", { name: "First" });
-  const second = screen.getByRole("region", { name: "Second" });
-  // The rule's selectors, as Tailwind writes them for its variants: a section after
-  // another in the same parent, or in a form after one. jsdom applies no stylesheet.
-  const rules = { sibling: "[data-form-section] ~ *", form: "[data-form-section] ~ form > *" };
-  for (const section of [general, first, second]) {
-    expect(classes(section)).toEqual(
-      expect.arrayContaining(["[[data-form-section]~&]:border-t", "[[data-form-section]~form>&]:border-t"]),
-    );
-  }
-  const ruled = (section: Element) => section.matches(rules.sibling) || section.matches(rules.form);
-  expect(ruled(general)).toBe(false); // the first section has none, whatever comes before it
-  expect(ruled(first)).toBe(true); // first in its form, after the General section
-  expect(ruled(second)).toBe(true); // after First, beyond the alert
-});
-
-test("FormSection: a section after a form that holds one starts with a rule, as on the instance's Settings tab", () => {
-  render(
-    <div>
-      <form>
-        <FormSection title="General">
-          <input aria-label="Domain" />
-        </FormSection>
-      </form>
-      <form>
-        <FormSection title="Odoo configuration">
-          <p>odoo.conf</p>
-        </FormSection>
-      </form>
-    </div>,
-  );
-  const general = screen.getByRole("region", { name: "General" });
-  const odoo = screen.getByRole("region", { name: "Odoo configuration" });
-  expect(classes(odoo)).toContain("[form:has([data-form-section])~form>&]:border-t");
-  const rule = "form:has([data-form-section]) ~ form > *";
-  expect(general.matches(rule)).toBe(false);
-  expect(odoo.matches(rule)).toBe(true);
 });
 
 test("FormSection wide: the title above, and the panel across the full width, for a side-by-side diff", () => {

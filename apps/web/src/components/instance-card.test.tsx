@@ -50,9 +50,9 @@ test("a running instance: name, edition and status; where it runs; backup, CPU a
     ["Host name", "shop.zill.test"],
   ]);
   expect(article.textContent).not.toContain("·");
-  // Paper, a Line border, 8px corners, 12px padding and no shadow.
-  expect(article.className).toEqual(expect.stringContaining("rounded-xl border bg-card"));
-  expect(article.className).not.toMatch(/shadow/);
+  // Paper, a Line border, 8px corners, a soft shadow and 16px padding.
+  expect(article.className.split(" ")).toEqual(expect.arrayContaining(["rounded-lg", "border", "bg-card", "shadow-xs"]));
+  expect(article.firstElementChild!.className.split(" ")).toContain("p-4");
 
   expect(valueOf(article, "Last backup").textContent).toBe("3 h ago, s3.eu-central-1.amazonaws.com");
   const cpu = within(article).getByRole("meter", { name: "CPU" });

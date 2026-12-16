@@ -116,15 +116,15 @@ function renderRecord(
   );
 }
 
-test("the page bar (crumbs without the team; Update now, Open Odoo, then the menu), then the record header and tabs", async () => {
+test("the page header: crumbs without the team, the name with its pills, Update now, Open Odoo and the menu, its properties and tabs", async () => {
   renderRecord("owner", { production: true, edition: "enterprise" });
 
-  const bar = document.querySelector("[data-page-bar]") as HTMLElement;
-  expect(within(bar).getByRole("navigation", { name: "Breadcrumb" }).textContent).toBe("Instances/shop");
-  expect(within(bar).getByRole("link", { name: "Instances" }).getAttribute("href")).toBe("/teams/t1/instances");
-  // The record header has the page's heading: the bar's crumb is not a second one.
+  const header = document.querySelector("[data-page-header]") as HTMLElement;
+  expect(document.querySelectorAll("[data-page-header]")).toHaveLength(1);
+  expect(within(header).getByRole("navigation", { name: "Breadcrumb" }).textContent).toBe("Instances/shop");
+  expect(within(header).getByRole("link", { name: "Instances" }).getAttribute("href")).toBe("/teams/t1/instances");
+  // One heading for the page: the name; the crumb is not a second one.
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-  const header = document.querySelector("[data-record-header]") as HTMLElement;
   expect(within(header).getByRole("heading", { level: 1, name: "shop" }).className).toContain("text-title");
   for (const word of ["Production", "Enterprise", "Running"]) expect(within(header).getByText(word)).toBeDefined();
   expect(within(header).getByRole("link", { name: "http://shop.zill.test" })).toBeDefined();
@@ -133,11 +133,11 @@ test("the page bar (crumbs without the team; Update now, Open Odoo, then the men
   expect(header.textContent).not.toContain("·");
   expect(within(header).getByRole("navigation", { name: "Sections" })).toBeDefined();
 
-  const actions = Array.from(bar.querySelectorAll("[data-page-actions] > *")).map(
+  const actions = Array.from(header.querySelectorAll("[data-page-actions] > *")).map(
     (node) => node.getAttribute("aria-label") ?? node.textContent,
   );
   expect(actions).toEqual(["Update now", "Open Odoo", "More actions"]);
-  expect(bar.querySelector("[data-primary-action]")?.getAttribute("href")).toBe("http://shop.zill.test");
+  expect(header.querySelector("[data-primary-action]")?.getAttribute("href")).toBe("http://shop.zill.test");
   expect(screen.getByText("The tab")).toBeDefined();
 
   // On production: no copy into it; an owner may remove it.
@@ -147,7 +147,7 @@ test("the page bar (crumbs without the team; Update now, Open Odoo, then the men
 
 test("off production the menu offers Restart and Stop…, then Copy database from…, and Remove last", async () => {
   renderRecord("admin");
-  expect(within(document.querySelector("[data-record-header]") as HTMLElement).getByText("Community")).toBeDefined();
+  expect(within(document.querySelector("[data-page-header]") as HTMLElement).getByText("Community")).toBeDefined();
   expect(await openMenu()).toEqual(["Restart", "Stop…", "Copy database from…", "Back up now", "---", "Remove instance…"]);
 });
 
@@ -375,10 +375,10 @@ test("Stop… asks first, then queues it and says so", async () => {
   expect(refresh).toHaveBeenCalled();
 });
 
-test("a stopped instance: its status, a band with Start, Start in the menu at once, and what the API refuses disabled with why", async () => {
+test("a stopped instance: its status, a banner with Start, Start in the menu at once, and what the API refuses disabled with why", async () => {
   post.mockResolvedValue({ data: { runId: "r6" }, response: { ok: true, status: 202 } });
   renderRecord("owner", { status: "stopped" });
-  const header = document.querySelector("[data-record-header]") as HTMLElement;
+  const header = document.querySelector("[data-page-header]") as HTMLElement;
   expect(within(header).getByText("Stopped")).toBeDefined();
   const band = screen.getByRole("region", { name: "shop is stopped" });
   expect(band.textContent).toContain("Odoo and its scheduled actions are off until it starts");
@@ -405,7 +405,7 @@ test("a stopped instance: its status, a band with Start, Start in the menu at on
   expect(post).toHaveBeenCalledWith(...startCall);
 });
 
-test("a developer sees the stopped band without Start", () => {
+test("a developer sees the stopped banner without Start", () => {
   renderRecord("developer", { status: "stopped" });
   expect(within(screen.getByRole("region", { name: "shop is stopped" })).queryByRole("button")).toBeNull();
 });
@@ -426,7 +426,7 @@ test.each([
   ["admin", true, "Update now, Open Odoo, Restart, Stop…, Back up now, Open shell"],
   ["developer", false, "Open Odoo, Open shell"],
   ["developer", true, "Open Odoo"],
-] as const)("the command menu's actions for an %s (production: %s): its bar's, for the role, and Open shell", (role, production, offered) => {
+] as const)("the command menu's actions for an %s (production: %s): its header's, for the role, and Open shell", (role, production, offered) => {
   render(
     <CommandsProvider>
       <InstanceRecord teamId="t1" role={role} instance={{ ...instance, production }}>
@@ -492,8 +492,9 @@ test("a failed last update: a banner under the tabs with its step and error, and
   const banner = screen.getByRole("region", { name: "The last update failed" });
   expect(banner.textContent).toContain("at Check out each repository");
   expect(banner.textContent).toContain("fatal: repository not found");
-  // Under the record header and its tabs, above the tab.
-  const header = document.querySelector("[data-record-header]")!;
+  // Under the page header and its tabs, above the tab.
+  const header = document.querySelector("[data-page-header]")!;
+  expect(header.contains(banner)).toBe(false);
   expect(header.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(banner.compareDocumentPosition(screen.getByText("The tab")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 

@@ -48,6 +48,15 @@ test("ListToolbar puts the search first, then filters, then the count", () => {
   expect(screen.getByRole("searchbox")).toHaveProperty("value", "web");
 });
 
+test("ListToolbar is a row on the ground, not a band, with a 36px search", () => {
+  render(<Toolbar />);
+  const toolbar = document.querySelector("[data-list-toolbar]")!;
+  expect(toolbar.className.split(" ").filter((name) => /^(-mx-|border|bg-|px-)/.test(name))).toEqual([]);
+  const search = screen.getByRole("searchbox", { name: "Search servers" });
+  expect(search.className.split(" ")).toContain("h-9");
+  expect(search.className.split(" ")).not.toContain("h-7");
+});
+
 test("ListToolbar's search has a clear button once it has text, which empties it and keeps the focus there", () => {
   render(<Toolbar />);
   const search = screen.getByRole("searchbox", { name: "Search servers" });

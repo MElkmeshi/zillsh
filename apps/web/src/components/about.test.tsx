@@ -227,7 +227,7 @@ function renderPage() {
     </CommandsProvider>,
   );
   return {
-    bar: document.querySelector<HTMLElement>("[data-page-bar]")!,
+    header: document.querySelector<HTMLElement>("[data-page-header]")!,
     zillsh: screen.getByRole("region", { name: "Zillsh" }),
     offered: () => screen.getByRole("status", { name: "Offered" }).textContent,
   };
@@ -239,9 +239,11 @@ async function answered() {
   await act(async () => {});
 }
 
-test("the first account: Update available with its changelog, Update in the bar and ⌘K, and what it asks", async () => {
+test("the first account: Update available with its changelog, Update in the page header and ⌘K, and what it asks", async () => {
   get.mockResolvedValue(answer(available));
-  const { bar, zillsh, offered } = renderPage();
+  const { header, zillsh, offered } = renderPage();
+  expect(within(header).getByRole("heading", { level: 1 }).textContent).toBe("About");
+  expect(within(header).getByText("This Zillsh's version, licenses and system info.")).toBeDefined();
   expect(await within(zillsh).findByText("Update available: v0.2.0")).toBeDefined();
   expect(within(zillsh).getByRole("link", { name: "Changelog" }).getAttribute("href")).toBe(
     "https://github.com/herawais/zillsh/blob/v0.2.0/CHANGELOG.md",
@@ -249,7 +251,7 @@ test("the first account: Update available with its changelog, Update in the bar 
   expect(within(zillsh).queryByText(/first account|can't update itself/)).toBeNull();
   expect(offered()).toBe("Update to v0.2.0");
 
-  fireEvent.click(within(bar).getByRole("button", { name: "Update to v0.2.0" }));
+  fireEvent.click(within(header).getByRole("button", { name: "Update to v0.2.0" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Update Zillsh to v0.2.0?" });
   expect(within(dialog).getByText(/backed up/).textContent).toBe(
     "Zillsh's database is backed up, the new release is built, and Zillsh restarts. The dashboard is unavailable for a few minutes meanwhile. Your managed servers and their instances keep running.",
@@ -264,8 +266,8 @@ test("Update: the request, the banner through the restart's failed calls, then U
     data: { version: "v0.2.0", requestedBy: "u1", requestedAt: new Date().toISOString() },
     response: { ok: true, status: 202 },
   });
-  const { bar, offered } = renderPage();
-  fireEvent.click(await within(bar).findByRole("button", { name: "Update to v0.2.0" }));
+  const { header, offered } = renderPage();
+  fireEvent.click(await within(header).findByRole("button", { name: "Update to v0.2.0" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Update Zillsh to v0.2.0?" });
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Update" })));
   expect(post).toHaveBeenCalledWith("/about/update", { body: { version: "v0.2.0" } });
@@ -273,7 +275,7 @@ test("Update: the request, the banner through the restart's failed calls, then U
   // Disabled from the 202 on, so a second click can't ask again.
   const updating = () => screen.getByRole("region", { name: "Updating to v0.2.0…" });
   expect(updating().textContent).toContain("the dashboard is unavailable for a few minutes");
-  const button = within(bar).getByRole("button", { name: "Update to v0.2.0" }) as HTMLButtonElement;
+  const button = within(header).getByRole("button", { name: "Update to v0.2.0" }) as HTMLButtonElement;
   expect([button.disabled, button.title]).toEqual([true, "Zillsh is updating"]);
   expect(offered()).toBe("Update to v0.2.0 (disabled)");
 
@@ -303,7 +305,7 @@ test("Update: the request, the banner through the restart's failed calls, then U
   const done = screen.getByRole("region", { name: "Updated to v0.2.0" });
   expect(done.textContent).toContain("Updated from v0.1.0 to v0.2.0.");
   expect(screen.queryByRole("region", { name: /^Updating/ })).toBeNull();
-  expect(within(bar).queryByRole("button", { name: /^Update/ })).toBeNull();
+  expect(within(header).queryByRole("button", { name: /^Update/ })).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(30_000));
   expect(get).toHaveBeenCalledTimes(5); // no more polling once it ended
 
@@ -314,9 +316,9 @@ test("Update: the request, the banner through the restart's failed calls, then U
 test("an update running when the page opens is followed; failed, the updater's message, and Update again", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   get.mockResolvedValue(answer({ ...available, status: status("running") }));
-  const { bar } = renderPage();
+  const { header } = renderPage();
   expect(await screen.findByRole("region", { name: "Updating to v0.2.0…" })).toBeDefined();
-  const button = within(bar).getByRole("button", { name: "Update to v0.2.0" }) as HTMLButtonElement;
+  const button = within(header).getByRole("button", { name: "Update to v0.2.0" }) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
 
   const message =
@@ -337,16 +339,16 @@ test("a refused request shows the API's message in the dialog, and nothing start
     error: { message: "An update was asked for already, and the updater hasn't started it yet" },
     response: { ok: false, status: 409 },
   });
-  const { bar } = renderPage();
-  fireEvent.click(await within(bar).findByRole("button", { name: "Update to v0.2.0" }));
+  const { header } = renderPage();
+  fireEvent.click(await within(header).findByRole("button", { name: "Update to v0.2.0" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Update Zillsh to v0.2.0?" });
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Update" })));
   expect(within(dialog).getByRole("alert").textContent).toBe(
     "An update was asked for already, and the updater hasn't started it yet",
   );
   expect(screen.queryByRole("region", { name: /^Updating/ })).toBeNull();
-  // Under the open dialog, the bar is hidden from the accessibility tree.
-  expect((within(bar).getByRole("button", { name: "Update to v0.2.0", hidden: true }) as HTMLButtonElement).disabled).toBe(
+  // Under the open dialog, the page header is hidden from the accessibility tree.
+  expect((within(header).getByRole("button", { name: "Update to v0.2.0", hidden: true }) as HTMLButtonElement).disabled).toBe(
     false,
   );
 });
@@ -374,12 +376,12 @@ test.each([
   ],
 ] as [string, ZillshUpdate, string[]][])("%s, and no Update", async (_, update, lines) => {
   get.mockResolvedValue(answer(update));
-  const { bar, zillsh, offered } = renderPage();
+  const { header, zillsh, offered } = renderPage();
   await answered();
   const shown = within(zillsh)
     .queryAllByText(/Update available|Ask the first account|can't update itself|Up to date|checked/)
     .map((line) => line.textContent);
   expect(shown).toEqual(lines);
-  expect(within(bar).queryByRole("button")).toBeNull();
+  expect(within(header).queryByRole("button")).toBeNull();
   expect(offered()).toBe("");
 });

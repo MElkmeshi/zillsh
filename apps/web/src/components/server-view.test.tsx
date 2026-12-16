@@ -85,7 +85,7 @@ test("while a run is active it asks every 2 seconds, appends only new lines, and
   expect(get).not.toHaveBeenCalled();
 });
 
-test("an owner bootstraps again from the page bar; deleting is in its ⋯ menu and the danger zone", async () => {
+test("an owner bootstraps again from the page header; deleting is in its ⋯ menu and the danger zone", async () => {
   render(
     <ServerView
       team={{ id: "t1" }}
@@ -98,9 +98,10 @@ test("an owner bootstraps again from the page bar; deleting is in its ⋯ menu a
   const primary = document.querySelectorAll("[data-primary-action]");
   expect(Array.from(primary).map((button) => button.textContent)).toEqual(["Bootstrap again"]);
   expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).toBe("Servers/web-1");
-  // The record header: its name is the page's one heading, its SSH address a property.
+  // The page header: its name is the page's one heading, its SSH address a property.
   expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual(["web-1"]);
-  const header = document.querySelector("[data-record-header]") as HTMLElement;
+  const header = document.querySelector("[data-page-header]") as HTMLElement;
+  expect(header.contains(primary[0])).toBe(true);
   expect(within(header).getByRole("definition").textContent).toBe("ubuntu@testserver:22");
 
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "More actions" })));
@@ -121,7 +122,7 @@ test("the server Zillsh runs on says so, and that the installer installed its ke
   );
 
   // Properties, spaced apart: where it is, and as whom.
-  const header = document.querySelector("[data-record-header]") as HTMLElement;
+  const header = document.querySelector("[data-page-header]") as HTMLElement;
   expect(within(header).getAllByRole("definition").map((value) => value.textContent)).toEqual([
     "This server (where Zillsh runs)",
     "root",

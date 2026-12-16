@@ -17,8 +17,12 @@ test("FailureBanner: what failed and at which step, the error's first line, then
   expect(banner.textContent).toBe("The last update failed at Check out each repositoryfatal: repository not foundRetry");
   expect(within(banner).getByText("fatal: repository not found").getAttribute("title")).toBe("fatal: repository not found");
   expect(within(banner).getByRole("button", { name: "Retry" })).toBeDefined();
-  // A band edge to edge, like the record header above it; the glyph is decoration beside the words.
-  expect(banner.className).toEqual(expect.stringContaining("-mx-(--inset)"));
+  // A rounded box on the critical surface, inset like the cards: 16px at its sides, 12px above and below.
+  expect([...banner.classList]).toEqual(
+    expect.arrayContaining(["rounded-lg", "border", "bg-status-critical-surface", "px-4", "py-3"]),
+  );
+  expect(banner.className).not.toContain("-mx-(--inset)");
+  // The glyph is decoration beside the words.
   expect(within(banner).queryByRole("img")).toBeNull();
 });
 
