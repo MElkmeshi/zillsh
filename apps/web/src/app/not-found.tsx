@@ -9,7 +9,7 @@ export default function NotFound() {
       <p className="text-muted-foreground">This page does not exist, or you do not have access to it.</p>
       <Link
         href="/teams"
-        className="mt-1 inline-flex h-7 items-center rounded-lg bg-primary px-2.5 font-medium text-primary-foreground hover:bg-primary/90"
+        className="mt-1 inline-flex h-9 items-center rounded-lg bg-primary px-3 font-medium text-primary-foreground hover:bg-primary/90"
       >
         Go to your teams
       </Link>

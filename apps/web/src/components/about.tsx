@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { FailureBanner } from "@/components/kit/failure-banner";
-import { PageBar } from "@/components/kit/page-bar";
+import { PageHeader } from "@/components/kit/page-header";
 import { PageContent } from "@/components/kit/page-content";
 import { Panel, panelRow, panelRows } from "@/components/kit/panel";
 import { StatusBanner } from "@/components/kit/status-banner";
@@ -52,9 +52,10 @@ export function AboutView({ about, dashboard }: { about: About; dashboard: Dashb
   const updating = banner?.kind === "updating";
 
   return (
-    <>
-      <PageBar
+    <div className="flex flex-1 flex-col gap-4 py-6">
+      <PageHeader
         breadcrumb={[{ label: "About" }]}
+        description="This Zillsh's version, licenses and system info."
         actions={
           offer
             ? {
@@ -119,7 +120,7 @@ export function AboutView({ about, dashboard }: { about: About; dashboard: Dashb
           </div>
         </div>
       </PageContent>
-    </>
+    </div>
   );
 }
 
@@ -203,7 +204,7 @@ function UpdateLine({ follow: { update, at } }: { follow: UpdateFollow }) {
   );
 }
 
-/** Under the page bar: the update running, the one this page saw succeed, or the last one, failed. */
+/** Under the page header: the update running, the one this page saw succeed, or the last one, failed. */
 function Banner({ banner }: { banner: UpdateBanner }) {
   const router = useRouter();
   const to = (version: string | null) => (version ? ` to ${version}` : "");
@@ -334,7 +335,7 @@ function Licenses({ about, dashboard }: { about: About; dashboard: DashboardBuil
         </summary>
         <ul className="mt-2 flex flex-col">
           {about.serverTools.map((tool) => (
-            <li key={tool.name} className="flex min-h-8 items-center gap-3 border-b last:border-b-0">
+            <li key={tool.name} className="flex min-h-11 items-center gap-3 border-b last:border-b-0">
               <a href={tool.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:underline">
                 {tool.name}
               </a>
@@ -364,7 +365,7 @@ function Packages({ packages }: { packages: ReturnType<typeof mergePackages> }) 
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search by name or license"
-          className="h-7 pl-7"
+          className="pl-9"
         />
       </div>
       {shown.length === 0 ? (
@@ -372,7 +373,7 @@ function Packages({ packages }: { packages: ReturnType<typeof mergePackages> }) 
       ) : (
         <ul aria-label="Third-party packages" className="flex flex-col">
           {shown.map((row) => (
-            <li key={`${row.name}@${row.version}`} className="flex min-h-8 items-center gap-3 border-b last:border-b-0">
+            <li key={`${row.name}@${row.version}`} className="flex min-h-11 items-center gap-3 border-b last:border-b-0">
               <span className="min-w-0 flex-1 truncate">
                 {row.name} <span className="text-muted-foreground tabular-nums">{row.version}</span>
               </span>

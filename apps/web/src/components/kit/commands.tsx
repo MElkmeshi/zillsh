@@ -4,8 +4,8 @@ import { createContext, useContext, useEffect, useId, useState, useSyncExternalS
 import type { MenuItem } from "./actions-menu";
 
 /**
- * The current page's actions, as the command menu offers them: what its page bar
- * shows (the secondary actions, the primary one, then its "⋯" menu), and what a
+ * The current page's actions, as the command menu offers them: what its page
+ * header shows (the secondary actions, the primary one, then its "⋯" menu), and what a
  * record adds (an instance's Open shell). Each is the button's own entry, so a
  * command runs exactly what its button runs, confirmations included.
  */
@@ -19,7 +19,7 @@ type Registry = {
 const EMPTY: MenuItem[] = [];
 
 function createRegistry(): Registry {
-  // In the order they were first offered: a page bar's before its record's own.
+  // In the order they were first offered: a page header's before its record's own.
   const entries = new Map<string, MenuItem[]>();
   const listeners = new Set<() => void>();
   let snapshot = EMPTY;
@@ -54,7 +54,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
 /**
  * Offers `items` to the command menu as this page's actions while the caller is
  * shown. A page Next.js keeps hidden after a navigation runs no effects, so its
- * actions leave with it. The page bar offers its own; a record adds what is not
+ * actions leave with it. The page header offers its own; a record adds what is not
  * in its bar. Does nothing outside the shell (a unit test of a page part).
  */
 export function usePageActions(items: MenuItem[]) {

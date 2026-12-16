@@ -40,7 +40,7 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
     <DropdownMenu>
       {/* Disabled until hydrated, so an early click is not silently lost. */}
       <DropdownMenuTrigger
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-selected text-xs font-semibold text-foreground transition-shadow outline-none select-none hover:ring-2 hover:ring-input focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none aria-expanded:ring-2 aria-expanded:ring-input"
+        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-selected text-tag font-semibold text-foreground transition-shadow outline-none select-none hover:ring-2 hover:ring-input focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none aria-expanded:ring-2 aria-expanded:ring-input"
         aria-label={name}
         title={name}
         disabled={!hydrated}

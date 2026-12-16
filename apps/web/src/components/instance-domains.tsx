@@ -272,7 +272,7 @@ export function InstanceDomains({
           }
         />
       )}
-      <div className="flex flex-col gap-3 pt-6">
+      <div className="flex flex-col gap-4">
         <ListHeading
           title="Domains"
           count={domains.length}

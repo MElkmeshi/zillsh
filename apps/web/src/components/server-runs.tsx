@@ -1,5 +1,6 @@
 "use client";
 
+import { Play as PlayIcon } from "lucide-react";
 import { DataList } from "@/components/kit/data-list";
 import { ListHeading } from "@/components/kit/list-heading";
 import { ListToolbar } from "@/components/kit/list-toolbar";
@@ -20,10 +21,11 @@ export type RunRow = Pick<components["schemas"]["RunSummaryDto"], "id" | "playbo
 export function ServerRuns({ runs, total, searching }: { runs: RunRow[]; total: number; searching: boolean }) {
   const [query, setQuery] = useListParam("q", 300);
   return (
-    <section aria-label="Runs" className="flex flex-col">
-      <ListHeading title="Runs" count={total} className="pb-3" />
-      <ListToolbar search={{ placeholder: "Search runs", value: query, onChange: setQuery }} pager={{ total }} />
+    <section aria-label="Runs" className="flex flex-col gap-4 pt-2">
+      <ListHeading title="Runs" count={total} />
+      <ListToolbar search={{ placeholder: "Search runs", value: query, onChange: setQuery }} />
       <DataList
+        pager={{ total }}
         columns={[
           { header: "Playbook", cell: (run) => <span className="font-mono text-mono">{run.playbook}</span> },
           { header: "Status", cell: (run) => <StatusPill status={statusWords.run[run.status]} /> },
@@ -32,6 +34,7 @@ export function ServerRuns({ runs, total, searching }: { runs: RunRow[]; total: 
         ]}
         rows={runs}
         rowKey={(run) => run.id}
+        icon={PlayIcon}
         empty={searching ? "No runs match the search." : "No runs yet."}
       />
     </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Users as UsersIcon } from "lucide-react";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
 import { useListParam } from "@/components/kit/pager";
@@ -30,9 +31,9 @@ export function TeamsList({
     <>
       <ListToolbar
         search={{ placeholder: "Search teams", value: query, onChange: setQuery }}
-        pager={{ total }}
       />
       <DataList
+        pager={{ total }}
         columns={[
           { header: "Name", cell: (team) => team.name },
           { header: "Your role", cell: (team) => roleWords[team.role] },
@@ -54,6 +55,7 @@ export function TeamsList({
           { label: "Open", href: href(team) },
           { label: "Settings", href: `${href(team)}/settings/general` },
         ]}
+        icon={UsersIcon}
         empty={
           searching
             ? "No teams match the search."

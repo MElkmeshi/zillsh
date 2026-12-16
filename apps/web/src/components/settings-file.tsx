@@ -573,7 +573,7 @@ export function SettingsFile({
 
   return (
     <>
-      <form method="post" onSubmit={onSubmit} data-settings-file={kind} className="flex flex-col">
+      <form method="post" onSubmit={onSubmit} data-settings-file={kind} className="flex flex-col gap-4">
         <FormSection title={title} description={sectionDescription} wide={wide}>
           {panel}
         </FormSection>

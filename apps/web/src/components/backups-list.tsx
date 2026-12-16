@@ -1,5 +1,6 @@
 "use client";
 
+import { DatabaseBackup as DatabaseBackupIcon } from "lucide-react";
 import { useState } from "react";
 import { DownloadBackupDialog, RestoreBackupDialog, type BackupRef } from "@/components/backup-controls";
 import { DataList } from "@/components/kit/data-list";
@@ -60,9 +61,9 @@ export function BackupsList({
             ))}
           </NativeSelect>
         }
-        pager={{ total }}
       />
       <DataList
+        pager={{ total }}
         columns={[
           { header: "Time", cell: (backup) => backup.label },
           { header: "Kind", cell: (backup) => (backup.kind === "manual" ? "Manual" : "Scheduled") },
@@ -86,6 +87,7 @@ export function BackupsList({
                     ]
             : undefined
         }
+        icon={DatabaseBackupIcon}
         empty={searching ? "No backups match the search." : "No backups yet."}
       />
       <DownloadBackupDialog teamId={teamId} backup={downloading} onClose={() => setDownloading(null)} />

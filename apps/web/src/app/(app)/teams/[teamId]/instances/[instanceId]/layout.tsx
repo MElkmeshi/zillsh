@@ -7,7 +7,7 @@ import { finalBackupStorage } from "@/lib/storages";
 
 type Props = LayoutProps<"/teams/[teamId]/instances/[instanceId]">;
 
-// An instance as a record: its page bar, record header and tabs stay while its
+// An instance as a record: its page header and tabs stay while its
 // tabs, each a page of its own below, change.
 export default function InstanceLayout({ children, params }: Props) {
   return (

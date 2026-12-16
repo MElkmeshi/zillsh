@@ -67,7 +67,7 @@ export function NotificationBell() {
   return (
     <Popover onOpenChange={(open) => open && load()}>
       <PopoverTrigger
-        render={<Button variant="ghost" size="icon" className="relative text-muted-foreground" />}
+        render={<Button variant="ghost" size="icon-sm" className="relative text-muted-foreground" />}
         disabled={!hydrated}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
       >
@@ -75,7 +75,7 @@ export function NotificationBell() {
         {unread > 0 && (
           <span
             aria-hidden
-            className="absolute -top-1 -right-1 min-w-4 rounded-full bg-status-critical px-1 text-tag text-on-status"
+            className="absolute -top-1 -right-1 min-w-4 rounded-full bg-status-critical px-1 text-[11px] leading-4 font-medium text-on-status"
           >
             {unread > 99 ? "99+" : unread}
           </span>

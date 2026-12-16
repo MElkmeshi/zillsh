@@ -6,7 +6,7 @@ import { ListPage } from "@/components/kit/list-page";
 export default function TeamNotFound() {
   return (
     <ListPage
-      bar={{
+      header={{
         breadcrumb: [{ label: "Page not found" }],
         actions: { primary: { label: "Go to your teams", href: "/teams" } },
       }}

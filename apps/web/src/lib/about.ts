@@ -111,7 +111,7 @@ export function afterRequest(follow: UpdateFollow, version: string): UpdateFollo
 }
 
 /**
- * The band under the page bar: an update running (or asked for), the one this
+ * The band under the page header: an update running (or asked for), the one this
  * page saw succeed, or the last one, failed. A status that is hidden from this
  * user is null, so is the band.
  */

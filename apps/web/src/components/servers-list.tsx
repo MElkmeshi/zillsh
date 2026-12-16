@@ -1,5 +1,6 @@
 "use client";
 
+import { Server as ServerIcon } from "lucide-react";
 import { useState } from "react";
 import { DeleteServerDialog } from "@/components/delete-server-dialog";
 import { DataList } from "@/components/kit/data-list";
@@ -50,9 +51,9 @@ export function ServersList({
             ))}
           </NativeSelect>
         }
-        pager={{ total }}
       />
       <DataList
+        pager={{ total }}
         columns={[
           { header: "Name", cell: (server) => server.name },
           {
@@ -78,6 +79,7 @@ export function ServersList({
               ]
             : undefined
         }
+        icon={ServerIcon}
         empty={searching ? "No servers match the search." : "No servers yet."}
       />
       {deleting && (

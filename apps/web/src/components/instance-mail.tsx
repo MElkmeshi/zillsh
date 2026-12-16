@@ -1,7 +1,9 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { Mail as MailIcon, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState, useTransition } from "react";
+import { EmptyState } from "@/components/kit/empty-state";
+import { listCard } from "@/components/kit/surface";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -73,14 +75,13 @@ export function InstanceMail({ teamId, instanceId }: { teamId: string; instanceI
   }
 
   return (
-    <div className="flex flex-col gap-4 py-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground">
           Mail this instance sends is caught here instead of being delivered.
         </p>
         <Button
           variant="outline"
-          size="sm"
           disabled={!hydrated || refreshing}
           onClick={() => startRefresh(load)}
         >
@@ -96,10 +97,11 @@ export function InstanceMail({ teamId, instanceId }: { teamId: string; instanceI
       {mails === undefined ? (
         !listError && <p className="text-muted-foreground">Loading the mail…</p>
       ) : mails.length === 0 ? (
-        <p className="text-muted-foreground">No mail yet.</p>
+        <div className={listCard}>
+          <EmptyState icon={MailIcon}>No mail yet.</EmptyState>
+        </div>
       ) : (
-        // Edge to edge like every list, its first and last cells inset like the page's content.
-        <Table className="[&_td:first-child]:pl-(--inset) [&_td:last-child]:pr-(--inset) [&_th:first-child]:pl-(--inset) [&_th:last-child]:pr-(--inset)" containerClassName="-mx-(--inset) w-auto border-y">
+        <Table containerClassName={listCard}>
           <TableHeader>
             <TableRow>
               <TableHead>Subject</TableHead>
@@ -167,7 +169,7 @@ function MailMessage({ mail }: { mail: Mail }) {
   );
 
   return (
-    <article aria-labelledby={`${id}-subject`} className="flex flex-col gap-3 rounded-xl border p-4">
+    <article aria-labelledby={`${id}-subject`} className="flex flex-col gap-3 rounded-lg border bg-card p-4 shadow-xs">
       <h3 id={`${id}-subject`} className="text-emphasis font-semibold">
         {subject}
       </h3>

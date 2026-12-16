@@ -7,7 +7,7 @@ import { CreateInvite } from "@/components/invite-controls";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
 import { FormPage } from "@/components/kit/form-page";
-import type { Crumb } from "@/components/kit/page-bar";
+import type { Crumb } from "@/components/kit/page-header";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { grantableRoles, type Role } from "@/lib/roles";
@@ -26,9 +26,11 @@ export function TeamSetup({
 }) {
   return (
     <FormPage
-      bar={{ breadcrumb }}
-      title={`Set up ${team.name}`}
-      description="Invite people, and choose where its notifications go. Both are optional, and Settings has them later."
+      header={{
+        breadcrumb,
+        title: `Set up ${team.name}`,
+        description: "Invite people, and choose where its notifications go. Both are optional, and Settings has them later.",
+      }}
     >
       <SetupSteps team={team} />
     </FormPage>
@@ -44,7 +46,7 @@ function SetupSteps({ team }: { team: { id: string; name: string; role: Role } }
   const overview = () => router.push(`/teams/${team.id}`);
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-4">
       <FormSection
         title="Invite people"
         description="An invite link works once and expires after 7 days. Zillsh sends no email: copy the link and share it yourself."

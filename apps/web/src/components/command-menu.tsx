@@ -134,7 +134,7 @@ export function goToEntries(teamId: string, role: Role | undefined): Entry[] {
 /**
  * The menu's groups, in this order, each left out when nothing in it matches:
  *
- * 1. Actions: the current page's (its page bar's, which the page offers for the
+ * 1. Actions: the current page's (its header's, which the page offers for the
  *    user's role), destructive ones last.
  * 2. Go to: the team's pages, and New instance and Add server for those allowed;
  *    not one the page's actions already offer.
@@ -215,7 +215,7 @@ export function commandGroups({
 /**
  * ⌘K: the command menu, from anywhere in the app, and the shortcuts. It jumps to
  * a page, an instance, a server or a team, and runs the current page's actions
- * (what its page bar offers, kit/commands.tsx). Instances and servers come from
+ * (what its header offers, kit/commands.tsx). Instances and servers come from
  * the list endpoints' search (`q`), 150ms after the last key. Arrow keys move,
  * Enter runs, Esc closes and returns focus to where it was.
  *
@@ -333,7 +333,7 @@ export function CommandMenu({ teams }: { teams: MenuTeam[] }) {
   );
 }
 
-/** A 28px result: its icon, words and detail, then its status glyph or shortcut. */
+/** A 32px result: its icon, words and detail, then its status glyph or shortcut. */
 function Result({ entry, onSelect }: { entry: Entry; onSelect(): void }) {
   const Icon = entry.icon;
   return (

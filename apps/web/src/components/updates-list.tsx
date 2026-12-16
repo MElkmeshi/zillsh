@@ -1,5 +1,6 @@
 "use client";
 
+import { RefreshCw as RefreshCwIcon } from "lucide-react";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
 import { useListParam } from "@/components/kit/pager";
@@ -68,9 +69,9 @@ export function UpdatesList({
             </NativeSelect>
           </>
         }
-        pager={{ total }}
       />
       <DataList
+        pager={{ total }}
         columns={[
           {
             header: "Commit",
@@ -93,6 +94,7 @@ export function UpdatesList({
         rows={updates}
         rowKey={(update) => update.id}
         rowHref={(update) => update.href}
+        icon={RefreshCwIcon}
         empty={searching ? "No updates match the search." : "No updates yet."}
       />
     </>

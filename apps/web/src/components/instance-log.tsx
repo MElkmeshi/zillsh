@@ -285,7 +285,7 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
 
   return (
     // The log fills the content's height under its toolbar.
-    <div className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col gap-4">
       <ListToolbar
         search={{ placeholder: "Search the log", value: query, onChange: setQuery }}
         filters={
@@ -358,7 +358,7 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
         }
       />
       {error && (
-        <Alert variant="destructive" className="my-3">
+        <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
@@ -373,11 +373,11 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
           const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
           if (follow && scrollHeight - scrollTop - clientHeight > 24) setFollow(false);
         }}
-        className="relative -mx-(--inset) min-h-80 flex-1 basis-0 overflow-auto bg-rail py-2 font-mono text-mono outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="relative min-h-80 flex-1 basis-0 overflow-auto rounded-lg border bg-card py-2 shadow-xs font-mono text-mono outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <div className={cn("flex flex-col", !wrap && "w-max min-w-full")}>
           {log && (
-            <div className="px-(--inset) pb-2 font-sans text-xs text-muted-foreground">
+            <div className="px-4 pb-2 font-sans text-xs text-muted-foreground">
               {log.cursor ? (
                 <span className="inline-flex items-center gap-2">
                   <Button type="button" variant="outline" size="xs" disabled={older === "loading"} onClick={loadOlder}>
@@ -403,7 +403,7 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
             />
           ))}
           {(!log || shown.length === 0) && (
-            <p className="px-(--inset) font-sans text-muted-foreground">
+            <p className="px-4 font-sans text-muted-foreground">
               {!log
                 ? grep
                   ? "Searching the log…"
@@ -451,7 +451,7 @@ const Line = memo(function Line({
       data-current={current ? "" : undefined}
       aria-current={current ? "true" : undefined}
       className={cn(
-        "px-(--inset)",
+        "px-4",
         wrap ? "break-all whitespace-pre-wrap" : "whitespace-pre",
         level === "error" && "bg-status-critical-surface",
         current && "ring-2 ring-status-critical ring-inset",

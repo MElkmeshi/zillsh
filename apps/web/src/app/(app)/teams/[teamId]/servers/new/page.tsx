@@ -22,7 +22,7 @@ async function NewServer({ params }: Pick<PageProps<"/teams/[teamId]/servers/new
   const team = await getTeam((await params).teamId);
   const breadcrumb = [{ label: "Servers", href: `/teams/${team.id}/servers` }, { label: "Add server" }];
   if (!canManageServers(team.role)) {
-    return <FormPage bar={{ breadcrumb }} title="Add server" description="Only owners and admins can add servers." />;
+    return <FormPage header={{ breadcrumb, description: "Only owners and admins can add servers." }} />;
   }
   // Whether Zillsh's installer allowed adding the machine Zillsh runs on.
   const { data: thisServer } = await serverApi((await cookies()).toString()).GET("/teams/{teamId}/this-server", {

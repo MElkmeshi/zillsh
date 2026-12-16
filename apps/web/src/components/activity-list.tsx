@@ -1,5 +1,6 @@
 "use client";
 
+import { Activity as ActivityIcon } from "lucide-react";
 import Link from "next/link";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
@@ -58,9 +59,9 @@ export function ActivityList({
             </NativeSelect>
           </>
         }
-        pager={{ total }}
       />
       <DataList
+        pager={{ total }}
         rowKey={(row) => row.id}
         columns={[
           {
@@ -79,6 +80,7 @@ export function ActivityList({
           { header: "When", cell: (row) => row.when, align: "end" },
         ]}
         rows={rows}
+        icon={ActivityIcon}
         empty={searching ? "No activity matches the search." : "Nothing has happened in this team yet."}
       />
     </>

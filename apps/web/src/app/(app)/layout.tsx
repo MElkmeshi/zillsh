@@ -23,10 +23,8 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         commandMenu={<CurrentCommandMenu />}
       >
         {/*
-          The page, under the top bar: every band in it (the page bar, a list, a form
-          section) spans its full width and insets its content by --inset, 24px, or
-          16px below 768px, which the shell's content area sets; main pads the rest
-          by the same.
+          The page, under the top bar: its header and cards on the ground, --inset from
+          its edges: 24px, or 16px below 768px, which the shell's content area sets.
         */}
         <main className="flex flex-1 flex-col px-(--inset)">
           {children}

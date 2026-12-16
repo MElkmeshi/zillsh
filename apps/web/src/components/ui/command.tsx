@@ -166,7 +166,7 @@ function CommandGroup({
 }
 
 /**
- * A 28px result: an icon, its words, and at its end a status glyph or a
+ * A 32px result: an icon, its words, and at its end a status glyph or a
  * shortcut hint. The active one has the Selected surface and a green marker.
  */
 function CommandItem({
@@ -177,7 +177,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "group/command-item relative flex h-7 cursor-default items-center gap-2 rounded-md px-2 outline-hidden select-none",
+        "group/command-item relative flex h-8 cursor-default items-center gap-2 rounded-md px-2 outline-hidden select-none",
         "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
         "data-selected:bg-selected data-selected:before:absolute data-selected:before:inset-y-1.5 data-selected:before:left-0 data-selected:before:w-0.5 data-selected:before:rounded-full data-selected:before:bg-primary",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",

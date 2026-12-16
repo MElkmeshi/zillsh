@@ -6,7 +6,7 @@ import { ConnectServer, InstallKey } from "@/components/connect-server";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
 import { FormPage } from "@/components/kit/form-page";
-import type { Crumb } from "@/components/kit/page-bar";
+import type { Crumb } from "@/components/kit/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -32,7 +32,7 @@ export function AddServer({
   thisServer?: components["schemas"]["ThisServerDto"];
 }) {
   return (
-    <FormPage bar={{ breadcrumb }} title="Add server" description="An Ubuntu server that Zillsh reaches over SSH.">
+    <FormPage header={{ breadcrumb, description: "An Ubuntu server that Zillsh reaches over SSH." }}>
       <AddServerSteps teamId={teamId} thisServer={thisServer} />
     </FormPage>
   );
@@ -54,7 +54,7 @@ function AddServerSteps({
   const [created, setCreated] = useState(false);
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-4">
       {offered && !created && (
         <FormSection title="Which server">
           <RadioGroup aria-label="Which server" value={choice} onValueChange={(value) => setChoice(value as Choice)}>
@@ -113,7 +113,7 @@ function AddThisServer({ teamId }: { teamId: string }) {
   }
 
   return (
-    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
+    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
       <FormSection
         title="This server"
         description="Zillsh logs in to it as root, from its own containers only, and starts its bootstrap."
@@ -195,7 +195,7 @@ function AddAnotherServer({ teamId, onCreated }: { teamId: string; onCreated(): 
   }
 
   return (
-    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
+    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
       <FormSection title="The server" description="Where Zillsh connects, and as whom.">
         {error && (
           <Alert variant="destructive">

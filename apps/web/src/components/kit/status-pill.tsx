@@ -180,8 +180,8 @@ function Glyph({ shape, className }: { shape: Shape; className?: string }) {
 }
 
 /**
- * A status as a glyph and its word, such as "● Running", without a tinted pill:
- * each kind of status has its own shape, and the glyph and the word keep the
+ * A status as a glyph and its word, such as "● Running", in a round, Line-bordered
+ * pill on Paper, without a tint: each kind of status has its own shape, and the glyph and the word keep the
  * word's color (a good word is Ink), never color alone. Pass the word to show, for example
  * `statusWords.server[s.status]`. `label` shows other words in its place, with
  * the status's look: "Expires Mar 12, 2027" for an issued certificate.
@@ -189,7 +189,7 @@ function Glyph({ shape, className }: { shape: Shape; className?: string }) {
 export function StatusPill({ status, label }: { status: string; label?: string }) {
   const { tone, shape } = statusLook(status);
   return (
-    <span data-status className={cn("inline-flex items-center gap-1.5 font-medium whitespace-nowrap", tones[tone].word)}>
+    <span data-status className={cn("inline-flex h-6 items-center gap-1.5 rounded-full border bg-card pr-2.5 pl-1.5 text-tag whitespace-nowrap", tones[tone].word)}>
       <Glyph shape={shape} className={tones[tone].glyph} />
       {label ?? status}
     </span>

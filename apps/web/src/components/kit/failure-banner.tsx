@@ -3,8 +3,8 @@ import { StatusGlyph } from "./status-pill";
 
 /**
  * A record's last run failed (a server's bootstrap, an instance's update): a
- * band at the top of its page, under its header and tabs, edge to edge on the
- * critical surface. The failed glyph, what failed and at which step, then the
+ * banner at the top of its page, under its header and tabs, on the critical
+ * surface. The failed glyph, what failed and at which step, then the
  * first line of the error in Mono; at its right end, the action that runs it
  * again (Retry), for those who may.
  */
@@ -26,7 +26,7 @@ export function FailureBanner({
     <section
       aria-label={title}
       data-failure-banner
-      className="-mx-(--inset) flex min-h-11 items-center gap-3 border-b bg-status-critical-surface px-(--inset) py-2"
+      className="flex min-h-15 items-center gap-3 rounded-lg border border-status-critical/25 bg-status-critical-surface px-4 py-3"
     >
       <span aria-hidden className="flex">
         <StatusGlyph status="Failed" />

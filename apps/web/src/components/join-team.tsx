@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
-import { PageIntro } from "@/components/kit/page-intro";
 import { NewAccountFields, readNewAccount } from "@/components/new-account-fields";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useApiCall } from "@/hooks/use-api-call";
@@ -61,13 +60,13 @@ export function JoinTeam({
   );
 
   return (
-    <InviteCard>
-      <PageIntro
+    <InviteColumn>
+      <Intro
         title={`Join ${teamName}`}
         description={`You are invited as ${withArticle(role)}. The link expires on ${expires}.`}
       />
       {/* POST, so that even a native submit never puts the password in the URL. */}
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
         {userName ? (
           <FormSection title="Your account">
             {failed}
@@ -102,25 +101,32 @@ export function JoinTeam({
           requireChanges={!userName}
         />
       </form>
-    </InviteCard>
+    </InviteColumn>
   );
 }
 
 /** An invite link that cannot be used: the API's reason, and what to do. */
 export function InviteNotValid({ message }: { message: string }) {
   return (
-    <InviteCard>
-      <div className="pb-6">
-        <PageIntro
-          title={message}
-          description="An invite link works once and expires after 7 days. Ask the person who sent it for a new one."
-        />
-      </div>
-    </InviteCard>
+    <InviteColumn>
+      <Intro
+        title={message}
+        description="An invite link works once and expires after 7 days. Ask the person who sent it for a new one."
+      />
+    </InviteColumn>
   );
 }
 
-/** The invite's card in the narrow centered column: its sections and footer are bands across it. */
-function InviteCard({ children }: { children: ReactNode }) {
-  return <div className="overflow-clip rounded-xl border bg-card px-(--inset) [--inset:--spacing(5)]">{children}</div>;
+/** The narrow centered column: the heading on the ground, then the form's cards. */
+function InviteColumn({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-4">{children}</div>;
+}
+
+function Intro({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="flex flex-col gap-2 pb-2">
+      <h1 className="text-title [overflow-wrap:anywhere]">{title}</h1>
+      <p className="text-muted-foreground">{description}</p>
+    </div>
+  );
 }

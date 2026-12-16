@@ -53,7 +53,7 @@ async function Activity({ params, searchParams }: Props) {
     instanceId && !known.some(({ id }) => id === instanceId) ? [{ id: instanceId, name: "A removed instance" }] : [];
 
   return (
-    <ListPage bar={{ breadcrumb: [{ label: "Activity" }] }}>
+    <ListPage header={{ breadcrumb: [{ label: "Activity" }], description: "What happened in this team, newest first." }}>
       <ActivityList
         rows={activity.data.map((row) => ({ ...row, when: when.format(new Date(row.createdAt)) }))}
         total={totalOf(activity.response)}

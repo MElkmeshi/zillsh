@@ -20,7 +20,7 @@ async function Setup({ params }: Pick<PageProps<"/teams/[teamId]/setup">, "param
   const team = await getTeam((await params).teamId);
   const breadcrumb = [{ label: "Setup" }];
   if (team.role !== "owner") {
-    return <FormPage bar={{ breadcrumb }} title={`Set up ${team.name}`} description="Only owners set up a team." />;
+    return <FormPage header={{ breadcrumb, title: `Set up ${team.name}`, description: "Only owners set up a team." }} />;
   }
   return <TeamSetup team={{ id: team.id, name: team.name, role: team.role }} breadcrumb={breadcrumb} />;
 }

@@ -27,7 +27,7 @@ async function New({ params }: Props) {
   const breadcrumb = [{ label: "Instances", href: `/teams/${team.id}/instances` }, { label: "New instance" }];
   if (!canManageInstances(team.role)) {
     return (
-      <FormPage bar={{ breadcrumb }} title="New instance" description="Only owners and admins can create instances." />
+      <FormPage header={{ breadcrumb, description: "Only owners and admins can create instances." }} />
     );
   }
   // The select offers every ready server: an instance can only be created on one.
@@ -36,7 +36,7 @@ async function New({ params }: Props) {
   });
   if (servers.length === 0) {
     return (
-      <FormPage bar={{ breadcrumb }} title="New instance">
+      <FormPage header={{ breadcrumb }}>
         <FormSection title="A ready server first">
           <p>
             An instance runs on one of the team&apos;s servers, once Zillsh has bootstrapped it.{" "}
