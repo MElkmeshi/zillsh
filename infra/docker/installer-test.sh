@@ -1179,12 +1179,11 @@ case24() { # prebuilt images: a release with none in the registry builds them, a
   check "the About data says 0.10.0, commit $commit" about_build "http://$addr:3000" 0.10.0 "$commit"
 
   # The release's images go to the registry, as its workflow would push them;
-  # then a new machine, without them.
+  # then a new machine, whose Docker has no image and no layer yet.
   check 'they are pushed to the registry' \
     inside_env "IMAGES=$images" -- 'for i in $IMAGES; do docker push -q "$i" >/dev/null || exit 1; done'
   tidy
-  inside_env "IMAGES=$images" -- 'docker image rm $IMAGES >/dev/null'
-  fresh warm
+  fresh cold
   use_registry
   use_releases two
   : >"$log.pull"
