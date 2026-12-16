@@ -42,7 +42,7 @@ export function ListToolbar({
       data-list-toolbar
       className="flex flex-wrap items-center gap-2"
     >
-      <label className="relative flex min-w-[180px] flex-[0_1_320px] items-center">
+      <label className="relative flex min-w-[180px] flex-[0_1_320px] items-center max-sm:basis-full">
         <Search aria-hidden className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
         <Input
           ref={input}

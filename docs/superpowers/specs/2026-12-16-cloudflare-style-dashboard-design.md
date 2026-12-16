@@ -105,7 +105,7 @@ shop  (● Running) (Production) (Community)     [Update now] [Open Odoo ↗] �
 ## The kit
 
 - **A list (`DataList`, `SortableList`)** is a card: Paper, a Line around it, 8px corners, `shadow-xs`.
-  - A 40px header on Rail, Small 500, Ink 2. Rows are 44px with a Line between them and Hover on hover. Cells have 16px side padding. No cell wraps.
+  - A 40px header on Rail, Small 500, Ink 2. Rows are 44px with a Line between them and Hover on hover. Cells have 12px side padding, 16px at the card's edges (12 as Kumo has, so the Instances list fits at 1440px). No cell wraps.
   - **The pager moves from the toolbar to the card's foot:** a 52px row, "1–25 of 42" at the left, Previous and Next at the right. A grid of cards has it below the grid.
   - Two lists on one page are 24px apart, each under its `ListHeading`: Emphasis, its count, one line of description.
 - **The toolbar (`ListToolbar`)** is a row on the ground above the card, 16px from it: the 36px search first, then the filters, then at the right the count or the list's own controls.

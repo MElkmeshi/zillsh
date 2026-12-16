@@ -65,6 +65,14 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-100 The update check and the update request](T-100-api-update-check-and-request.md) | api | T-099 |
 | [T-101 Update on the About page](T-101-web-update-button.md) | web | T-100 |
 
+## M26: a dashboard like Cloudflare's ([decision 0013](../decisions/0013-cloudflare-style-dashboard.md))
+
+After T-115, before M21.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-117 A dashboard like Cloudflare's](T-117-web-cloudflare-design.md) | web | T-115 |
+
 ## M21: Cloudflare-proxied domains ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md))
 
 | Task | Area | Depends on |
