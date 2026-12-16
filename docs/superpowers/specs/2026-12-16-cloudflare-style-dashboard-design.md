@@ -97,7 +97,7 @@ shop  (● Running) (Production) (Community)     [Update now] [Open Odoo ↗] �
 [ Overview | Repositories | Updates | Logs | Mail | Shell | … | Settings ]
 ```
 
-- 24px below the top bar; then, in order: the breadcrumb (Base, Ink 2), only when the page has a parent; the title (h1) with its pills, and at the right of the same line the page's controls, secondary actions, primary action and "⋯"; one line of description or the record's properties; the tabs.
+- 24px below the top bar; then, in order: the breadcrumb (Base, Ink 2), only when the page has a parent; the title (h1) with its pills, and at the right of the same line the secondary actions, primary action and "⋯"; one line of description or the record's properties; the tabs.
 - 24px between the header and what follows.
 - **Every list page, the Overview, Settings' tabs and About have a description.** The texts are in Pages.
 - **Tabs** (`RecordTabs`) are Cloudflare's segmented control: a 36px track on Hover with a Line around it and 8px corners, the current tab a Paper segment with a Line and a soft shadow. They are still links with `aria-current="page"`. Too many for the width, the track scrolls inside itself.

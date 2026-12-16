@@ -92,7 +92,7 @@ export function InstanceBackupStorage({
   }
 
   return (
-    <form method="post" ref={formRef} onSubmit={onSubmit}>
+    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
       <FormSection
         title="Backups"
         description="Where its backups go: the team's default, wherever it moves, or a storage of its own. Backups made before a change stay where they are."
