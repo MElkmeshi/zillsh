@@ -70,12 +70,16 @@ export function testServerFingerprint() {
  * "Skip for now" on its setup. Leaves the page on the new team's Overview.
  */
 export async function newTeam(page: Page, name: string) {
-  await page.goto("/teams/new");
-  // Type once the form is hydrated, or it takes the name for its starting value and
-  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
-  await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
-  await page.getByRole("textbox", { name: "Team name" }).fill(name);
-  await page.getByRole("button", { name: "Create team" }).click();
+  const create = page.getByRole("button", { name: "Create team" });
+  // A form that hydrates after the name is typed takes it for its starting value and
+  // keeps Create team disabled. Nothing on the page says when that is: open it again.
+  await expect(async () => {
+    await page.goto("/teams/new");
+    await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
+    await page.getByRole("textbox", { name: "Team name" }).fill(name);
+    await expect(create).toBeEnabled({ timeout: 2_000 });
+  }).toPass({ timeout: 90_000 });
+  await create.click();
   await skipSetup(page, name);
 }
 
