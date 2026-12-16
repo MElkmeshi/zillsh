@@ -235,51 +235,50 @@ export function ServerView({
 
       {runs}
 
-      <div>
-        <FormSection title="Connection">
-          <p>
-            {server.hostKeyFingerprint ? (
-              <>
-                Trusted host key: <span className="font-mono">{server.hostKeyFingerprint}</span>
-              </>
-            ) : (
-              "The host key is not confirmed yet."
-            )}
-          </p>
-          {server.thisServer ? (
+      <FormSection title="Connection">
+        <p>
+          {server.hostKeyFingerprint ? (
             <>
-              <CopyField label="Zillsh's public key" value={server.publicKey} />
-              <p className="text-xs text-muted-foreground">
-                Zillsh&apos;s installer installed this key on the machine Zillsh runs on.
-              </p>
+              Trusted host key: <span className="font-mono">{server.hostKeyFingerprint}</span>
             </>
           ) : (
-            <InstallKey server={server} />
+            "The host key is not confirmed yet."
           )}
-        </FormSection>
-
-        {canManage && !server.hostKeyFingerprint && (
-          // A new connection starts the steps again, without the key scanned for the old one.
-          <ConnectServer
-            key={`${server.user}@${server.host}:${server.port}`}
-            teamId={teamId}
-            server={server}
-            onBootstrapped={started}
-          />
+        </p>
+        {server.thisServer ? (
+          <>
+            <CopyField label="Zillsh's public key" value={server.publicKey} />
+            <p className="text-xs text-muted-foreground">
+              Zillsh&apos;s installer installed this key on the machine Zillsh runs on.
+            </p>
+          </>
+        ) : (
+          <InstallKey server={server} />
         )}
+      </FormSection>
 
-        {canManage && (
-          <DangerZone
-            items={[
-              {
-                title: "Delete server",
-                description: `Zillsh forgets ${server.name} and its key. Nothing on the server itself changes.`,
-                action: <DeleteServerDialog teamId={teamId} server={server} trigger="Delete server…" />,
-              },
-            ]}
-          />
-        )}
-      </div>
+      {canManage && !server.hostKeyFingerprint && (
+        // A new connection starts the steps again, without the key scanned for the old one.
+        <ConnectServer
+          key={`${server.user}@${server.host}:${server.port}`}
+          teamId={teamId}
+          server={server}
+          onBootstrapped={started}
+        />
+      )}
+
+      {canManage && (
+        <DangerZone
+          items={[
+            {
+              title: "Delete server",
+              description: `Zillsh forgets ${server.name} and its key. Nothing on the server itself changes.`,
+              action: <DeleteServerDialog teamId={teamId} server={server} trigger="Delete server…" />,
+            },
+          ]}
+        />
+      )}
+
       {canManage && (
         <>
           <DeleteServerDialog teamId={teamId} server={server} open={deleting} onOpenChange={setDeleting} />

@@ -59,7 +59,7 @@ function TooltipRow({ color, name, value }: { color: string; name: string; value
 
 function TableToggle({ asTable, onChange }: { asTable: boolean; onChange(next: boolean): void }) {
   return (
-    <Button variant="ghost" size="sm" onClick={() => onChange(!asTable)}>
+    <Button variant="ghost" size="sm" className="-mr-2.5" onClick={() => onChange(!asTable)}>
       {asTable ? "Show charts" : "Show as a table"}
     </Button>
   );

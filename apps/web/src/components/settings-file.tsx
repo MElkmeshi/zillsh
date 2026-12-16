@@ -677,7 +677,7 @@ function RepositoriesRequirements({ repositories }: { repositories: RepositoryRe
             key={repository.id}
             role="group"
             aria-label={`requirements.txt of ${repository.name}`}
-            className="min-w-0 overflow-hidden rounded-lg border bg-rail"
+            className="min-w-0 overflow-hidden rounded-lg border bg-rail **:data-tag:inset-ring **:data-tag:inset-ring-border"
           >
             <div className="flex min-w-0 items-center gap-2 border-b px-3 py-2">
               <span className="truncate font-mono text-mono font-medium">{repository.name}</span>

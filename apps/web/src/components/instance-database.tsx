@@ -50,7 +50,7 @@ export function InstanceDatabase({
           title="Size"
           action={
             latest && (
-              <Button variant="ghost" size="sm" onClick={() => setAsTable(!asTable)}>
+              <Button variant="ghost" size="sm" className="-mr-2.5" onClick={() => setAsTable(!asTable)}>
                 {asTable ? "Show charts" : "Show as a table"}
               </Button>
             )

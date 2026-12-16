@@ -88,7 +88,8 @@ export function PageHeader({ breadcrumb, title, pills, description, properties, 
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-title [overflow-wrap:anywhere] max-md:text-2xl">{title ?? breadcrumb[last].label}</h1>
-          {pills && <div className="flex flex-wrap items-center gap-2">{pills}</div>}
+          {/* On the ground a tag has a hairline: its surface is close to Rail. */}
+          {pills && <div className="flex flex-wrap items-center gap-2 **:data-tag:inset-ring **:data-tag:inset-ring-border">{pills}</div>}
         </div>
         {hasActions && (
           <div data-page-actions className="flex shrink-0 items-center gap-2">

@@ -11,8 +11,8 @@ import { listCard } from "./surface";
 export type Column<T> = { header: string; cell(row: T): ReactNode; align?: "end" };
 
 /** A list's header cells and rows, for every list built as a table. */
-export const listHead = "h-10 border-b px-4 font-medium whitespace-nowrap";
-export const listCell = "h-11 border-b px-4 py-1.5 whitespace-nowrap";
+export const listHead = "h-10 border-b px-3 first:pl-4 last:pr-4 font-medium whitespace-nowrap";
+export const listCell = "h-11 border-b px-3 first:pl-4 last:pr-4 py-1.5 whitespace-nowrap";
 
 /**
  * A list as a table in a card: a 40px header on Rail, then 44px rows with a Line
