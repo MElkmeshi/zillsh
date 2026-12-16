@@ -223,6 +223,14 @@ services:
     profiles: [installer-test]
     image: ubuntu:jammy-20261110
 
+  # The installer test's own registry (decision 0014): its cases put Zillsh's
+  # images here, and install.sh downloads them from here, never from Docker Hub.
+  # The installer-test container's Docker reaches it as installer-registry:5000,
+  # over plain HTTP. No host port.
+  installer-registry:
+    profiles: [installer-test]
+    image: registry:3.1.4
+
   # Generates the dev SSH key and the test server's host key once per volume.
   keys:
     <<: *node

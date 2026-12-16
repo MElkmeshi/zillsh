@@ -3,7 +3,7 @@
 # container, as `curl … | sudo bash` would run it on a new server. On the host,
 # with git and Docker only:
 #
-#   infra/docker/installer-test.sh [case …]    # 1 to 23; all of them when none given
+#   infra/docker/installer-test.sh [case …]    # 1 to 24; all of them when none given
 #
 # The container is the test server's image: Ubuntu 24.04, or 26.04 when
 # ZILL_TESTSERVER_UBUNTU names the resolute tag (in the environment or .env).
@@ -15,7 +15,9 @@
 # and 18 the dev stack's postgres, as a PostgreSQL of the operator's own. Cases
 # 22 (Docker) and 23 (without) test releases and the updater (decision 0012),
 # from repositories made on the host in a temporary folder, with tags made from
-# that commit (make_releases).
+# that commit (make_releases). A release's images (decision 0014) never come
+# from Docker Hub here: from registry.invalid, which no install reaches, or in
+# case 24 from the test's own registry (use_registry).
 # Each case's output, timed, goes to test-results/installer/case<N>.log.
 # It runs with macOS's bash 3.2 too: keep backslash-newlines out of "$(…)",
 # which that bash splits into extra words.
@@ -36,6 +38,11 @@ password='a long enough password'
 # checkip.amazonaws.com: a closed port here, or the stub (stub_lookup).
 no_lookup=http://127.0.0.1:9/
 lookup=$no_lookup
+# Where install.sh downloads a release's images from, as ZILL_REGISTRY in its
+# environment (compose.prod.yml). Never Docker Hub: a registry no install
+# reaches, so a release is built, or the test's own (use_registry).
+no_registry=registry.invalid/zillsh
+registry=$no_registry
 
 dc() { docker compose -f compose.dev.yml --profile installer-test "$@"; }
 inside() { dc exec -T installer-test bash -c "$1"; }
@@ -89,7 +96,7 @@ run_installer() {
   local log=$1
   shift
   set +e
-  installer | dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" installer-test bash -s -- "${code_args[@]}" "$@" 2>&1 |
+  installer | dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" -e "ZILL_REGISTRY=$registry" installer-test bash -s -- "${code_args[@]}" "$@" 2>&1 |
     stamp | tee -a "$log" | grep --line-buffered -E '==>|Warning|Error|running at'
   status=${PIPESTATUS[1]}
   set -e
@@ -103,8 +110,8 @@ install_tty() {
   installer | dc exec -T installer-test bash -c 'cat >/root/install.sh'
   set +e
   printf '%s' "$answers" |
-    dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" installer-test script -qec \
-      "bash -c 'cat /root/install.sh | sudo env ZILLSH_TEST_LOOKUP_URL=\$ZILLSH_TEST_LOOKUP_URL bash -s -- ${code_args[*]}'" /dev/null 2>&1 |
+    dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" -e "ZILL_REGISTRY=$registry" installer-test script -qec \
+      "bash -c 'cat /root/install.sh | sudo env ZILLSH_TEST_LOOKUP_URL=\$ZILLSH_TEST_LOOKUP_URL ZILL_REGISTRY=\$ZILL_REGISTRY bash -s -- ${code_args[*]}'" /dev/null 2>&1 |
     tr -d '\r' | stamp | tee -a "$log" | grep --line-buffered -E '==>|Warning|Error|running at|Choose|Domain|Address \[|Continue|Change them'
   status=${PIPESTATUS[1]}
   set -e
@@ -381,6 +388,14 @@ case9() { # static checks
   check 'compose.prod.yml is valid with the caddy profile' \
     env POSTGRES_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x ZILL_DOMAIN=zill.test \
     docker compose -f compose.prod.yml --profile caddy config -q
+  expect "compose.prod.yml's images: docker.io/zillsh's, tagged ZILL_IMAGE_TAG" \
+    'docker.io/zillsh/api:0.11.0 docker.io/zillsh/web:0.11.0' "$(prod_images 0.11.0)"
+  check 'actionlint 1.7.12 passes on the release workflow' \
+    docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12
+}
+prod_images() { # TAG: the API's and the dashboard's images in compose.prod.yml
+  env POSTGRES_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x ZILL_IMAGE_TAG="$1" \
+    docker compose -f compose.prod.yml config --images api web | sort | paste -sd ' ' -
 }
 
 case10() { # a private address: the public one from the lookup (T-055)
@@ -1029,8 +1044,12 @@ case22() { # releases with Docker: main until the first tag; the latest release,
   check 'without --ref, it installs v0.10.0, the newest by version' \
     grep -q 'Installing v0.10.0, the latest release of /srv/zillsh.git' "$log"
   check "…with v0.10.0's own installer" grep -q 'Running the installer of v0.10.0' "$log"
-  check '.env records it, the repository and the update folder' \
-    env_has ZILL_REF=v0.10.0 ZILL_REPO_URL=/srv/zillsh.git ZILL_UPDATE_DIR=/var/lib/zillsh/update
+  check "…which can't download its images from registry.invalid, says so, and builds them" \
+    grep -q "Could not download Zillsh's images for v0.10.0: the output is above. Building them from its code instead." "$log"
+  check '.env records it, the repository, the update folder and the images' \
+    env_has ZILL_REF=v0.10.0 ZILL_REPO_URL=/srv/zillsh.git ZILL_UPDATE_DIR=/var/lib/zillsh/update ZILL_IMAGE_TAG=0.10.0
+  # The updater's runs take the registry from .env, as an operator would set it.
+  inside_env "LINE=ZILL_REGISTRY=$registry" -- 'printf "%s\n" "$LINE" >>/opt/zillsh/.env'
   check_updater v0.10.0
   expect "the API's container has the update folder and the repository" '/var/lib/zillsh/update /srv/zillsh.git' \
     "$(inside 'cd /opt/zillsh && docker compose -f compose.prod.yml exec -T api printenv ZILL_UPDATE_DIR ZILL_REPO_URL | paste -sd " " -')"
@@ -1074,6 +1093,8 @@ case22() { # releases with Docker: main until the first tag; the latest release,
     inside 'f=$(ls -t /var/lib/zillsh/backups/zillsh-v0.10.0-*.dump | head -n 1) && [ "$(head -c 5 "$f")" = PGDMP ]'
   check_updater v0.12.0
   inside 'cat /var/log/zillsh-install.log' >"$log.install" 2>&1 || true
+  check "the updater's runs looked for the images in .env's registry, and built v0.12.0's" bash -c \
+    "grep -q 'registry.invalid/v2/' '$log.install' && grep -q \"Could not download Zillsh's images for v0.12.0\" '$log.install'"
   tidy
 }
 
@@ -1123,10 +1144,65 @@ case23() { # releases without Docker: --ref with a tag; a failed build beside th
   inside 'cat /var/log/zillsh-install.log' >"$log.install" 2>&1 || true
 }
 
+# --- Prebuilt images (decision 0014) ------------------------------------------------
+
+# use_registry [empty]: install.sh downloads a release's images from the test's
+# own registry, the installer-registry service, as installer-registry:5000/zillsh;
+# "empty" starts it afresh, with none. The Docker that install.sh installs here
+# reaches it over plain HTTP, as daemon.json, written before, allows.
+use_registry() {
+  if [[ ${1:-} == empty ]]; then dc rm -sfv installer-registry >/dev/null 2>&1 || true; fi
+  dc up -d installer-registry >/dev/null 2>&1
+  inside 'mkdir -p /etc/docker && printf "{\"insecure-registries\": [\"installer-registry:5000\"]}\n" >/etc/docker/daemon.json'
+  registry=installer-registry:5000/zillsh
+}
+
+# about_build BASE VERSION COMMIT: the About data names that version and commit.
+about_build() { matches_all "$(about "$1" || true)" "\"version\":\"$2\"" "\"commit\":\"${3}[0-9a-f]*\""; }
+
+case24() { # prebuilt images: a release with none in the registry builds them, and says
+  # so; pushed there, as the release workflow would, a fresh install downloads them
+  local log=$results/case24.log addr commit
+  local images='installer-registry:5000/zillsh/api:0.10.0 installer-registry:5000/zillsh/web:0.10.0'
+  fresh warm
+  use_registry empty
+  code_args=(--repo /srv/zillsh.git)
+  use_releases two
+  commit=$(git -C "$releases/work" rev-parse --short=7 'v0.10.0^{commit}')
+  run_installer "$log" --yes
+  check 'v0.10.0, with no images in the registry: exits 0' test "$status" = 0
+  check '…says it could not download them' grep -q "Could not download Zillsh's images for v0.10.0" "$log"
+  check '…and builds them' grep -q '==> Building Zillsh (the first time' "$log"
+  addr=$(address)
+  expect 'the first account is created' 201 "$(setup "http://$addr:3000" "$(token_of "$(link_in "$log")")")"
+  check "the About data says 0.10.0, commit $commit" about_build "http://$addr:3000" 0.10.0 "$commit"
+
+  # The release's images go to the registry, as its workflow would push them;
+  # then a new machine, without them.
+  check 'they are pushed to the registry' \
+    inside_env "IMAGES=$images" -- 'for i in $IMAGES; do docker push -q "$i" >/dev/null || exit 1; done'
+  tidy
+  inside_env "IMAGES=$images" -- 'docker image rm $IMAGES >/dev/null'
+  fresh warm
+  use_registry
+  use_releases two
+  : >"$log.pull"
+  run_installer "$log.pull" --yes
+  check 'then a fresh install of v0.10.0 exits 0' test "$status" = 0
+  check "…downloads its images" grep -q "==> Downloading Zillsh's images for v0.10.0" "$log.pull"
+  check '…and builds nothing' bash -c "! grep -q '==> Building' '$log.pull'"
+  expect "its containers run the registry's images" "$images" \
+    "$(inside 'cd /opt/zillsh && docker compose -f compose.prod.yml ps --format "{{.Image}}" api web | sort | paste -sd " " -')"
+  addr=$(address)
+  expect 'the first account is created' 201 "$(setup "http://$addr:3000" "$(token_of "$(link_in "$log.pull")")")"
+  check "the About data says 0.10.0, commit $commit" about_build "http://$addr:3000" 0.10.0 "$commit"
+  tidy
+}
+
 # Cold cases first, so the warm ones reuse case 1's images. Then those without
 # Docker, which need no images.
 cases=("$@")
-((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15 16 21 22 17 18 19 20 23)
+((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15 16 21 22 24 17 18 19 20 23)
 dc build installer-test
 release=$(docker run --rm "$(dc config --images installer-test)" sh -c '. /etc/os-release && printf %s "$PRETTY_NAME"')
 printf 'install.sh from %s, on %s; logs in %s\n' "$ref" "$release" "$results"
@@ -1138,6 +1214,7 @@ for n in "${cases[@]}"; do
   rm -f "$results/case$n".log*
   printf '\nCase %s\n' "$n"
   lookup=$no_lookup
+  registry=$no_registry
   code_args=(--repo /src --ref "$ref")
   started=$SECONDS
   "case$n"
@@ -1146,6 +1223,7 @@ done
 tidy
 trap - EXIT
 dc rm -sf installer-test >/dev/null 2>&1 || true
+dc rm -sfv installer-registry >/dev/null 2>&1 || true
 [[ -z $releases ]] || rm -rf "$releases"
 printf '\n%s\n' "$( ((failures)) && echo "$failures check(s) failed." || echo 'All checks passed.')"
 ((failures == 0))
