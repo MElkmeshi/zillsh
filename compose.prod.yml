@@ -7,6 +7,12 @@ name: zill-prod
 
 services:
   api:
+    # A release's images are on Docker Hub (decision 0014), built by
+    # .github/workflows/release-images.yml: install.sh pulls them, and builds
+    # them here only when that fails. ZILL_IMAGE_TAG, which install.sh writes, is
+    # the release's X.Y.Z, or "local" for images built here from any other code.
+    # ZILL_REGISTRY is where they come from: the registry and its organization.
+    image: ${ZILL_REGISTRY:-docker.io/zillsh}/api:${ZILL_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: infra/docker/api.Dockerfile
@@ -54,6 +60,7 @@ services:
       start_period: 10s
 
   web:
+    image: ${ZILL_REGISTRY:-docker.io/zillsh}/web:${ZILL_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: infra/docker/web.Dockerfile

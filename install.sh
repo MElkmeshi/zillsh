@@ -883,9 +883,9 @@ install_docker() {
 # Puts $ref's code in $code, which is $DIR, except without Docker on a later
 # run: then it is a new checkout beside the running one, $DIR.new, which
 # start_native builds and then moves into $DIR's place, so a failed build
-# leaves the running Zillsh as it was. With Docker the images are built before
-# any container is replaced, and $previous is the commit the running ones came
-# from, for a failed build to go back to.
+# leaves the running Zillsh as it was. With Docker the images are downloaded or
+# built before any container is replaced, and $previous is the commit the
+# running ones came from, for a failed build to go back to.
 code=$DIR previous=''
 fetch_code() {
   if [[ $mode == native && -d $DIR/.git ]]; then
@@ -915,25 +915,55 @@ built_commit() { zgit -C "$code" rev-parse --short HEAD 2>>"$LOG" || true; }
 
 # The new code takes the running one's place. ZILL_REF records it first: a
 # failure from here on may come after migrations, as the updater reads it.
-# Without Docker, the new checkout moves into $DIR; the running units keep
-# their files until they restart, and the old checkout goes after that.
+# With Docker, ZILL_IMAGE_TAG names the new images, for compose up and any
+# later compose command. Without Docker, the new checkout moves into $DIR; the
+# running units keep their files until they restart, and the old checkout goes
+# after that.
 go_live() {
   env_set ZILL_REF "$ref"
+  [[ -z $image_tag ]] || env_set ZILL_IMAGE_TAG "$image_tag"
   [[ $code != "$DIR" ]] || return 0
   mv "$DIR" "$DIR.old"
   mv "$code" "$DIR"
   code=$DIR
 }
 
-# With Docker: the images, built before any container is replaced. A failed
-# build puts $DIR back on the running images' commit.
-build_images() {
-  ZILL_COMMIT=$(built_commit) compose build && return 0
+# With Docker: the images, before any container is replaced (decision 0014). A
+# release's, vX.Y.Z, are downloaded as X.Y.Z from Docker Hub, or ZILL_REGISTRY
+# in .env, and built from its code only when that fails. Any other code's are
+# built as "local", a tag no release has. docker pull tags an image only once
+# it is all there, so a failed download changes nothing. A failed build puts
+# $DIR back on the running images' commit. go_live writes $image_tag to .env.
+image_tag=''
+get_images() { # FIRST: true on a first run
+  if [[ $ref =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    image_tag=${ref#v}
+    step "Downloading Zillsh's images for $ref"
+    pull_images && return 0
+    say "Could not download Zillsh's images for $ref: the output is above. Building them from its code instead."
+  else
+    image_tag=local
+  fi
+  if $1; then
+    step 'Building Zillsh (the first time, this takes several minutes)'
+  else
+    step "Building Zillsh's images, beside the running ones"
+  fi
+  ZILL_IMAGE_TAG=$image_tag ZILL_COMMIT=$(built_commit) compose build && return 0
   if [[ -n $previous ]]; then
     git -C "$DIR" checkout --quiet --detach "$previous"
     die "Could not build Zillsh's images: the build's output is above. The running Zillsh is unchanged, and $DIR is back on its code."
   fi
   die "Could not build Zillsh's images: the build's output is above."
+}
+
+# Both images of $image_tag, with docker pull's output.
+pull_images() {
+  local images image
+  images=$(ZILL_IMAGE_TAG=$image_tag compose config --images api web) || return 1
+  while IFS= read -r image; do
+    docker pull "$image" </dev/null || return 1
+  done <<<"$images"
 }
 
 env_get() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
@@ -1617,7 +1647,7 @@ Wants=network-online.target
 Type=oneshot
 ExecStart=$UPDATER
 Environment=HOME=/root LANG=C.UTF-8
-# Zillsh is built on this server: a small one takes a while.
+# Zillsh may be built on this server: a small one takes a while.
 TimeoutStartSec=2h
 EOF
   if $changed; then systemctl daemon-reload; fi
@@ -1722,12 +1752,7 @@ main() {
   if [[ $mode == native ]]; then
     start_native "$first"
   else
-    if $first; then
-      step 'Building Zillsh (the first time, this takes several minutes)'
-    else
-      step "Building Zillsh's images, beside the running ones"
-    fi
-    build_images
+    get_images "$first"
     step 'Starting Zillsh'
     go_live
     compose up -d --wait || die "Zillsh's containers did not all start. See: docker compose -f $DIR/compose.prod.yml ps"
