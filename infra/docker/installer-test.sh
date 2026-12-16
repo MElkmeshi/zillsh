@@ -395,7 +395,7 @@ case9() { # static checks
 }
 prod_images() { # TAG: the API's and the dashboard's images in compose.prod.yml
   env POSTGRES_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x ZILL_IMAGE_TAG="$1" \
-    docker compose -f compose.prod.yml config --images api web | sort | paste -sd ' ' -
+    docker compose -f compose.prod.yml config --images api web | grep -E '/(api|web):' | sort | paste -sd ' ' -
 }
 
 case10() { # a private address: the public one from the lookup (T-055)
@@ -936,7 +936,8 @@ make_releases() {
   local commit name
   releases=$(mktemp -d)
   commit=$(git rev-parse "$ref^{commit}")
-  git clone --quiet --no-checkout "$ZILL_INSTALLER_GIT_DIR" "$releases/work"
+  # Without the repository's own tags: Zillsh's real releases have these names.
+  git clone --quiet --no-checkout --no-tags "$ZILL_INSTALLER_GIT_DIR" "$releases/work"
   (
     cd "$releases/work"
     git checkout --quiet --detach "$commit"
