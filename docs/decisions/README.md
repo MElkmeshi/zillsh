@@ -15,6 +15,7 @@ Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 - [0011-backup-storages.md](0011-backup-storages.md): several backup storages per team (S3, SFTP, and a folder on a managed server set up as SFTP), one default, each instance's storage, old backups staying where they are, retention per storage (M19).
 - [0012-owner-batch-2026-12-14.md](0012-owner-batch-2026-12-14.md): the owner's list of 2026-12-14, as M20 to M24.
 - [0013-cloudflare-style-dashboard.md](0013-cloudflare-style-dashboard.md): the dashboard looks like Cloudflare's, with Zillsh's own top bar and colors: cards on a gray ground, 14px text, a title per page that scrolls away, a grouped sidebar; it replaces 0007's look and keeps its top bar, ⌘K and status glyphs (M26).
+- [0014-prebuilt-images.md](0014-prebuilt-images.md): releases come with prebuilt images: GitHub Actions builds them on a release tag for amd64 and arm64 and pushes them to Docker Hub as `zillsh/api` and `zillsh/web`; installs and updates pull them and build only if the pull fails; branches and native mode build (M27).
 - [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
 
 ## Who decides
