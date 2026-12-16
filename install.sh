@@ -957,13 +957,21 @@ get_images() { # FIRST: true on a first run
   die "Could not build Zillsh's images: the build's output is above."
 }
 
-# Both images of $image_tag, with docker pull's output.
+# Both images of $image_tag, with docker pull's output. config --images also
+# lists the images api depends on, PostgreSQL's and Redis's, which compose up
+# gets as it always did.
 pull_images() {
-  local images image
+  local images image pulled=0
   images=$(ZILL_IMAGE_TAG=$image_tag compose config --images api web) || return 1
   while IFS= read -r image; do
-    docker pull "$image" </dev/null || return 1
+    case $image in
+      */api:"$image_tag" | */web:"$image_tag")
+        docker pull "$image" </dev/null || return 1
+        pulled=$((pulled + 1))
+        ;;
+    esac
   done <<<"$images"
+  ((pulled == 2))
 }
 
 env_get() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
