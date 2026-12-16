@@ -12,8 +12,9 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import type { MenuItem } from "./actions-menu";
-import { listCell, RowMenu, type Column } from "./data-list";
+import { listCell, listHead, RowMenu, type Column } from "./data-list";
 import { EmptyState } from "./empty-state";
+import { listCard } from "./surface";
 
 /** `keys` with `key` moved to position `to` (from 0), the others keeping their order. */
 export function moveKey(keys: string[], key: string, to: number): string[] {
@@ -156,7 +157,7 @@ export function SortableList<T>({
   }
 
   return (
-    <div data-list="secondary" className="relative -mx-(--inset) overflow-x-auto border-y">
+    <div data-list="secondary" className={listCard}>
       {sortable && (
         <p id={`${id}-how`} className="sr-only">
           Space or Enter picks up a row, the arrow keys move it, Space or Enter drops it, Escape cancels.
@@ -168,11 +169,12 @@ export function SortableList<T>({
       {rows.length === 0 ? (
         <EmptyState>{empty}</EmptyState>
       ) : (
+        <div className="relative overflow-x-auto">
         <table className="w-full border-collapse tabular-nums" aria-label={label}>
           <thead>
             <tr className="bg-rail text-left text-xs text-muted-foreground">
               {sortable && (
-                <th scope="col" className="h-8 w-11 border-b pl-(--inset)">
+                <th scope="col" className="h-10 w-11 border-b pl-4">
                   <span className="sr-only">Order</span>
                 </th>
               )}
@@ -180,13 +182,13 @@ export function SortableList<T>({
                 <th
                   key={column.header}
                   scope="col"
-                  className={cn("h-8 border-b font-medium whitespace-nowrap", listCell, column.align === "end" && "text-right")}
+                  className={cn(listHead, column.align === "end" && "text-right")}
                 >
                   {column.header}
                 </th>
               ))}
               {rowMenu && (
-                <th scope="col" className={cn("w-12 border-b", listCell)}>
+                <th scope="col" className={cn("w-12", listHead)}>
                   <span className="sr-only">Actions</span>
                 </th>
               )}
@@ -209,7 +211,7 @@ export function SortableList<T>({
                   className={cn("transition-colors last:[&>td]:border-0", lifted ? "bg-selected" : "hover:bg-hover")}
                 >
                   {sortable && (
-                    <td className="h-9 border-b py-1 pl-[calc(var(--inset)-6px)]">
+                    <td className="h-11 border-b py-1.5 pl-2.5">
                       {canMove && (
                         <button
                           type="button"
@@ -242,13 +244,13 @@ export function SortableList<T>({
                   {columns.map((column) => (
                     <td
                       key={column.header}
-                      className={cn("h-9 border-b py-1 whitespace-nowrap", listCell, column.align === "end" && "text-right")}
+                      className={cn(listCell, column.align === "end" && "text-right")}
                     >
                       {column.cell(row)}
                     </td>
                   ))}
                   {rowMenu && (
-                    <td className={cn("h-9 border-b py-1 text-right whitespace-nowrap", listCell)}>
+                    <td className={cn("text-right", listCell)}>
                       <RowMenu label={`Actions for ${rowLabel(row)}`} items={rowMenu(row)} />
                     </td>
                   )}
@@ -257,6 +259,7 @@ export function SortableList<T>({
             })}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

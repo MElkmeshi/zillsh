@@ -112,7 +112,7 @@ function DestinationsList({
   }
 
   return (
-    <div className="flex flex-col gap-3 pt-6">
+    <div className="flex flex-col gap-4">
       <ListHeading
         title="Destinations"
         count={destinations.length}

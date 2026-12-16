@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode, type Ref } from "react";
+import { Suspense, useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode, type Ref } from "react";
 import { CommandsProvider } from "@/components/kit/commands";
 import { ShellContent, SidebarProvider, useSidebar } from "@/components/kit/shell";
 import { StatusGlyph } from "@/components/kit/status-pill";
@@ -67,10 +67,10 @@ export function AppShell({
 }
 
 /**
- * The sidebar, 224px on Rail with a Line at its edge, sticky and full height: the
+ * The sidebar, 256px on Paper with a Line at its edge, sticky and full height: the
  * team switcher in a 44px row, as tall as the top bar beside it, with a Line under
- * it that continues the top bar's; then the team's sections, and at the foot
- * Settings, About and the collapse button. From 1024px it collapses to 48px of icons (`[`
+ * it that continues the top bar's; then the team's sections in groups, and at the foot
+ * the collapse button. From 1024px it collapses to 56px of icons (`[`
  * or that button); below, it is hidden and opens as a sheet from the top bar's
  * menu button. Outside a team it has only About.
  *
@@ -90,7 +90,7 @@ function AppSidebar({ ref, teamSwitcher }: { ref: Ref<HTMLElement>; teamSwitcher
         aria-label="Sidebar"
         data-sheet={open ? "open" : undefined}
         className={cn(
-          "z-40 flex w-56 shrink-0 flex-col gap-1 border-r bg-rail px-2 pb-2",
+          "z-40 flex w-64 shrink-0 flex-col border-r bg-background",
           // Below 1024px: a sheet over the page, hidden until the menu button opens it.
           "max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:invisible max-lg:-translate-x-full max-lg:transition-[translate,visibility] max-lg:duration-200 motion-reduce:transition-none",
           "max-lg:data-[sheet=open]:visible max-lg:data-[sheet=open]:translate-x-0 max-lg:data-[sheet=open]:shadow-popover",
@@ -98,14 +98,14 @@ function AppSidebar({ ref, teamSwitcher }: { ref: Ref<HTMLElement>; teamSwitcher
           // visibility would keep it hidden for its first frame. Closing, it stays
           // visible while it slides out.
           "max-lg:motion-safe:data-[sheet=open]:transition-[translate]",
-          // From 1024px: beside the page, sticky, 48px of icons when collapsed.
-          "lg:sticky lg:top-0 lg:h-svh lg:collapsed:w-12 lg:collapsed:px-1.5",
+          // From 1024px: beside the page, sticky, 56px of icons when collapsed.
+          "lg:sticky lg:top-0 lg:h-svh lg:collapsed:w-14",
         )}
       >
         {/* Its Line spans the sidebar, so it meets the top bar's. */}
         <div
           data-sidebar-top
-          className="-mx-2 mb-1 flex h-11 shrink-0 items-center border-b px-2 lg:collapsed:-mx-1.5 lg:collapsed:px-1.5"
+          className="flex h-11 shrink-0 items-center border-b px-3 lg:collapsed:px-2"
         >
           <Suspense fallback={<Skeleton className="h-8 w-full" />}>{teamSwitcher}</Suspense>
         </div>
@@ -113,7 +113,7 @@ function AppSidebar({ ref, teamSwitcher }: { ref: Ref<HTMLElement>; teamSwitcher
         <Suspense fallback={<nav aria-label="Main" className="flex-1" />}>
           <Sections />
         </Suspense>
-        <div className="flex shrink-0 items-center max-lg:hidden">
+        <div className="flex h-12 shrink-0 items-center border-t px-3 max-lg:hidden lg:collapsed:px-2">
           <CollapseButton />
         </div>
       </aside>
@@ -122,7 +122,7 @@ function AppSidebar({ ref, teamSwitcher }: { ref: Ref<HTMLElement>; teamSwitcher
 }
 
 /**
- * The sidebar's own control at its foot, under Settings: collapse to icons, or
+ * The sidebar's own control, in a 48px row at its foot: collapse to icons, or
  * expand. From 1024px. Its icon lines up with the sections' icons.
  */
 function CollapseButton() {
@@ -137,7 +137,7 @@ function CollapseButton() {
         onClick={shell.toggleCollapsed}
         aria-label={label}
         aria-keyshortcuts="["
-        className="flex h-7 shrink-0 items-center justify-center rounded-lg px-2 text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:collapsed:w-full lg:collapsed:px-0"
+        className="flex h-8.5 shrink-0 items-center justify-center rounded-lg px-3 text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:collapsed:w-full lg:collapsed:px-0"
       >
         <Icon aria-hidden className="size-4" />
       </button>
@@ -162,9 +162,12 @@ function SidebarTip({ label, always = false, children }: { label: string; always
   );
 }
 
+/** The scrolling part between the team switcher and the foot. */
+const navClass = "flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-3 lg:collapsed:px-2";
+
 type Section = { label: string; icon: LucideIcon; href: string; current: boolean; trailing?: ReactNode };
 
-/** The current team's sections, from the URL, with their counts, and About at the foot; only About outside a team. */
+/** The current team's sections in their groups, from the URL, with their counts; only About outside a team. */
 function Sections() {
   const { teamId } = useParams<{ teamId?: string }>();
   const pathname = usePathname();
@@ -173,8 +176,8 @@ function Sections() {
   const about = (href: string) => <Item label="About" icon={Info} href={href} current={pathname === href} />;
   if (!teamId) {
     return (
-      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
-        <div className="mt-auto flex flex-col gap-px pt-2">{about("/about")}</div>
+      <nav aria-label="Main" className={navClass}>
+        {about("/about")}
       </nav>
     );
   }
@@ -182,9 +185,7 @@ function Sections() {
   const base = `/teams/${teamId}`;
   const servers =
     counts && (counts.failed > 0 ? "Failed" : counts.unreachable > 0 ? "Unreachable" : undefined);
-  const sections: Section[] = [
-    // The team's own page: current there only, not under its other sections.
-    { label: "Overview", icon: LayoutDashboard, href: base, current: pathname === base },
+  const resources: Section[] = [
     {
       label: "Instances",
       icon: Boxes,
@@ -204,30 +205,51 @@ function Sections() {
         </>
       ),
     },
-    { label: "Activity", icon: Activity, href: `${base}/activity`, current: inSection(pathname, `${base}/activity`) },
   ];
-  // The team record: its first tab, and every tab under /settings.
-  const settings: Section = {
-    label: "Settings",
-    icon: Settings,
-    href: `${base}/settings/general`,
-    current: inSection(pathname, `${base}/settings`),
-  };
+  const team: Section[] = [
+    { label: "Activity", icon: Activity, href: `${base}/activity`, current: inSection(pathname, `${base}/activity`) },
+    // The team record: its first tab, and every tab under /settings.
+    {
+      label: "Settings",
+      icon: Settings,
+      href: `${base}/settings/general`,
+      current: inSection(pathname, `${base}/settings`),
+    },
+  ];
 
   return (
-    <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
-      {sections.map((section) => (
-        <Item key={section.label} {...section} />
-      ))}
-      <div className="mt-auto flex flex-col gap-px pt-2">
-        <Item {...settings} />
+    <nav aria-label="Main" className={navClass}>
+      {/* The team's own page: current there only, not under its other sections. */}
+      <Item label="Overview" icon={LayoutDashboard} href={base} current={pathname === base} />
+      <Group label="Resources">
+        {resources.map((section) => (
+          <Item key={section.label} {...section} />
+        ))}
+      </Group>
+      <Group label="Team">
+        {team.map((section) => (
+          <Item key={section.label} {...section} />
+        ))}
         {about(`${base}/about`)}
-      </div>
+      </Group>
     </nav>
   );
 }
 
-/** A section: 28px, its icon and its words. The current one has the Selected surface and a green marker. */
+/** Sections under a label; collapsed, a Line takes the label's place. */
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-px lg:collapsed:mt-3 lg:collapsed:border-t lg:collapsed:pt-3">
+      <div id={id} className="mt-4 mb-2 truncate px-3 text-xs font-medium text-muted-foreground lg:collapsed:sr-only">
+        {label}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** A section: 34px, its icon and its words. The current one has the Selected surface. */
 function Item({ label, icon: Icon, href, current, trailing }: Section) {
   return (
     <SidebarTip label={label}>
@@ -235,12 +257,11 @@ function Item({ label, icon: Icon, href, current, trailing }: Section) {
         href={href}
         aria-current={current ? "page" : undefined}
         className={cn(
-          "relative flex h-7 shrink-0 items-center gap-2 rounded-lg px-2 text-muted-foreground transition-colors hover:bg-hover hover:text-foreground lg:collapsed:justify-center lg:collapsed:px-0",
-          current &&
-            "bg-selected font-medium text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary hover:bg-selected",
+          "flex h-8.5 shrink-0 items-center gap-3 rounded-lg px-3 text-xs font-medium text-foreground transition-colors hover:bg-hover lg:collapsed:justify-center lg:collapsed:px-0",
+          current && "bg-selected hover:bg-selected",
         )}
       >
-        <Icon aria-hidden className="size-4 shrink-0" />
+        <Icon aria-hidden className={cn("size-4 shrink-0", !current && "text-muted-foreground")} />
         <span className="min-w-0 flex-1 truncate lg:collapsed:sr-only">{label}</span>
         {trailing && <span className="flex items-center gap-1.5 lg:collapsed:hidden">{trailing}</span>}
       </Link>
@@ -249,7 +270,7 @@ function Item({ label, icon: Icon, href, current, trailing }: Section) {
 }
 
 function Count({ value }: { value: number }) {
-  return <span className="text-xs text-muted-foreground tabular-nums">{value}</span>;
+  return <span className="text-tag text-muted-foreground tabular-nums">{value}</span>;
 }
 
 function inSection(pathname: string, href: string) {

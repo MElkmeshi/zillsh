@@ -67,7 +67,7 @@ export function NotificationBell() {
   return (
     <Popover onOpenChange={(open) => open && load()}>
       <PopoverTrigger
-        render={<Button variant="ghost" size="icon" className="relative text-muted-foreground" />}
+        render={<Button variant="ghost" size="icon-sm" className="relative text-muted-foreground" />}
         disabled={!hydrated}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
       >
@@ -75,14 +75,14 @@ export function NotificationBell() {
         {unread > 0 && (
           <span
             aria-hidden
-            className="absolute -top-1 -right-1 min-w-4 rounded-full bg-status-critical px-1 text-tag text-on-status"
+            className="absolute -top-1 -right-1 min-w-4 rounded-full bg-status-critical px-1 text-[11px] leading-4 font-medium text-on-status"
           >
             {unread > 99 ? "99+" : unread}
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" side="bottom" className="w-96 max-w-[calc(100vw-2rem)] p-0">
-        <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
+      <PopoverContent align="end" side="bottom" className="w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0">
+        <div className="flex items-center justify-between gap-2 border-b py-2 pr-2 pl-4">
           <PopoverTitle className="text-emphasis font-semibold">Notifications</PopoverTitle>
           {unread > 0 && (
             <Button
@@ -108,7 +108,7 @@ export function NotificationBell() {
             {current.items.map((item) => {
               const { label, icon: Icon, tone } = severities[item.severity];
               return (
-                <li key={item.id} className={item.read ? "px-3 py-2" : "bg-selected/60 px-3 py-2"}>
+                <li key={item.id} className={item.read ? "px-4 py-2.5" : "bg-selected/60 px-4 py-2.5"}>
                   <div className="flex items-start gap-2">
                     <Icon className={`mt-0.5 size-4 shrink-0 ${tone}`} aria-hidden />
                     <div className="min-w-0 flex-1 space-y-1">

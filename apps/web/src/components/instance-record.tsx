@@ -64,18 +64,17 @@ export function instanceTabs(base: string, production: boolean, role: Role): Rec
 }
 
 /**
- * The instance record: the page bar (Update now, Open Odoo and the "⋯" menu),
- * its record header (Production, edition and status; its URL, server and
- * version), its tabs, and the open tab below them. Rendered by the record's
- * layout, so the bar, header and tabs stay while the tabs change.
+ * The instance record: its page header (Update now, Open Odoo and the "⋯" menu;
+ * Production, edition and status; its URL, server and version; its tabs) and the open tab below them. Rendered by the record's
+ * layout, so the header stays while the tabs change.
  *
- * When its last update failed (`failure`), a banner under the tabs says where
+ * When its last update failed (`failure`), a banner under the header says where
  * and why, with Retry for those who may Update now: it queues an Update now with
  * the failed update's module upgrade, and after a failed creation shows the new
  * database's admin login first, as Update now does.
  *
  * Stop… (asked first) and Start are in the menu for owners and admins. While it
- * is stopped, a band under the tabs says so, with Start, and what the API refuses
+ * is stopped, a banner there says so, with Start, and what the API refuses
  * on a stopped instance is disabled with the reason.
  */
 export function InstanceRecord({
@@ -209,7 +208,7 @@ export function InstanceRecord({
 
   return (
     <RecordPage
-      bar={{
+      header={{
         breadcrumb: [{ label: "Instances", href: `/teams/${teamId}/instances` }, { label: instance.name }],
         actions: {
           secondary: manage
@@ -218,9 +217,6 @@ export function InstanceRecord({
           primary: { label: "Open Odoo", icon: ArrowUpRight, href: instance.url, disabled: removing },
           menu,
         },
-      }}
-      header={{
-        title: instance.name,
         pills: (
           <>
             <StatusPill status={statusWords.instance[instance.status]} />
@@ -249,8 +245,8 @@ export function InstanceRecord({
           },
           { icon: Layers, label: "Version", value: `Odoo ${instance.odooVersion}` },
         ],
+        tabs: instanceTabs(base, instance.production, role),
       }}
-      tabs={instanceTabs(base, instance.production, role)}
     >
       {stopped && (
         <StatusBanner
@@ -288,12 +284,12 @@ export function InstanceRecord({
         />
       )}
       {(retry.error ?? backUp.error ?? restart.error ?? start.error) && (
-        <Alert variant="destructive" className="mt-4">
+        <Alert variant="destructive">
           <AlertDescription>{retry.error ?? backUp.error ?? restart.error ?? start.error}</AlertDescription>
         </Alert>
       )}
       {notice?.on === pathname && (
-        <p role="status" className="pt-4 text-muted-foreground">
+        <p role="status" className="text-muted-foreground">
           {notice.text}
         </p>
       )}

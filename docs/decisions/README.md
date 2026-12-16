@@ -13,6 +13,8 @@ Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 - [0009-domains.md](0009-domains.md): several domains per instance, each unique, serving or redirecting, each with its own certificate that never fails a run; a domains run without restarting Odoo; Check DNS through the instance's own check path; a daily expiry probe (M17, the coordinator's calls while the owner was away).
 - [0010-instance-tools.md](0010-instance-tools.md): Stop and Start, removal that can keep the database and filestore, take a final backup or delete backups, a Database tab with sizes and connection details, and the log viewer; logging in as a user left for later (M18).
 - [0011-backup-storages.md](0011-backup-storages.md): several backup storages per team (S3, SFTP, and a folder on a managed server set up as SFTP), one default, each instance's storage, old backups staying where they are, retention per storage (M19).
+- [0012-owner-batch-2026-12-14.md](0012-owner-batch-2026-12-14.md): the owner's list of 2026-12-14, as M20 to M24.
+- [0013-cloudflare-style-dashboard.md](0013-cloudflare-style-dashboard.md): the dashboard looks like Cloudflare's, with Zillsh's own top bar and colors: cards on a gray ground, 14px text, a title per page that scrolls away, a grouped sidebar; it replaces 0007's look and keeps its top bar, ⌘K and status glyphs (M26).
 - [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
 
 ## Who decides

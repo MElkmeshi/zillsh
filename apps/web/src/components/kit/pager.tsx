@@ -28,11 +28,11 @@ function hrefWith(pathname: string, params: URLSearchParams, changes: Record<str
 }
 
 /**
- * Where a paginated list is: "26–50 of 132", then ‹ and ›, which open the
- * previous and next page through `?page=`. Always shown, at the right end of the
- * list toolbar, so it never moves; the arrows are disabled at the ends.
+ * Where a paginated list is: "26–50 of 132" at the left, then Previous and Next,
+ * which open their page through `?page=`. Always shown, at the foot of the list's
+ * card or under a grid of cards; the buttons are disabled at the ends.
  */
-export function Pager({ total, pageSize = PAGE_SIZE }: { total: number; pageSize?: number }) {
+export function Pager({ total, pageSize = PAGE_SIZE, className }: { total: number; pageSize?: number; className?: string }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const { page, offset } = pageOf(params.get("page"), pageSize);
@@ -47,15 +47,17 @@ export function Pager({ total, pageSize = PAGE_SIZE }: { total: number; pageSize
     target === null ? null : hrefWith(pathname, params, { page: String(target) });
 
   return (
-    <div data-pager className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+    <div data-pager className={cn("flex min-h-13 items-center justify-between gap-3 text-xs text-muted-foreground", className)}>
       <span className="tabular-nums">
         {range} of {total}
       </span>
-      <span className="flex gap-0.5">
+      <span className="flex gap-2">
         <Arrow label="Previous page" href={to(previous)}>
           <ChevronLeft />
+          Previous
         </Arrow>
         <Arrow label="Next page" href={to(next)}>
+          Next
           <ChevronRight />
         </Arrow>
       </span>
@@ -64,13 +66,12 @@ export function Pager({ total, pageSize = PAGE_SIZE }: { total: number; pageSize
 }
 
 function Arrow({ label, href, children }: { label: string; href: string | null; children: ReactNode }) {
-  const className = "text-foreground";
   return href ? (
-    <Link href={href} aria-label={label} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), className)}>
+    <Link href={href} aria-label={label} className={buttonVariants({ variant: "outline", size: "sm" })}>
       {children}
     </Link>
   ) : (
-    <Button variant="ghost" size="icon" aria-label={label} disabled className={className}>
+    <Button variant="outline" size="sm" aria-label={label} disabled>
       {children}
     </Button>
   );

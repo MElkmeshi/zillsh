@@ -109,9 +109,9 @@ export function ActivityFeed({
         <p className="text-muted-foreground">Activity could not be loaded.</p>
       ) : (
         <div aria-label="Loading activity" className="flex flex-col gap-2">
-          <Skeleton className="h-7" />
-          <Skeleton className="h-7" />
-          <Skeleton className="h-7" />
+          <Skeleton className="h-9" />
+          <Skeleton className="h-9" />
+          <Skeleton className="h-9" />
         </div>
       )}
     </Panel>
@@ -119,7 +119,7 @@ export function ActivityFeed({
 }
 
 /**
- * Activity rows in a panel, newest first, 36px each: a dot, the message (a link
+ * Activity rows in a panel, newest first, 44px each: a dot, the message (a link
  * when it has one), then a short time ("5 min"), so the message keeps the room.
  * The row's title holds the whole message, who did it and when; screen readers
  * hear who too. Rows newer than `since` slide in. Shared by the feed and the

@@ -60,7 +60,7 @@ export function InstanceGeneral({
   return (
     <>
       {queued && (
-        <p role="status" className="pt-4 text-muted-foreground">
+        <p role="status" className="text-muted-foreground">
           {queued.text}
           {queued.update && (
             <>

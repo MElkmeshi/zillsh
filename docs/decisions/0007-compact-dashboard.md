@@ -2,6 +2,8 @@
 
 Date: 2026-12-11
 
+**Replaced in part** by [0013](0013-cloudflare-style-dashboard.md) (M26): the page bar, edge-to-edge lists, 13px text and 36px rows are gone. The top bar, the colors, the status glyphs, ⌘K and Instances as a list stay.
+
 ## Context
 
 On 2026-12-11 the owner asked for the dashboard to be compact, like Linear. Today it's generous:

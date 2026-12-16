@@ -83,18 +83,20 @@ test("FormFooter does not save twice while saving", async () => {
   expect(onSubmit).not.toHaveBeenCalled();
 });
 
-test("FormFooter is a 44px band across the content, sticky while the form has changes, with its buttons at the right", () => {
+test("FormFooter is a 60px card as wide as the form, sticky 16px above the window's bottom while the form has changes, with its buttons at the right", () => {
   const { rerender } = render(<Form dirty={false} />);
   let footer = document.querySelector("[data-form-footer]")!;
   expect(footer.classList.contains("sticky")).toBe(false);
+  expect([...footer.classList]).toEqual(
+    expect.arrayContaining(["min-h-15", "rounded-lg", "border", "bg-card", "shadow-xs", "justify-end"]),
+  );
   rerender(<Form dirty />);
   footer = document.querySelector("[data-form-footer]")!;
   expect([...footer.classList]).toEqual(
-    expect.arrayContaining(["sticky", "bottom-0", "min-h-11", "border-t", "-mx-(--inset)", "px-(--inset)", "justify-end"]),
+    expect.arrayContaining(["sticky", "bottom-4", "min-h-15", "rounded-lg", "border", "bg-card", "justify-end"]),
   );
-  // No box: a band.
-  expect([...footer.classList].filter((name) => /rounded|shadow/.test(name))).toEqual([]);
-  expect([...footer.classList].filter((name) => name.includes("max-w"))).toEqual([]);
+  // As wide as the form: no width of its own, and not past the page's inset.
+  expect([...footer.classList].filter((name) => /max-w|-mx-/.test(name))).toEqual([]);
   // "Unsaved changes" first, growing to push Cancel and Save to the right edge.
   const [status, ...buttons] = [...footer.children];
   expect(status.textContent).toBe("Unsaved changes");

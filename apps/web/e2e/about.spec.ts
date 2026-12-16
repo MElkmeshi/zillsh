@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mockUpdate, updateAvailable, updaterStatus, type UpdateAnswer } from "./helpers";
 import { teamUrl } from "./test-user";
 
-// The About page (T-096): its entry at the sidebar's foot, the version line, Copy
+// The About page (T-096): its entry in the sidebar's Team group, the version line, Copy
 // and both builds' licenses. When ZILL_E2E_SCREENSHOTS names a folder under
 // test-results/, also its screenshots at 1440 and 768, light and dark.
 
@@ -28,14 +28,14 @@ async function copySystemInfo(page: Page) {
   return page.evaluate(() => navigator.clipboard.readText());
 }
 
-test("About opens from the sidebar's foot: the version line, Copy, and both builds' licenses", async ({ page, context }) => {
+test("About opens from the sidebar's Team group: the version line, Copy, and both builds' licenses", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await expect(page).toHaveURL(teamUrl);
   await about(page).click();
   await expect(page).toHaveURL(/\/teams\/[0-9a-f-]{36}\/about$/);
   await expect(about(page)).toHaveAttribute("aria-current", "page");
-  await expect(page.locator("[data-page-bar]").getByRole("heading", { level: 1, name: "About" })).toBeVisible();
+  await expect(page.locator("[data-page-header]").getByRole("heading", { level: 1, name: "About" })).toBeVisible();
   // "0.1.0 · a5c1cd1 · built 13 Dec 2026" from a build; next dev has neither.
   const zillsh = page.getByRole("region", { name: "Zillsh" });
   await expect(zillsh.getByText(/^\d+\.\d+\.\d+ · (development|[0-9a-f]{7,40} · built \d{1,2} [A-Z][a-z]{2} \d{4})$/)).toBeVisible();
@@ -86,7 +86,7 @@ test("in development: no updater and no check, so nothing about updates, and no 
   await expect(page.locator("[data-page-actions]")).toHaveCount(0);
 });
 
-test("Update, answered in the browser: the release, Update in the bar and ⌘K, its dialog, and the banner to the end", async ({
+test("Update, answered in the browser: the release, Update in the header and ⌘K, its dialog, and the banner to the end", async ({
   page,
 }) => {
   let now: UpdateAnswer = { ...updateAvailable };

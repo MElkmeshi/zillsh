@@ -109,8 +109,29 @@ test("CPU and RAM are asked again every minute", async () => {
   expect(route.refresh).toHaveBeenCalledOnce();
 });
 
-test("a search that finds nothing says so inside the list", () => {
+test("a search that finds nothing says so inside the list, above its pager", () => {
   route.search = "q=nothing";
   render(<InstancesList teamId="t1" instances={[]} view="list" total={0} searching now={now} />);
-  expect(document.querySelector("[data-list]")!.textContent).toBe("No instances match the search.");
+  const list = document.querySelector("[data-list]")!;
+  const empty = list.querySelector("[data-empty-state]")!;
+  expect(empty.textContent).toBe("No instances match the search.");
+  expect(empty.nextElementSibling).toBe(list.querySelector("[data-pager]"));
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("the view switch ends the toolbar; the pager is the list's foot, or under the cards", () => {
+  renderList("list");
+  const toolbar = document.querySelector("[data-list-toolbar]") as HTMLElement;
+  const view = within(toolbar).getByRole("group", { name: "View" });
+  expect(toolbar.lastElementChild!.contains(view)).toBe(true);
+  expect(toolbar.querySelector("[data-pager]")).toBeNull();
+  const list = document.querySelector("[data-list]")!;
+  expect(list.lastElementChild!.matches("[data-pager]")).toBe(true);
+  expect(list.lastElementChild!.textContent).toContain("1–2 of 2");
+  cleanup();
+
+  renderList("cards");
+  const grid = screen.getByRole("list", { name: "Instances" });
+  expect(grid.nextElementSibling!.matches("[data-pager]")).toBe(true);
+  expect(within(document.querySelector("[data-list-toolbar]") as HTMLElement).getByRole("group", { name: "View" })).toBeDefined();
 });

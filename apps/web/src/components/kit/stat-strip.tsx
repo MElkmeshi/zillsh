@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { listCard } from "./surface";
 
 /** A part of a stat's note line; `bad` colors it, and only it: red, or amber for a warning. */
 export type StatNote = { text: string; bad?: "critical" | "warning" };
@@ -9,8 +10,8 @@ export type StatNote = { text: string; bad?: "critical" | "warning" };
 const badText = { critical: "text-status-critical-text", warning: "text-status-warning-text" };
 
 /**
- * The Overview's numbers, side by side in one band across the content width,
- * separated by Lines, with no cards: five from `lg`, fewer to a row below.
+ * The Overview's numbers, side by side in one card across the content width,
+ * separated by Lines: five from `lg`, fewer to a row below.
  * Its `children` are Stats.
  */
 export function StatStrip({ label, children }: { label: string; children: ReactNode }) {
@@ -18,7 +19,7 @@ export function StatStrip({ label, children }: { label: string; children: ReactN
     <section
       aria-label={label}
       data-stat-strip
-      className="-mx-(--inset) grid grid-cols-2 overflow-hidden border-b sm:grid-cols-3 lg:grid-cols-5"
+      className={cn("grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5", listCard)}
     >
       {children}
     </section>
@@ -26,12 +27,11 @@ export function StatStrip({ label, children }: { label: string; children: ReactN
 }
 
 /**
- * One number of the strip: the value at Stat, its label under it, then a note
+ * One number of the strip: its label, the value at Stat under it, then a note
  * line whose parts join with ", ". A part that says something is wrong is red or
  * amber, never the whole stat; its words carry the meaning, the color only
  * supplements them. With `href` it links to its list. `loading` shows its shape
- * until its numbers arrive. The label comes first for screen readers ("Instances
- * 3 of 4 running"); the value shows above it.
+ * until its numbers arrive.
  */
 export function Stat({
   label,
@@ -48,20 +48,20 @@ export function Stat({
 }) {
   const body = (
     <>
-      <div data-stat-label className="order-2 text-xs text-muted-foreground">
+      <div data-stat-label className="font-medium text-muted-foreground">
         {label}
       </div>
       {loading ? (
         <>
-          <Skeleton className="order-1 my-0.5 h-6 w-12" />
-          <Skeleton className="order-3 mt-1 h-3.5 w-28" />
+          <Skeleton className="my-1 h-6 w-12" />
+          <Skeleton className="mt-1 h-3.5 w-28" />
         </>
       ) : (
         <>
-          <div data-stat-value className="order-1 text-stat tabular-nums">
+          <div data-stat-value className="text-stat tabular-nums">
             {value}
           </div>
-          <div className="order-3 text-xs text-muted-foreground">
+          <div className="text-xs text-muted-foreground">
             {notes.map((note, index) => (
               <Fragment key={note.text}>
                 {index > 0 && ", "}
@@ -76,7 +76,7 @@ export function Stat({
     </>
   );
   // Lines only between stats: each draws its left and top edge, and the strip clips the outer ones.
-  const cell = "-mt-px -ml-px flex min-w-0 flex-col border-t border-l px-(--inset) py-4";
+  const cell = "-mt-px -ml-px flex min-w-0 flex-col border-t border-l px-5 py-4";
   if (href && !loading) {
     return (
       <Link

@@ -17,7 +17,7 @@ test("a failed bootstrap offers Retry; Edit renames the server, and a new addres
   await newTeam(page, "Tweak");
   const team = teamPathOf(page.url());
   const banner = page.getByRole("region", { name: "The last bootstrap failed" });
-  const header = page.locator("[data-record-header]").filter({ visible: true });
+  const header = page.locator("[data-page-header]").filter({ visible: true });
   const edit = page.locator("[data-page-actions]").filter({ visible: true }).getByRole("button", { name: "Edit" });
 
   await test.step("the bootstrap fails at its login: a banner says where and why, with Retry", async () => {

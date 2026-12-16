@@ -102,10 +102,10 @@ export async function pagesToWalk(page: Page): Promise<Entry[]> {
   return entries;
 }
 
-/** Opens a page and waits until it has loaded: its page bar shows and nothing is busy. */
+/** Opens a page and waits until it has loaded: its page header shows and nothing is busy. */
 export async function openPage(page: Page, path: string) {
   await page.goto(path);
-  await page.locator("[data-page-bar]:visible").first().waitFor();
+  await page.locator("[data-page-header]:visible").first().waitFor();
   await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
 }
 

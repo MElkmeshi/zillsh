@@ -185,8 +185,8 @@ function Pathname({ onChange }: { onChange: (pathname: string) => void }) {
 /**
  * The content area beside the sidebar: the top bar, then the page. Inert while the
  * sidebar is open as a sheet over it. It sets `--inset`, 24px, or 16px below 768px:
- * the top bar and every band of the page (the page bar, a list, a form section)
- * span its full width and inset their content by it.
+ * the top bar and the page inset their content by it. Its ground is Rail, on which
+ * the page's cards are Paper.
  */
 export function ShellContent({ children }: { children: ReactNode }) {
   const sheetOpen = useSidebar()?.sheetOpen ?? false;
@@ -194,7 +194,7 @@ export function ShellContent({ children }: { children: ReactNode }) {
     <div
       data-content
       inert={sheetOpen}
-      className="flex min-w-0 flex-1 flex-col [--inset:--spacing(4)] md:[--inset:--spacing(6)]"
+      className="flex min-w-0 flex-1 flex-col bg-rail [--inset:--spacing(4)] md:[--inset:--spacing(6)]"
     >
       {children}
     </div>
@@ -210,7 +210,7 @@ export function SidebarMenuButton() {
     <Button
       type="button"
       variant="ghost"
-      size="icon"
+      size="icon-sm"
       className="-ml-1.5 text-muted-foreground lg:hidden"
       aria-label="Open navigation"
       aria-controls="sidebar"

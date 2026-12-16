@@ -272,7 +272,7 @@ export function InstanceDomains({
           }
         />
       )}
-      <div className="flex flex-col gap-3 pt-6">
+      <div className="flex flex-col gap-4">
         <ListHeading
           title="Domains"
           count={domains.length}
@@ -385,7 +385,7 @@ function Certificate({
       <span className="flex items-center gap-2">
         <StatusPill status={statusWords.certificate.failed} />
         {error && (
-          <span className="max-w-72 truncate text-muted-foreground" title={domain.certificateError ?? undefined}>
+          <span className="max-w-48 truncate text-muted-foreground" title={domain.certificateError ?? undefined}>
             {error}
           </span>
         )}

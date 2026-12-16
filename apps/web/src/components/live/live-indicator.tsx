@@ -17,7 +17,7 @@ export function LiveIndicator() {
       role="status"
       title={live ? "Changes show as they happen" : "The connection was lost; trying again"}
       className={cn(
-        "flex h-7 items-center gap-1.5 px-1 text-xs font-medium whitespace-nowrap",
+        "flex h-7 items-center gap-1.5 px-1 text-tag whitespace-nowrap",
         live ? "text-status-good-text" : "text-muted-foreground",
       )}
     >

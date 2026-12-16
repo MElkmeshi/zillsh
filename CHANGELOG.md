@@ -6,6 +6,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Changed
+
+- **The dashboard's look (M26):** cards on a gray ground, larger text and controls, and a title with a short description on every page, in the style of Cloudflare's dashboard. The sidebar is grouped, and a list's pages are turned at its foot. The top bar, the colors, ⌘K and everything the pages do are as before.
+
 ## [0.9.1] - 2026-12-14
 
 ### Fixed

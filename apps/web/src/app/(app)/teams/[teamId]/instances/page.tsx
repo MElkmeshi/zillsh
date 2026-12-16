@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { InstancesList } from "@/components/instances-list";
-import { InstancesViewSwitch } from "@/components/instances-view-switch";
 import { ListPage } from "@/components/kit/list-page";
 import { PageSkeleton } from "@/components/kit/page-skeleton";
 import { statusWords } from "@/components/kit/status-pill";
@@ -50,9 +49,9 @@ async function Instances({ params, searchParams }: Props) {
 
   return (
     <ListPage
-      bar={{
+      header={{
         breadcrumb: [{ label: "Instances" }],
-        controls: <InstancesViewSwitch view={view} />,
+        description: "The Odoo instances on this team's servers.",
         actions: canManageInstances(team.role)
           ? { primary: { label: "New instance", href: `/teams/${teamId}/instances/new`, shortcut: "C" } }
           : undefined,

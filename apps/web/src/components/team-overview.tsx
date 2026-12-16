@@ -12,6 +12,7 @@ import { PageContent } from "@/components/kit/page-content";
 import { Panel, panelRow, panelRows } from "@/components/kit/panel";
 import { Stat, StatStrip, type StatNote } from "@/components/kit/stat-strip";
 import { StatusPill } from "@/components/kit/status-pill";
+import { listCard } from "@/components/kit/surface";
 import { ActivityItems } from "@/components/live/activity-feed";
 import { useLiveEvents } from "@/components/live/use-live-events";
 import { ServersPanel, UpdatesPanel } from "@/components/overview-charts";
@@ -48,7 +49,7 @@ const problems: Record<Attention["kind"], string> = {
 const more = (total: number, href: string, name: string) => (total > SHOWN ? { href, name } : undefined);
 
 /**
- * The team's Overview, a dashboard (T-071): the page bar, the stat strip of five
+ * The team's Overview, a dashboard (T-071): the page header, the stat strip of five
  * numbers, the servers' and the updates' charts, what needs attention beside
  * recent activity, and the production instances as cards. All of it comes from
  * GET /teams/{teamId}/overview, asked in the browser: every part shows its own
@@ -72,9 +73,9 @@ export function TeamOverview({
   const empty = tiles && tiles.servers.total === 0 && tiles.instances.total === 0;
 
   return (
-    <ListPage bar={{ breadcrumb: [{ label: "Overview" }] }}>
+    <ListPage header={{ breadcrumb: [{ label: "Overview" }], description: "What is running, updating or needs attention in this team." }}>
       {failed && !overview ? (
-        <div className="-mx-(--inset) border-b">
+        <div className={listCard}>
           <EmptyState state="error">The Overview could not be loaded. Reload the page to try again.</EmptyState>
         </div>
       ) : empty ? (
@@ -169,7 +170,7 @@ function useOverview(teamId: string) {
 }
 
 /**
- * The stat strip: five numbers in one band from `lg` (two rows below), each
+ * The stat strip: five numbers in one card from `lg` (two rows below), each
  * with its label and a note line whose bad part is red or amber. `tiles` is
  * undefined while they load.
  */
@@ -232,7 +233,7 @@ function RowsSkeleton({ rows = 3 }: { rows?: number }) {
   return (
     <div className="flex flex-col gap-2">
       {Array.from({ length: rows }, (_, n) => (
-        <Skeleton key={n} className="h-7" />
+        <Skeleton key={n} className="h-9" />
       ))}
     </div>
   );
@@ -250,7 +251,7 @@ function OneRow({ className, children }: { className?: string; children: ReactNo
 }
 
 /**
- * What needs a person, as 36px rows: each item's kind as a status, its details
+ * What needs a person, as 44px rows: each item's kind as a status, its details
  * linking where to act, and since when. `items` is undefined while it loads.
  */
 export function NeedsAttention({
@@ -293,7 +294,7 @@ export function NeedsAttention({
         <ul aria-label="What needs attention" className={panelRows}>
           {items.map((item) => (
             <li key={`${item.kind} ${item.link}`} className={panelRow}>
-              <span className="w-36 shrink-0">
+              <span className="w-44 shrink-0">
                 <StatusPill status={problems[item.kind]} />
               </span>
               <Link href={item.link} title={item.details} className="min-w-0 flex-1 truncate font-medium hover:underline">
@@ -353,7 +354,7 @@ export function ProductionInstances({
 }) {
   const base = `/teams/${teamId}`;
   return (
-    <section aria-label="Production instances" className="flex flex-col gap-3">
+    <section aria-label="Production instances" className="flex flex-col gap-4 pt-2">
       <ListHeading
         title="Production instances"
         count={total}
@@ -406,7 +407,7 @@ function GetStarted({
     );
   return (
     <Panel title="Get started">
-      <p className="-mt-2 text-xs text-muted-foreground">This team has no servers and no instances yet.</p>
+      <p className="text-xs text-muted-foreground">This team has no servers and no instances yet.</p>
       <div>
         <ol className="flex list-decimal flex-col gap-2 pl-5">
           <li>

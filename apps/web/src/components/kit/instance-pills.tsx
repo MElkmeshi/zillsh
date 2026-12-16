@@ -2,10 +2,10 @@ import { cn } from "@/lib/utils";
 
 type Edition = "community" | "enterprise";
 
-/** A tag: 20px tall, 11px text, 6px corners, on a tinted surface; a status is a glyph and a word, never a tag. */
+/** A tag: 20px tall, round, on a tinted surface; a status is a glyph and a word on Paper, never a tag. */
 export function Tag({ label, className }: { label: string; className: string }) {
   return (
-    <span data-tag className={cn("inline-flex h-5 items-center rounded-lg px-1.5 text-tag whitespace-nowrap", className)}>
+    <span data-tag className={cn("inline-flex h-5 items-center rounded-full px-2 text-tag whitespace-nowrap", className)}>
       {label}
     </span>
   );

@@ -43,8 +43,8 @@ export function CreateInvite({ teamId, roles, listAll = false }: { teamId: strin
       <form method="post" onSubmit={onSubmit} className="flex flex-wrap items-end gap-2">
         <Field className="w-auto">
           <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
-          {/* 28px, in line with the button beside it. */}
-          <NativeSelect id={`${id}-role`} name="role" defaultValue="developer" size="sm">
+          {/* 36px, in line with the button beside it. */}
+          <NativeSelect id={`${id}-role`} name="role" defaultValue="developer">
             {roles.map((role) => (
               <NativeSelectOption key={role} value={role}>
                 {role}

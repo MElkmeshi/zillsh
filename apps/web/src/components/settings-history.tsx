@@ -92,7 +92,7 @@ export function SettingsHistory({
               if (canRestore) menu.push({ label: "Restore this version", onClick: () => onRestore(version) });
             }
             return (
-              <li key={version.id} className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 py-1 pr-1 pl-3">
+              <li key={version.id} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-1 pr-2 pl-4">
                 <StatusPill status={statusWords.settings[version.status]} />
                 <button
                   type="button"

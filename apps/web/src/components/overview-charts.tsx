@@ -59,7 +59,7 @@ function TooltipRow({ color, name, value }: { color: string; name: string; value
 
 function TableToggle({ asTable, onChange }: { asTable: boolean; onChange(next: boolean): void }) {
   return (
-    <Button variant="ghost" size="sm" onClick={() => onChange(!asTable)}>
+    <Button variant="ghost" size="sm" className="-mr-2.5" onClick={() => onChange(!asTable)}>
       {asTable ? "Show charts" : "Show as a table"}
     </Button>
   );
@@ -214,11 +214,11 @@ function ServersTable({ series }: { series: Series[] }) {
         <caption className="sr-only">CPU and memory of each server, every 15 minutes over the last 24 hours</caption>
         <thead className="sticky top-0 bg-card">
           <tr className="border-b text-left">
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="h-10 px-4 font-medium">
               Time
             </th>
             {series.map((server) => (
-              <th key={server.id} scope="col" className="px-3 py-2 font-medium whitespace-nowrap">
+              <th key={server.id} scope="col" className="h-10 px-4 font-medium whitespace-nowrap">
                 {server.name}: CPU, memory
               </th>
             ))}
@@ -230,11 +230,11 @@ function ServersTable({ series }: { series: Series[] }) {
             .reverse()
             .map(({ t, index }) => (
               <tr key={t} className="border-b last:border-0">
-                <th scope="row" className="px-3 py-1.5 text-left font-normal whitespace-nowrap text-muted-foreground">
+                <th scope="row" className="px-4 py-2 text-left font-normal whitespace-nowrap text-muted-foreground">
                   {fullTime(t)}
                 </th>
                 {series.map((server) => (
-                  <td key={server.id} className="px-3 py-1.5 whitespace-nowrap">
+                  <td key={server.id} className="px-4 py-2 whitespace-nowrap">
                     {percent(server.points[index]?.cpu)}, {percent(server.points[index]?.memory)}
                   </td>
                 ))}
@@ -344,13 +344,13 @@ function UpdatesTable({ days }: { days: Day[] }) {
         <caption className="sr-only">Updates a day over the last 14 days</caption>
         <thead className="sticky top-0 bg-card">
           <tr className="border-b text-left">
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="h-10 px-4 font-medium">
               Day
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="h-10 px-4 font-medium">
               Succeeded
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="h-10 px-4 font-medium">
               Failed
             </th>
           </tr>
@@ -358,11 +358,11 @@ function UpdatesTable({ days }: { days: Day[] }) {
         <tbody>
           {[...days].reverse().map((d) => (
             <tr key={d.day} className="border-b last:border-0">
-              <th scope="row" className="px-3 py-1.5 text-left font-normal text-muted-foreground">
+              <th scope="row" className="px-4 py-2 text-left font-normal text-muted-foreground">
                 {day(d.day)}
               </th>
-              <td className="px-3 py-1.5">{d.succeeded}</td>
-              <td className="px-3 py-1.5">{d.failed}</td>
+              <td className="px-4 py-2">{d.succeeded}</td>
+              <td className="px-4 py-2">{d.failed}</td>
             </tr>
           ))}
         </tbody>

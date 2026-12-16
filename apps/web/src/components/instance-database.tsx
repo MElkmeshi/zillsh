@@ -50,7 +50,7 @@ export function InstanceDatabase({
           title="Size"
           action={
             latest && (
-              <Button variant="ghost" size="sm" onClick={() => setAsTable(!asTable)}>
+              <Button variant="ghost" size="sm" className="-mr-2.5" onClick={() => setAsTable(!asTable)}>
                 {asTable ? "Show charts" : "Show as a table"}
               </Button>
             )
@@ -184,11 +184,11 @@ function SizesTable({ sizes }: { sizes: Size[] }) {
         <caption className="sr-only">Daily readings of the last 30 days</caption>
         <thead className="sticky top-0 bg-rail text-xs text-muted-foreground">
           <tr className="border-b text-left">
-            <th scope="col" className="h-8 px-3 font-medium">
+            <th scope="col" className="h-10 px-4 font-medium">
               Day
             </th>
             {series.map(({ title }) => (
-              <th key={title} scope="col" className="h-8 px-3 font-medium">
+              <th key={title} scope="col" className="h-10 px-4 font-medium">
                 {title}
               </th>
             ))}
@@ -197,11 +197,11 @@ function SizesTable({ sizes }: { sizes: Size[] }) {
         <tbody>
           {[...sizes].reverse().map((size) => (
             <tr key={size.day} className="border-b last:border-0">
-              <th scope="row" className="px-3 py-1.5 text-left font-normal text-muted-foreground">
+              <th scope="row" className="px-4 py-2 text-left font-normal text-muted-foreground">
                 {formatDay(`${size.day}T00:00:00Z`)}
               </th>
               {series.map(({ title, value }) => (
-                <td key={title} className="px-3 py-1.5">
+                <td key={title} className="px-4 py-2">
                   {formatBytes(value(size))}
                 </td>
               ))}

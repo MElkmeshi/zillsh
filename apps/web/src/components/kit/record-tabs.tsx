@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils";
 export type RecordTab = { label: string; href: string };
 
 /**
- * A record's tabs, at the foot of its record header, or under the page bar on
- * Team settings: the overview first, Settings last. 32px, Base weight 500, the
- * current one underlined in Ink. Each is a link to its own URL, so a tab can be
+ * A record's tabs, at the foot of its page header: the overview first, Settings last.
+ * Cloudflare's segmented control: a 36px track, the current tab a Paper segment in it.
+ * Each is a link to its own URL, so a tab can be
  * linked to and reloaded; the current one has aria-current="page". A page under a
  * tab's URL belongs to that tab. Too many for a narrow window, they scroll inside
  * themselves.
@@ -18,8 +18,8 @@ export function RecordTabs({ tabs, className }: { tabs: RecordTab[]; className?:
   const pathname = usePathname();
   const current = currentTab(tabs, pathname);
   return (
-    <nav aria-label="Sections" className={cn("-mb-px overflow-x-auto [scrollbar-width:thin]", className)}>
-      <ul className="flex gap-x-5">
+    <nav aria-label="Sections" className={cn("overflow-x-auto [scrollbar-width:none]", className)}>
+      <ul className="flex h-9 w-max rounded-lg border bg-hover p-0.5">
         {tabs.map((tab) => {
           const active = tab.href === current;
           return (
@@ -28,8 +28,8 @@ export function RecordTabs({ tabs, className }: { tabs: RecordTab[]; className?:
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-8 items-center border-b-2 border-transparent font-medium text-muted-foreground hover:text-foreground focus-visible:rounded-none focus-visible:outline-offset-[-2px]",
-                  active && "border-foreground text-foreground",
+                  "flex h-full items-center rounded-md px-3 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-offset-[-2px]",
+                  active && "bg-card text-foreground shadow-xs ring-1 ring-border",
                 )}
               >
                 {tab.label}

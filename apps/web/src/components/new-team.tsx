@@ -21,13 +21,13 @@ import { api } from "@/lib/api/client";
 export function NewTeam({ first = false }: { first?: boolean }) {
   return (
     <FormPage
-      bar={{ breadcrumb: [{ label: "Teams", href: "/teams" }, { label: "New team" }] }}
-      title={first ? "Create your first team" : "New team"}
-      description={
-        first
+      header={{
+        breadcrumb: [{ label: "Teams", href: "/teams" }, { label: "New team" }],
+        title: first ? "Create your first team" : "New team",
+        description: first
           ? "Servers and instances belong to a team. Next, you can invite others to it."
-          : "You become its owner. Next, you can invite others to it."
-      }
+          : "You become its owner. Next, you can invite others to it.",
+      }}
     >
       <NewTeamForm />
     </FormPage>
@@ -56,7 +56,7 @@ function NewTeamForm() {
   }
 
   return (
-    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
+    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
       <FormSection title="The team" description="Its servers, instances and members are its own.">
         {error && (
           <Alert variant="destructive">

@@ -3,8 +3,7 @@ import { PageSkeleton } from "@/components/kit/page-skeleton";
 import { RecordPage } from "@/components/kit/record-page";
 import { getTeam } from "@/lib/current-user";
 
-// The team as a record: the sidebar's Settings opens it on General. The bar's
-// "Settings" is its only title; its tabs sit under it.
+// The team as a record: the sidebar's Settings opens it on General.
 // next.config.ts sends the old /members and /settings URLs here.
 export default function TeamSettingsLayout({ children, params }: LayoutProps<"/teams/[teamId]/settings">) {
   return (
@@ -22,13 +21,16 @@ async function TeamRecord({
   const base = `/teams/${team.id}/settings`;
   return (
     <RecordPage
-      bar={{ breadcrumb: [{ label: "Settings" }] }}
-      tabs={[
-        { label: "General", href: `${base}/general` },
-        { label: "Members", href: `${base}/members` },
-        { label: "Backup storages", href: `${base}/backup-storage` },
-        { label: "Notifications", href: `${base}/notifications` },
-      ]}
+      header={{
+        breadcrumb: [{ label: "Settings" }],
+        description: "The team's name, members, backup storages and notifications.",
+        tabs: [
+          { label: "General", href: `${base}/general` },
+          { label: "Members", href: `${base}/members` },
+          { label: "Backup storages", href: `${base}/backup-storage` },
+          { label: "Notifications", href: `${base}/notifications` },
+        ],
+      }}
     >
       {children}
     </RecordPage>

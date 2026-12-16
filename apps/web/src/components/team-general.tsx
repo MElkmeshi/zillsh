@@ -52,15 +52,15 @@ export function TeamGeneral({ team, canEdit }: { team: Team; canEdit: boolean })
   }
 
   return (
-    <div className="flex flex-col">
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
+    <div className="flex flex-col gap-4">
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
         {save.error && (
-          <Alert variant="destructive" className="mt-4">
+          <Alert variant="destructive">
             <AlertDescription>{save.error}</AlertDescription>
           </Alert>
         )}
         {saved && !dirty && (
-          <Alert className="mt-4">
+          <Alert>
             <AlertDescription>Saved.</AlertDescription>
           </Alert>
         )}

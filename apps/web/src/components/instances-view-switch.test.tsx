@@ -18,7 +18,7 @@ afterEach(() => {
   route.search = "";
 });
 
-test("a 28px switch of two icons named List and Cards, in a group named View", () => {
+test("a 36px switch of two icons named List and Cards, in a group named View", () => {
   render(<InstancesViewSwitch view="list" />);
   const group = screen.getByRole("group", { name: "View" });
   const list = screen.getByRole("button", { name: "List" });
@@ -28,7 +28,7 @@ test("a 28px switch of two icons named List and Cards, in a group named View", (
   expect(cards.getAttribute("aria-pressed")).toBe("false");
   for (const button of [list, cards]) {
     expect(button.textContent).toBe(""); // an icon alone
-    expect(button.className).toContain("w-7");
+    expect(button.className.split(" ")).toEqual(expect.arrayContaining(["h-9", "w-9"]));
   }
 });
 

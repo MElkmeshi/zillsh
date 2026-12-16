@@ -37,7 +37,7 @@ test("an owner switches shop to production after a confirm that names what chang
   await expect(dialog).toContainText("restarts Odoo");
   await dialog.getByRole("button", { name: "Make it production" }).click();
   await expect(page.getByRole("status").filter({ hasText: "shop is production now." })).toBeVisible();
-  await expect(page.locator("[data-record-header]").filter({ visible: true })).toContainText("Production");
+  await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText("Production");
   // Production's mail is sent, so it has no Mail tab.
   await expect(instanceTab(page, "Mail")).toHaveCount(0);
 

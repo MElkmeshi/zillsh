@@ -52,7 +52,7 @@ test("FreshOnVisit keeps what was typed through a refresh, and starts anew on a 
 
 test("FormPage starts its form anew on a fresh visit", () => {
   const page = () => (
-    <FormPage bar={{ breadcrumb: [{ label: "Servers", href: "/s" }, { label: "Add server" }] }} title="Add server">
+    <FormPage header={{ breadcrumb: [{ label: "Servers", href: "/s" }, { label: "Add server" }] }}>
       <Draft />
     </FormPage>
   );
@@ -61,5 +61,5 @@ test("FormPage starts its form anew on a fresh visit", () => {
   router.bfcacheId = "_b_2_";
   rerender(page());
   expect(screen.getByRole("textbox", { name: "Name" })).toHaveProperty("value", "");
-  expect(screen.getByRole("heading", { name: "Add server" })).toBeDefined();
+  expect(screen.getByRole("heading", { level: 1, name: "Add server" })).toBeDefined();
 });

@@ -1,8 +1,10 @@
 "use client";
 
+import { Boxes as BoxesIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { InstanceCard, lastBackupText, ramOf } from "@/components/instance-card";
+import { InstancesViewSwitch } from "@/components/instances-view-switch";
 import { CardGrid } from "@/components/kit/card-grid";
 import { DataList } from "@/components/kit/data-list";
 import { EditionPill, ProductionPill } from "@/components/kit/instance-pills";
@@ -23,7 +25,7 @@ const READINGS_EVERY = 60_000;
 /**
  * A page of the team's instances, by name: search by name or host name and
  * filter by status (the API does, through ?q= and ?status=), as a list (the
- * default) or as cards (the page bar's switch), page through them, open one. The live
+ * default) or as cards (the toolbar's switch), page through them, open one. The live
  * layer renders it anew when an instance, update or repository changes; CPU
  * and RAM are asked again every minute.
  */
@@ -70,10 +72,11 @@ export function InstancesList({
             ))}
           </NativeSelect>
         }
-        pager={{ total }}
+        end={<InstancesViewSwitch view={view} />}
       />
       {asList ? (
         <DataList
+          pager={{ total }}
           columns={[
             {
               header: "Name",
@@ -101,14 +104,17 @@ export function InstancesList({
           rows={instances}
           rowKey={(instance) => instance.id}
           rowHref={href}
+          icon={BoxesIcon}
           empty={empty}
         />
       ) : (
         <CardGrid
+          pager={{ total }}
           label="Instances"
           rows={instances}
           rowKey={(instance) => instance.id}
           card={(instance) => <InstanceCard teamId={teamId} instance={instance} now={now} />}
+          icon={BoxesIcon}
           empty={empty}
         />
       )}

@@ -6,7 +6,7 @@ import { AdminPasswordDialog } from "@/components/admin-password-dialog";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
 import { FormPage } from "@/components/kit/form-page";
-import type { Crumb } from "@/components/kit/page-bar";
+import type { Crumb } from "@/components/kit/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -54,9 +54,10 @@ export function NewInstanceForm({
 }) {
   return (
     <FormPage
-      bar={{ breadcrumb }}
-      title="New instance"
-      description="An Odoo instance on one of the team's servers, with a new database. Attach repositories once it exists."
+      header={{
+        breadcrumb,
+        description: "An Odoo instance on one of the team's servers, with a new database. Attach repositories once it exists.",
+      }}
     >
       <NewInstanceFields teamId={teamId} servers={servers} baseDomain={baseDomain} />
     </FormPage>
@@ -160,9 +161,9 @@ function NewInstanceFields({
 
   return (
     <>
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
         {errors.form.length > 0 && (
-          <Alert variant="destructive" className="mt-4">
+          <Alert variant="destructive">
             <AlertDescription>{errors.form.join(" ")}</AlertDescription>
           </Alert>
         )}

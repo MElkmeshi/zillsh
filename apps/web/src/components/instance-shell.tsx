@@ -180,7 +180,7 @@ export function InstanceShell({ teamId, instanceId }: { teamId: string; instance
 
   return (
     // The terminal fills the content's height under the tabs, as it is when the session opens.
-    <div className="flex flex-1 flex-col gap-3 py-6">
+    <div className="flex flex-1 flex-col gap-4">
       {state.status === "opening" && (
         <p role="status" className="text-muted-foreground">
           Opening a shell…

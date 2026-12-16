@@ -40,8 +40,9 @@ async function Servers({ params, searchParams }: Props) {
 
   return (
     <ListPage
-      bar={{
+      header={{
         breadcrumb: [{ label: "Servers" }],
+        description: "The Ubuntu servers this team's instances run on.",
         actions: canManage
           ? { primary: { label: "Add server", href: `/teams/${teamId}/servers/new`, shortcut: "C" } }
           : undefined,

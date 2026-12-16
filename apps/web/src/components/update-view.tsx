@@ -77,9 +77,9 @@ export function UpdateView({
   ];
 
   return (
-    // The update, its commits as 36px rows, then its log, which fills the rest of the height.
-    <div className="flex flex-1 flex-col pt-6">
-      <section aria-label="Update" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+    // The update, its commits, then its log, which fills the rest of the height.
+    <div className="flex flex-1 flex-col gap-4">
+      <section aria-label="Update" className="flex flex-col gap-4 rounded-lg border bg-card p-6 shadow-xs">
         <div className="flex min-h-7 flex-wrap items-center gap-3">
           <h2 className="text-emphasis font-semibold">Update</h2>
           <StatusPill status={statusWords.update[update.status]} />
@@ -104,7 +104,7 @@ export function UpdateView({
         )}
       </section>
 
-      <div className="flex flex-col gap-3 pt-6">
+      <div className="flex flex-col gap-4 pt-2">
         <ListHeading title="Repositories" count={update.repositories.length} />
         <DataList
           kind="secondary"
@@ -130,7 +130,7 @@ export function UpdateView({
         />
       </div>
 
-      <div className="flex flex-1 flex-col py-6">
+      <div className="flex flex-1 flex-col pt-2">
         <LogPanel log={update.log} label="Update log" fill />
       </div>
     </div>

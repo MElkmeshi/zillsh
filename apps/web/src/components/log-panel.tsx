@@ -37,8 +37,9 @@ export function LogPanel({
         follow.current = scrollHeight - scrollTop - clientHeight < 24;
       }}
       className={cn(
-        "overflow-auto rounded-lg border bg-rail p-3 font-mono text-mono whitespace-pre-wrap",
-        fill ? "min-h-80 flex-1 basis-0" : "max-h-96",
+        "overflow-auto rounded-lg border p-4 font-mono text-mono whitespace-pre-wrap",
+        // Filling a page, it is a card on the ground; else it sits in a card.
+        fill ? "min-h-80 flex-1 basis-0 bg-card shadow-xs" : "max-h-96 bg-rail",
       )}
     >
       {log || empty}

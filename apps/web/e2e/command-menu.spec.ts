@@ -65,7 +65,7 @@ test("⌘K jumps to a server by name, G then I opens Instances, and an instance'
     await expect(page.getByRole("heading", { level: 1, name: shop.name })).toBeVisible();
 
     await page.keyboard.press("ControlOrMeta+k");
-    // The instance's actions come first, as its page bar and "⋯" menu offer them; the server's
+    // The instance's actions come first, as its page header and "⋯" menu offer them; the server's
     // page, which Next.js keeps hidden, offers nothing now.
     await expect(menu.locator("[cmdk-group-heading]").first()).toHaveText("Actions");
     await expect(menu.getByRole("option", { name: "Update now" })).toBeVisible();

@@ -12,7 +12,7 @@ export default function InstanceNotFound() {
   const instances = `/teams/${teamId}/instances`;
   return (
     <ListPage
-      bar={{
+      header={{
         breadcrumb: [{ label: "Instances", href: instances }, { label: "Instance not found" }],
         actions: { primary: { label: "Open the instances", href: instances } },
       }}

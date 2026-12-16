@@ -244,7 +244,7 @@ function Metrics({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <Button variant="ghost" size="sm" onClick={() => setAsTable(!asTable)}>
+          <Button variant="ghost" size="sm" className="-mr-2.5" onClick={() => setAsTable(!asTable)}>
             {asTable ? "Show charts" : "Show as a table"}
           </Button>
         </>
@@ -311,7 +311,7 @@ function MetricChart({ chart, points, range }: { chart: Chart; points: Point[]; 
             minTickGap={32}
           />
           <YAxis
-            width={48}
+            width={64}
             domain={chart.domain ?? [0, "auto"]}
             tickFormatter={chart.axis}
             tickLine={false}
@@ -360,11 +360,11 @@ function ValuesTable({ charts, points, range }: { charts: Chart[]; points: Point
         <caption className="sr-only">Readings of the last {ranges.find((r) => r.value === range)?.label}</caption>
         <thead className="sticky top-0 bg-rail text-xs text-muted-foreground">
           <tr className="border-b text-left">
-            <th scope="col" className="h-8 px-3 font-medium">
+            <th scope="col" className="h-10 px-4 font-medium">
               Time
             </th>
             {charts.map((chart) => (
-              <th key={chart.title} scope="col" className="h-8 px-3 font-medium">
+              <th key={chart.title} scope="col" className="h-10 px-4 font-medium">
                 {chart.title}
               </th>
             ))}
@@ -373,11 +373,11 @@ function ValuesTable({ charts, points, range }: { charts: Chart[]; points: Point
         <tbody>
           {[...points].reverse().map((point) => (
             <tr key={point.t} className="border-b last:border-0">
-              <th scope="row" className="px-3 py-1.5 text-left font-normal text-muted-foreground">
+              <th scope="row" className="px-4 py-2 text-left font-normal text-muted-foreground">
                 {fullTime(point.t)}
               </th>
               {charts.map((chart) => (
-                <td key={chart.title} className="px-3 py-1.5">
+                <td key={chart.title} className="px-4 py-2">
                   {chart.full(point)}
                 </td>
               ))}

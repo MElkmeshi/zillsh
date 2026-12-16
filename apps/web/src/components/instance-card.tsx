@@ -66,8 +66,8 @@ export function InstanceCard({ teamId, instance, now }: { teamId: string; instan
   const action = buttonVariants({ variant: "outline" });
 
   return (
-    <article aria-label={instance.name} data-instance-card className="flex flex-col rounded-xl border bg-card">
-      <div className="flex flex-col gap-3 p-3">
+    <article aria-label={instance.name} data-instance-card className="flex flex-col rounded-lg border bg-card shadow-xs">
+      <div className="flex flex-col gap-4 p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -103,7 +103,7 @@ export function InstanceCard({ teamId, instance, now }: { teamId: string; instan
           </dd>
         </dl>
       </div>
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <GitBranch aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate">{firstRepositoryText(instance, now)}</span>

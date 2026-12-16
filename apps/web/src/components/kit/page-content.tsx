@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Content that is not a band, such as panels, a chart or a notice: 24px under
- * the page bar or the tabs, 24px between its parts. Bands (a toolbar and its
- * list, form sections) go straight under the bar or tabs instead, without it.
+ * A stack of cards (panels, a list with its toolbar, form sections), 16px between
+ * them, as the page templates lay out their own children. For a part of a page that
+ * renders several.
  */
 export function PageContent({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("flex min-w-0 flex-col gap-6 py-6", className)}>{children}</div>;
+  return <div className={cn("flex min-w-0 flex-col gap-4", className)}>{children}</div>;
 }

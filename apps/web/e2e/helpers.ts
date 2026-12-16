@@ -70,12 +70,16 @@ export function testServerFingerprint() {
  * "Skip for now" on its setup. Leaves the page on the new team's Overview.
  */
 export async function newTeam(page: Page, name: string) {
-  await page.goto("/teams/new");
-  // Type once the form is hydrated, or it takes the name for its starting value and
-  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
-  await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
-  await page.getByRole("textbox", { name: "Team name" }).fill(name);
-  await page.getByRole("button", { name: "Create team" }).click();
+  const create = page.getByRole("button", { name: "Create team" });
+  // A form that hydrates after the name is typed takes it for its starting value and
+  // keeps Create team disabled. Nothing on the page says when that is: open it again.
+  await expect(async () => {
+    await page.goto("/teams/new");
+    await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
+    await page.getByRole("textbox", { name: "Team name" }).fill(name);
+    await expect(create).toBeEnabled({ timeout: 2_000 });
+  }).toPass({ timeout: 90_000 });
+  await create.click();
   await skipSetup(page, name);
 }
 
@@ -96,7 +100,7 @@ export async function skipSetup(page: Page, name: string) {
 export async function addServer(page: Page, name: string, teamPath = "/") {
   await page.goto(teamPath);
   await expect(page).toHaveURL(teamUrl);
-  await page.getByRole("link", { name: "Servers" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Servers" }).click();
   // An empty team's Overview has an "Add server" link too. Next.js keeps the Overview,
   // hidden but attached, once the list shows: a click that found its link would wait
   // for it forever. Click once the list is the page.
@@ -179,7 +183,7 @@ export async function createInstance(
 
 /** On an instance's record: waits for its status pill to read `status`. */
 export async function instanceStatus(page: Page, status: string, minutes: number) {
-  await expect(page.locator("[data-record-header]").filter({ visible: true })).toContainText(status, {
+  await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText(status, {
     timeout: minutes * 60_000,
   });
 }

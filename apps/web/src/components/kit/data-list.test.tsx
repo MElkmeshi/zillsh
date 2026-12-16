@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Server as ServerIcon } from "lucide-react";
 import { afterEach, expect, test, vi } from "vitest";
 import { DataList } from "./data-list";
 import { ListHeading } from "./list-heading";
@@ -89,7 +90,7 @@ test("ListHeading links to the full list with View all, at the right of its coun
   expect(link.previousElementSibling?.textContent).toBe("31");
 });
 
-test("DataList runs edge to edge with no box: a 32px header on Rail, 36px rows, its first and last cells inset", () => {
+test("DataList is a card: a 40px header on Rail, 44px rows whose cells never wrap, scrolling sideways inside itself", () => {
   const { rerender } = render(
     <DataList
       columns={columns}
@@ -99,24 +100,46 @@ test("DataList runs edge to edge with no box: a 32px header on Rail, 36px rows, 
       empty="No servers yet."
     />,
   );
+  // Paper, a Line around it, 8px corners and a soft shadow; its corners clip the header and rows.
   const list = document.querySelector("[data-list]")!;
-  expect([...list.classList]).toEqual(expect.arrayContaining(["-mx-(--inset)", "border-b", "overflow-x-auto"]));
-  expect([...list.classList].filter((name) => /rounded|shadow|bg-card/.test(name))).toEqual([]);
-  expect(screen.getAllByRole("row")[0].className).toContain("bg-rail");
+  expect([...list.classList]).toEqual(
+    expect.arrayContaining(["rounded-lg", "border", "bg-card", "shadow-xs", "overflow-hidden"]),
+  );
+  // A wide list scrolls sideways inside the card, not the page.
+  expect(screen.getByRole("table").parentElement!.className).toContain("overflow-x-auto");
+  expect(screen.getAllByRole("row")[0].className).toEqual(expect.stringContaining("bg-rail text-left text-xs text-muted-foreground"));
+  // Cells pad 12px at their sides, 16px at the card's edges.
+  const padded = ["px-3", "first:pl-4", "last:pr-4"];
   const headers = screen.getAllByRole("columnheader");
-  for (const header of headers) expect(header.className).toContain("first:pl-(--inset)");
-  expect(headers[0].className).toContain("h-8");
-  // 36px rows, whose cells never wrap: a wide list scrolls sideways inside itself.
-  for (const cell of screen.getAllByRole("cell")) expect(cell.className).toEqual(expect.stringContaining("h-9"));
-  for (const cell of screen.getAllByRole("cell")) expect(cell.className).toEqual(expect.stringContaining("whitespace-nowrap"));
+  for (const header of headers) {
+    expect(header.className.split(" ")).toEqual(expect.arrayContaining(["h-10", "font-medium", ...padded]));
+  }
+  // 44px rows with a Line between them and Hover on hover, whose cells never wrap.
+  for (const row of screen.getAllByRole("row").slice(1)) expect(row.className).toContain("hover:bg-hover");
+  for (const cell of screen.getAllByRole("cell")) {
+    expect(cell.className.split(" ")).toEqual(
+      expect.arrayContaining(["h-11", "border-b", "whitespace-nowrap", ...padded]),
+    );
+  }
   // A row's own "⋯" hides until the row is hovered or focused (globals.css), on rows marked for it.
   const menu = screen.getByRole("button", { name: "Actions for web-1" });
   expect(menu.closest("[data-row-menu]")).not.toBeNull();
   expect(menu.closest("[data-row]")).not.toBeNull();
 
-  // Empty: a centered 120px block inside the list, with one line.
-  rerender(<DataList columns={columns} rows={[]} empty="No servers yet." />);
-  const empty = screen.getByText("No servers yet.");
-  expect(empty.className).toEqual(expect.stringContaining("min-h-30"));
+  // Empty: a centered block inside the card, 48px above and below, with its icon in Ink 3 when it has one.
+  rerender(<DataList columns={columns} rows={[]} empty="No servers yet." icon={ServerIcon} />);
+  const empty = screen.getByText("No servers yet.").closest("[data-empty-state]")!;
+  expect(empty.parentElement).toBe(document.querySelector("[data-list]"));
   expect(empty.className).toEqual(expect.stringContaining("justify-center"));
+  expect(empty.className).toEqual(expect.stringContaining("py-12"));
+  expect(empty.className).toEqual(expect.stringContaining("text-center"));
+  const icon = empty.querySelector("svg")!;
+  expect(icon.getAttribute("aria-hidden")).toBe("true");
+  expect(icon.getAttribute("class")).toEqual(expect.stringContaining("size-8 text-faint"));
+  // Its words follow the icon.
+  expect(icon.nextElementSibling!.textContent).toBe("No servers yet.");
+
+  // Without an icon, the words alone.
+  rerender(<DataList columns={columns} rows={[]} empty="No servers yet." />);
+  expect(document.querySelector("[data-empty-state] svg")).toBeNull();
 });

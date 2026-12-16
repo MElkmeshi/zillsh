@@ -69,17 +69,17 @@ export function TeamMembers({
   }
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-4">
       <ListToolbar
         search={{ placeholder: "Search members", value: query, onChange: setQuery }}
-        pager={{ total }}
       />
       {roleChange.error && (
-        <Alert variant="destructive" className="my-3">
+        <Alert variant="destructive">
           <AlertDescription>{roleChange.error}</AlertDescription>
         </Alert>
       )}
       <DataList
+        pager={{ total }}
         columns={[
           {
             header: "Name",
@@ -147,7 +147,7 @@ export function TeamMembers({
       )}
 
       {invites && (
-        <section aria-label="Invites" className="flex flex-col gap-3 pt-6">
+        <section aria-label="Invites" className="flex flex-col gap-4 pt-2">
           <ListHeading
             title="Invites"
             count={invites.length}

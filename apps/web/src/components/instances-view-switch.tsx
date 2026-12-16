@@ -7,7 +7,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { rememberInstancesView, type InstancesView } from "@/lib/instances-view";
 
 /**
- * The Instances list's view, in its page bar: a 28px switch of two icons. Cards
+ * The Instances list's view, at the end of its toolbar: a 36px switch of two icons. Cards
  * puts ?view=cards in the URL; the list, the default, takes it out. Either is
  * kept as the last choice, which a URL without ?view= opens.
  */
@@ -40,10 +40,10 @@ export function InstancesViewSwitch({ view }: { view: InstancesView }) {
         if (next && next !== view) choose(next);
       }}
     >
-      <ToggleGroupItem value="list" aria-label="List" title="List" className="w-7 px-0">
+      <ToggleGroupItem value="list" aria-label="List" title="List" className="w-9 px-0">
         <List aria-hidden />
       </ToggleGroupItem>
-      <ToggleGroupItem value="cards" aria-label="Cards" title="Cards" className="w-7 px-0">
+      <ToggleGroupItem value="cards" aria-label="Cards" title="Cards" className="w-9 px-0">
         <LayoutGrid aria-hidden />
       </ToggleGroupItem>
     </ToggleGroup>

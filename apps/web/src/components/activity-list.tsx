@@ -1,5 +1,6 @@
 "use client";
 
+import { Activity as ActivityIcon } from "lucide-react";
 import Link from "next/link";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
@@ -58,27 +59,32 @@ export function ActivityList({
             </NativeSelect>
           </>
         }
-        pager={{ total }}
       />
       <DataList
+        pager={{ total }}
         rowKey={(row) => row.id}
         columns={[
           {
             header: "What",
-            cell: (row) =>
-              row.link ? (
-                <Link href={row.link} className="font-medium text-foreground hover:underline">
-                  {row.message}
-                </Link>
-              ) : (
-                row.message
-              ),
+            // A long message is cut, so the other columns stay in view; its title has it all.
+            cell: (row) => (
+              <span className="inline-block max-w-2xl truncate align-bottom" title={row.message}>
+                {row.link ? (
+                  <Link href={row.link} className="font-medium text-foreground hover:underline">
+                    {row.message}
+                  </Link>
+                ) : (
+                  row.message
+                )}
+              </span>
+            ),
           },
           { header: "Instance", cell: (row) => (row.instanceId ? (instanceName.get(row.instanceId) ?? "–") : "–") },
           { header: "By", cell: (row) => row.actor?.name ?? "Zillsh" },
           { header: "When", cell: (row) => row.when, align: "end" },
         ]}
         rows={rows}
+        icon={ActivityIcon}
         empty={searching ? "No activity matches the search." : "Nothing has happened in this team yet."}
       />
     </>

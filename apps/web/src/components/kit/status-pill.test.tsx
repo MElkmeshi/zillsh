@@ -65,14 +65,15 @@ function look(word: string) {
   };
 }
 
-test("every word status-pill.tsx knows: a glyph of its kind's shape and the word, in its tone's color, without a tinted pill", () => {
+test("every word status-pill.tsx knows: a glyph of its kind's shape and the word, in its tone's color, in a round untinted pill", () => {
   expect([...knownStatusWords].sort()).toEqual(Object.keys(expected).sort());
   for (const word of knownStatusWords) {
     const { pill, tone, glyphTone, shape } = look(shown(word));
     expect([word, tone, glyphTone, shape]).toEqual([word, expected[word].tone, expected[word].tone, expected[word].shape]);
     expect(pill.textContent).toBe(shown(word));
-    // A glyph and a word, not a pill: no tinted surface, no padding, no corners.
-    expect(pill.className).not.toMatch(/bg-|rounded|px-/);
+    // A round, Line-bordered pill, 24px tall, on Paper: no tinted surface, so the word and glyph carry the tone.
+    expect(pill.className.split(" ")).toEqual(expect.arrayContaining(["h-6", "rounded-full", "border", "bg-card"]));
+    expect(pill.className).not.toMatch(/bg-status-|bg-tag-/);
     // The glyph is decoration: the word says it.
     expect(pill.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
     cleanup();

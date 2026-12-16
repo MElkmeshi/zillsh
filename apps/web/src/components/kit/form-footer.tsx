@@ -4,12 +4,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
+import { card } from "./surface";
 
 /**
- * The end of every form in a page or a tab: a 44px bar across the content width,
- * at the foot of the form and sticky at the window's bottom while the form has
- * changes. "Unsaved changes" on the left, then Cancel, then Save at the right
- * padding, all 28px. Save submits the enclosing
+ * The end of every form in a page or a tab: a 60px card as wide as the form's, sticky
+ * 16px above the window's bottom while the form has changes. "Unsaved changes" on the
+ * left, then Cancel, then Save at the right. Save submits the enclosing
  * form and is enabled only when something changed; ⌘S or Ctrl+S does the same.
  * While there are unsaved changes, reloading or closing the page asks first.
  * A form that creates something names its submit after it ("Create instance").
@@ -86,8 +86,9 @@ export function FormFooter({
       data-form-footer
       data-sticky={dirty || undefined}
       className={cn(
-        "-mx-(--inset) flex min-h-11 flex-wrap items-center justify-end gap-2 border-t bg-background px-(--inset) py-2",
-        dirty && "sticky bottom-0 z-10",
+        "flex min-h-15 flex-wrap items-center justify-end gap-2 px-6 py-2.5",
+        card,
+        dirty && "sticky bottom-4 z-10 shadow-popover",
       )}
     >
       <span className="flex grow items-center gap-2 text-xs text-muted-foreground">
@@ -108,10 +109,10 @@ export function FormFooter({
   );
 }
 
-/** In place of the footer, for someone who may not change the form: why, in a 44px band. */
+/** In place of the footer, for someone who may not change the form: why, in the same card. */
 export function FormNote({ children }: { children: ReactNode }) {
   return (
-    <p data-form-note className="-mx-(--inset) flex min-h-11 items-center border-t px-(--inset) py-2 text-muted-foreground">
+    <p data-form-note className={cn("flex min-h-15 items-center px-6 py-2.5 text-muted-foreground", card)}>
       {children}
     </p>
   );

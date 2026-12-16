@@ -28,3 +28,22 @@ test("busy while its content loads, and no count until it has one", () => {
   expect(panel.getAttribute("aria-busy")).toBe("true");
   expect(panel.textContent).toBe("Recent activityLoading");
 });
+
+test("a layered card: a 44px header in Ink 2 on Rail, then the content in a Paper card with 16px padding", () => {
+  render(
+    <Panel title="Facts" action={<a href="/all">View all</a>}>
+      <p>Rows</p>
+    </Panel>,
+  );
+  const panel = screen.getByRole("region", { name: "Facts" });
+  expect([...panel.classList]).toEqual(expect.arrayContaining(["rounded-lg", "border", "bg-rail"]));
+  const [head, body] = [...panel.children];
+  expect(head.className).toContain("min-h-11");
+  expect(head.contains(within(panel).getByRole("link", { name: "View all" }))).toBe(true);
+  expect(within(head as HTMLElement).getByRole("heading", { level: 2 }).className).toEqual(
+    expect.stringContaining("font-medium text-muted-foreground"),
+  );
+  expect(body.hasAttribute("data-panel-body")).toBe(true);
+  expect([...body.classList]).toEqual(expect.arrayContaining(["rounded-lg", "border", "bg-card", "p-4"]));
+  expect(body.textContent).toBe("Rows");
+});

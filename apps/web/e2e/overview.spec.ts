@@ -10,7 +10,7 @@ import { firstTeam } from "./test-user";
 async function openOverview(page: Page, team: string) {
   await page.goto("/teams");
   await page.getByRole("link", { name: team, exact: true }).click();
-  // The sidebar names the team; the page bar's crumb is the page's title.
+  // The sidebar names the team; the page header's title is the page's.
   await expect(page.getByRole("button", { name: `Team ${team}` })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   await expect(page.locator('main [aria-busy="true"]:visible')).toHaveCount(0);

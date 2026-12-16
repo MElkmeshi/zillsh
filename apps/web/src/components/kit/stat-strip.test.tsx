@@ -4,7 +4,7 @@ import { Stat, StatStrip } from "./stat-strip";
 
 afterEach(cleanup);
 
-test("the strip is one region of stats, without cards", () => {
+test("the strip is one region of stats in one card, the stats separated by Lines, none a card of its own", () => {
   render(
     <StatStrip label="At a glance">
       <Stat label="Instances" value={3} />
@@ -13,24 +13,34 @@ test("the strip is one region of stats, without cards", () => {
   );
   const strip = screen.getByRole("region", { name: "At a glance" });
   expect(strip.querySelectorAll("[data-stat]")).toHaveLength(2);
-  // Lines between stats, no boxes: no corners and no shadow on the strip or a stat.
-  for (const element of [strip, ...strip.querySelectorAll("[data-stat]")]) {
-    expect(element.className).not.toMatch(/rounded|shadow|bg-card/);
+  // One card, which clips the outer Lines of its stats.
+  expect([...strip.classList]).toEqual(
+    expect.arrayContaining(["rounded-lg", "border", "bg-card", "shadow-xs", "overflow-hidden"]),
+  );
+  // Five to a row from lg.
+  expect(strip.className).toContain("lg:grid-cols-5");
+  for (const stat of strip.querySelectorAll("[data-stat]")) {
+    expect(stat.className).not.toMatch(/rounded|shadow|bg-card/);
+    // A Line on its left and top: between stats only, once the card clips the outer ones.
+    expect(stat.className.split(" ")).toEqual(expect.arrayContaining(["border-t", "border-l", "-mt-px", "-ml-px"]));
   }
 });
 
-test("a stat: its value at Stat, its label, and its note line; a link when it has one", () => {
+test("a stat: its label, its value at Stat, then its note line; a link when it has one", () => {
   render(<Stat label="Instances" value={3} notes={[{ text: "of 4 running" }]} href="/teams/t1/instances" />);
+  // The label first, for the eye and for screen readers alike.
   const stat = screen.getByRole("link", { name: "Instances 3 of 4 running" });
   expect(stat.getAttribute("href")).toBe("/teams/t1/instances");
   expect(stat.hasAttribute("data-stat")).toBe(true);
+  const label = stat.querySelector("[data-stat-label]")!;
   const value = stat.querySelector("[data-stat-value]")!;
   expect(value.textContent).toBe("3");
   expect(value.className).toContain("text-stat");
   expect(value.className).toContain("tabular-nums");
-  // The value shows above the label.
-  expect(value.className).toContain("order-1");
-  expect(stat.querySelector("[data-stat-label]")!.className).toContain("order-2");
+  // Shown in the order they are read: nothing reorders them.
+  expect([...stat.children]).toEqual([label, value, value.nextElementSibling]);
+  expect(stat.innerHTML).not.toMatch(/\border-\d/);
+  expect(value.nextElementSibling!.textContent).toBe("of 4 running");
   expect(stat.querySelector("[data-bad]")).toBeNull();
 });
 
