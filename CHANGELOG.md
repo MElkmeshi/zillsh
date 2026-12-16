@@ -6,6 +6,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Added
+
+- **Team setup (M25):** creating a team asks for its base domain and certificates (none, or Let's Encrypt with an email) in the same step. A second step, which can be skipped, creates invite links and adds notification destinations.
+
 ### Changed
 
 - **The dashboard's look (M26):** cards on a gray ground, larger text and controls, and a title with a short description on every page, in the style of Cloudflare's dashboard. The sidebar is grouped, and a list's pages are turned at its foot. The top bar, the colors, ⌘K and everything the pages do are as before.
