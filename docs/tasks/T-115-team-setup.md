@@ -2,7 +2,7 @@
 id: T-115
 title: Team setup when a team is created
 area: api+web
-status: in_progress
+status: done
 depends_on: []
 ---
 
@@ -80,3 +80,35 @@ Step 2  Set up Acme
 - Any change to Settings' own pages.
 
 ## Notes
+
+Done 2026-12-16 by the T-115 agent, on `web/T-115-team-setup`.
+
+**What was built**
+
+- **api:** `POST /teams` takes `CreateTeamDto`: `IntersectionType(TeamNameDto, OmitType(UpdateTeamDto, ['name']))`, so its fields carry the same validation. `team-rules.ts` holds the Let's Encrypt email rule (`checkTls`), which `PATCH` now shares, and `newTeam()`, the new team's columns. The rule is checked before the transaction; the team row, with its domain and certificates, and the owner membership are saved in one transaction as before. `openapi.json` and `schema.d.ts` are regenerated; the 400 is documented.
+- **Step 1** (`new-team.tsx`): the name, then `TeamDomainSection` (`team-domain.tsx`), the "Domain and certificates" section moved out of `team-general.tsx` so both pages render the same one. `domainBody()` builds that part of the body for both. Create team opens `/teams/<id>/setup`.
+- **Step 2** (`team-setup.tsx`, `app/(app)/teams/[teamId]/setup/page.tsx`): a `FormPage` with "Invite people" (`CreateInvite`) and "Notifications" (Add destination, `DestinationDialog`), then a `FormFooter`: Skip for now (secondary) and Go to <team> (primary), both to the Overview.
+- **Browser tests:** `e2e/team-setup.spec.ts`. The first test takes a fresh account through both steps: it joins a team of the owner's, which the owner then deletes, so the account starts in no team and sees "Create your first team". The second leaves step 2 with Skip for now. The specs that created a team through the page (`fresh-forms`, `live`, `monitoring`, `server-edit`) now share `newTeam` in `helpers.ts`, which skips step 2; `teams.spec.ts`, `auth.setup.ts` and `pages.ts` use it or `skipSetup`. `pages.ts` adds "Team setup" (Untouched's), so the layout walk and "every page" screenshots take it. `screenshots.spec.ts` adds a test for both steps.
+
+**Decisions (the smallest option; none were open in `docs/decisions/open.md`)**
+
+- **Settings → General renders exactly as before.** Its section moved into `team-domain.tsx` with the same words, ids from `useId()` and behaviour; `team-general.test.tsx` passes unchanged.
+- **Links made in setup stay listed** through a new `listAll` prop on `CreateInvite`: every link, newest first, each with its role in its title. Members passes nothing and still shows only the last link.
+- **Destinations added in setup** are listed from a new optional `onAdded` callback on `DestinationDialog`, keeping only id, name and events, never a webhook's secret. Members and Notifications use neither prop.
+- **Step 2's footer** is a `FormFooter` in a form of its own, since `CreateInvite` is already a form and forms can't nest: `requireChanges={false}`, `shortcut={false}`, so ⌘S does nothing there.
+- **Only owners get step 2's parts.** A member who isn't an owner and opens `/setup` sees the intro with "Only owners set up a team.", as Add server does for developers. Every team's creator is its owner.
+- **The breadcrumb** is "Setup" alone; the sidebar shows the team.
+- **Step 1's description** says "Next, you can invite others to it." instead of "…later".
+- **A base domain left empty** sends no certificates, as Settings → General does ("without a base domain there is nothing to certify yet").
+
+**Checks**
+
+1. Fast checks pass. api: prettier `--check`, `tsc`, oxlint (0 warnings), unit tests outside `src/engine/` (33 files, 234 tests, `team-rules.spec.ts` included). Dashboard: `next typegen`, `tsc`, eslint, vitest (84 files, 461 tests; `new-team.test.tsx` and `team-setup.test.tsx` are new).
+2. The API's e2e test for teams passes: `test/teams.e2e-spec.ts`, 7 tests. The new one covers a create with a domain and Let's Encrypt, a name-only create, and four refusals (Let's Encrypt without an email, a bad domain, a bad `tls`, a bad email) that leave the counts of teams and memberships unchanged.
+3. **The full browser suite passed:** a fresh stack (`down -v`), 2026-12-16, 76 passed and 9 skipped in 26.8 min. The skipped ones are the screenshot tests, which run only with `ZILL_E2E_SCREENSHOTS`, and About's own. The layout walk passed with the setup page in it.
+4. **Screenshots** are in `apps/web/test-results/T-115/`: `team-setup-step-1-1440-{light,dark}.png` (Let's Encrypt chosen, its email filled) and `team-setup-step-2-1440-{light,dark}.png` (one developer link and `#sunrise-alerts`, 8 events). The test deletes its team, "Sunrise", afterwards.
+
+**Follow-ups to propose (the owner decides)**
+
+- Step 2 shows two filled primary buttons: `CreateInvite`'s "Create invite link", as on Members, and the footer's "Go to <team>". An outline "Create invite link" on setup would leave one primary per view.
+- `POST /teams` trims the name after validation, so a name of spaces becomes an empty one. This was true before T-115 and is unchanged.
