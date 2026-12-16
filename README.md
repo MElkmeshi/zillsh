@@ -75,6 +75,8 @@ It finds the latest release, by version: `v0.10.0` comes after `v0.9.0`. Until t
 
 With Docker, it installs Docker from Docker's apt repository if it is missing, and writes the generated secrets and your answers to `/opt/zillsh/.env`, readable by root only. Without Docker, they go to `/etc/zillsh/zillsh.env`. Then it starts Zillsh and prints a one-time link that creates the first account, valid for 24 hours.
 
+With Docker, a release's images are prebuilt ([decision 0014](docs/decisions/0014-prebuilt-images.md)): the installer downloads `zillsh/api` and `zillsh/web`, tagged with the release's `X.Y.Z`, from Docker Hub, for amd64 or arm64, so the server compiles nothing. If the download fails, because the release's images aren't pushed yet or the server can't reach Docker Hub, it says so and builds them from the release's code, as it does for a branch. `ZILL_REGISTRY` in `/opt/zillsh/.env` changes where they come from: a registry and organization, `docker.io/zillsh` by default.
+
 Each question has a flag, for unattended installs. Without a terminal, as in cloud-init, the defaults are used.
 
 | Flag | |
@@ -97,8 +99,8 @@ curl -fsSL https://zill.sh/install.sh \
 - **Without a domain,** the dashboard listens on all interfaces at port 3000, and the setup link travels over plain HTTP: open it on a network you trust.
 - **On a cloud server,** let the cloud's firewall allow TCP port 3000 (on AWS, the instance's security group), or 80 and 443 with a domain. A public address that isn't static (on AWS, use an Elastic IP) may change when the server stops and starts; run the installer again with `--address` then.
 - **With a domain,** the dashboard stays on 127.0.0.1 behind the proxy. If Let's Encrypt cannot issue a certificate yet, because the domain does not point to the server, the install still finishes over `http://<domain>`. Run the installer again once DNS is right.
-- **Running the installer again** upgrades Zillsh in place, in the mode the first run chose: it fetches the latest release, or `--ref`, rebuilds and restarts, and keeps the settings file (`.env`, or `/etc/zillsh/zillsh.env` without Docker), your answers and the data. Before the first account exists, it also prints a fresh setup link and voids the old one.
-- **A failed build changes nothing that runs.** With Docker, the new images are built before any container is replaced, and `/opt/zillsh` goes back to the running code. Without Docker, the new code is built beside the running one, in `/opt/zillsh.new`, and takes its place only once it is built.
+- **Running the installer again** upgrades Zillsh in place, in the mode the first run chose: it fetches the latest release, or `--ref`, downloads or builds its images (without Docker, builds its code), restarts, and keeps the settings file (`.env`, or `/etc/zillsh/zillsh.env` without Docker), your answers and the data. Before the first account exists, it also prints a fresh setup link and voids the old one.
+- **A failed download or build changes nothing that runs.** With Docker, the new images are downloaded or built before any container is replaced: an image counts only once it is all there, and after a failed build `/opt/zillsh` goes back to the running code. Without Docker, the new code is built beside the running one, in `/opt/zillsh.new`, and takes its place only once it is built.
 - **What is installed** is in the settings file, as `ZILL_REF`: a release's tag, or the branch or tag `--ref` named. `sudo bash install.sh --help` shows it too.
 - **Changing settings later:** run the installer again with `--domain`, `--proxy`, `--email`, `--address`, `--this-server` or `--no-this-server`. Interactively, it shows the saved settings and asks "Change them? [y/N]". A change keeps the secrets in the settings file and the data, and moves Zillsh to the new proxy. Leaving Caddy removes its container. Leaving Nginx removes the `zillsh` site; Nginx stays installed, and stops if it serves nothing else. Going back from a domain to a bare address isn't supported.
 - **Back up `ZILL_SECRET_KEY`** from `/opt/zillsh/.env`, or `/etc/zillsh/zillsh.env` without Docker. The installer's log is `/var/log/zillsh-install.log`.
@@ -185,6 +187,7 @@ The dashboard listens on `http://127.0.0.1:3000` and also serves the API under `
 - **Back up `ZILL_SECRET_KEY`.** It encrypts the SSH keys Zillsh stores for your servers. Without it, Zillsh cannot reach them.
 - **HTTPS:** the port serves plain HTTP on localhost only. Put your own reverse proxy with TLS in front of it, or use the installer's Nginx or Caddy. Sign-in cookies are marked secure when `ZILL_PUBLIC_URL` starts with `https://`. `ZILL_WEB_BIND` in `.env` changes the address the port listens on.
 - **Upgrades:** check out the new release's tag (`git fetch --tags && git checkout vX.Y.Z`) and run the same `up` command. Database migrations run when the API starts. The dashboard's updater needs the installer.
+- **A release's prebuilt images:** on its tag, set `ZILL_IMAGE_TAG=X.Y.Z` in `.env` and leave out `--build`: Compose downloads `zillsh/api` and `zillsh/web` from Docker Hub, and builds only if that fails. Without it, the images are built here, tagged `local`.
 - **Data:** Zillsh's database and queue live in the Docker volumes `zill-prod_postgres` and `zill-prod_redis`. Back them up.
 - **Stop:** `docker compose -f compose.prod.yml down`. Your data stays in the volumes.
 
@@ -192,13 +195,23 @@ The dashboard listens on `http://127.0.0.1:3000` and also serves the API under `
 
 ## Releases
 
-A release is a git tag `vX.Y.Z` on `main`, with its notes in [CHANGELOG.md](CHANGELOG.md). There's no CI and no prebuilt image: every install builds on its own server. While Zillsh is in 0.x, a release may break things, and its notes say so.
+A release is a git tag `vX.Y.Z` on `main`, with its notes in [CHANGELOG.md](CHANGELOG.md), and its prebuilt images on Docker Hub ([decision 0014](docs/decisions/0014-prebuilt-images.md)). While Zillsh is in 0.x, a release may break things, and its notes say so.
 
 To cut one, on an up-to-date `main` with a clean tree:
 
 1. Write what it brings under `## [Unreleased]` in `CHANGELOG.md`, and commit that.
 2. Run `scripts/release.sh X.Y.Z`. It refuses an existing tag, a number that isn't `X.Y.Z` or doesn't come after the latest release, a tree with changes, and any branch but `main`. It sets the version in `package.json` and the apps', dates the changelog's section, commits `Release vX.Y.Z`, and makes the annotated tag `vX.Y.Z`. It pushes nothing.
 3. Push both, as it says: `git push --atomic origin main vX.Y.Z`. New installs then take that release, and existing ones can update to it.
+
+The pushed tag starts the GitHub Actions workflow [`release-images.yml`](.github/workflows/release-images.yml), the repository's only one. It builds the API's and the dashboard's images for amd64 and arm64, and pushes them to Docker Hub as `zillsh/api` and `zillsh/web`, tagged `X.Y.Z` and `latest`. Until it finishes, installs of the release build its images themselves. See its run under the repository's Actions tab.
+
+**Once, before the first release that pushes images,** the owner:
+
+1. creates the Docker Hub organization `zillsh`, with the public repositories `api` and `web`
+2. creates a Docker Hub access token that can push to them
+3. adds two secrets to the GitHub repository (Settings, then Secrets and variables, then Actions): `DOCKERHUB_USERNAME`, the Docker Hub account the token belongs to, and `DOCKERHUB_TOKEN`, the token
+
+Releases cut before that, up to v0.10.0, have no images: their installer builds, as it always did.
 
 ## Roadmap
 
