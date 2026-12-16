@@ -110,12 +110,15 @@ export function DestinationDialog({
   destination,
   open,
   onOpenChange,
+  onAdded,
 }: {
   teamId: string;
   /** The destination to edit; left out to add one. */
   destination?: Destination;
   open: boolean;
   onOpenChange(open: boolean): void;
+  /** Called with the destination once it is added. */
+  onAdded?(destination: Destination): void;
 }) {
   const [created, setCreated] = useState<Created>();
 
@@ -156,7 +159,11 @@ export function DestinationDialog({
               key={destination?.id ?? "new"}
               teamId={teamId}
               destination={destination}
-              onCreated={(data) => (data.secret ? setCreated(data) : close())}
+              onCreated={(data) => {
+                onAdded?.(data);
+                if (data.secret) setCreated(data);
+                else close();
+              }}
               onSaved={close}
             />
           )

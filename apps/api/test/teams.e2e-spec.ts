@@ -301,4 +301,80 @@ describe('teams, roles and invites', () => {
       },
     ]);
   });
+
+  it('creates a team with its domain and certificates in one request, or none at all', async () => {
+    const teamNames = async () =>
+      (
+        (await request(ctx.http).get('/teams').set('Cookie', owner)).body as {
+          name: string;
+        }[]
+      ).map((team) => team.name);
+    const before = await teamNames();
+
+    const created = await request(ctx.http)
+      .post('/teams')
+      .set('Cookie', owner)
+      .send({
+        name: 'Acme',
+        baseDomain: 'odoo.acme.test',
+        tls: 'letsencrypt',
+        tlsEmail: 'ops@acme.test',
+      })
+      .expect(201);
+    const acme = {
+      id: created.body.id,
+      name: 'Acme',
+      role: 'owner',
+      baseDomain: 'odoo.acme.test',
+      tls: 'letsencrypt',
+      tlsEmail: 'ops@acme.test',
+    };
+    expect(created.body).toEqual(acme);
+    // Saved with it: the owner reads it back, and can invite to it.
+    const me = await request(ctx.http).get('/auth/me').set('Cookie', owner);
+    expect(me.body.teams).toContainEqual(acme);
+    await invite(acme.id, 'developer');
+
+    // A name alone, as before: no domain, no certificates.
+    const plain = await request(ctx.http)
+      .post('/teams')
+      .set('Cookie', owner)
+      .send({ name: 'Plain' })
+      .expect(201);
+    expect(plain.body).toMatchObject({
+      name: 'Plain',
+      role: 'owner',
+      baseDomain: null,
+      tls: 'none',
+      tlsEmail: null,
+    });
+
+    // Refused: nothing is created, neither the team nor its membership.
+    const rows = async () =>
+      (await ctx.dataSource.query(
+        'SELECT (SELECT count(*) FROM teams) AS teams, (SELECT count(*) FROM memberships) AS memberships',
+      )) as unknown;
+    const kept = await rows();
+    for (const [body, why] of [
+      [
+        { name: 'Half', baseDomain: 'odoo.half.test', tls: 'letsencrypt' },
+        "tlsEmail is required for Let's Encrypt certificates",
+      ],
+      [
+        { name: 'Half', baseDomain: 'Not a domain' },
+        'baseDomain must be a lower-case DNS name',
+      ],
+      [{ name: 'Half', tls: 'selfsigned' }, 'tls must be one of'],
+      [{ name: 'Half', tlsEmail: 'not-an-email' }, 'tlsEmail must be an email'],
+    ] as const) {
+      const refused = await request(ctx.http)
+        .post('/teams')
+        .set('Cookie', owner)
+        .send(body)
+        .expect(400);
+      expect(JSON.stringify(refused.body.message)).toContain(why);
+    }
+    expect(await rows()).toEqual(kept);
+    expect(await teamNames()).toEqual([...before, 'Acme', 'Plain'].sort());
+  });
 });

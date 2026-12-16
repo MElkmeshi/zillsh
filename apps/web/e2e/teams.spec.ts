@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { newTeam, skipSetup } from "./helpers";
 import { admin, firstTeam, teamUrl } from "./test-user";
 
 const developer = {
@@ -105,8 +106,7 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
     await page.getByRole("menuitem", { name: "New team" }).click();
     await page.getByRole("textbox", { name: "Team name" }).fill("Staging");
     await page.getByRole("button", { name: "Create team" }).click();
-    await expect(page).toHaveURL(teamUrl);
-    await expect(page.getByRole("button", { name: "Team Staging" })).toBeVisible();
+    await skipSetup(page, "Staging");
 
     await devPage.goto(new URL(page.url()).pathname);
     await expect(devPage.getByRole("heading", { name: "Page not found" })).toBeVisible();
@@ -141,13 +141,7 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
 });
 
 test("an owner renames a team, and deletes it after typing its name", async ({ page }) => {
-  await page.goto("/teams/new");
-  // Type once the form is hydrated, or it takes the name for its starting value and
-  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
-  await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
-  await page.getByRole("textbox", { name: "Team name" }).fill("Temp");
-  await page.getByRole("button", { name: "Create team" }).click();
-  await expect(page).toHaveURL(teamUrl);
+  await newTeam(page, "Temp");
   const tempUrl = page.url();
 
   // The home page opens the team used last, now this one. The switcher remembers it

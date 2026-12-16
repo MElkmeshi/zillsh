@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+  OmitType,
+} from '@nestjs/swagger';
 import {
   IsEmail,
   IsIn,
@@ -52,6 +57,15 @@ export class UpdateTeamDto {
   @MaxLength(254)
   tlsEmail?: string;
 }
+
+/**
+ * A new team: its name, and the domain and certificates it may start with,
+ * checked as UpdateTeamDto checks them.
+ */
+export class CreateTeamDto extends IntersectionType(
+  TeamNameDto,
+  OmitType(UpdateTeamDto, ['name'] as const),
+) {}
 
 export class RoleDto {
   @ApiProperty({ enum: ROLES })

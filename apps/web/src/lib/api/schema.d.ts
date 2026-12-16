@@ -1310,8 +1310,20 @@ export interface components {
             tls: "none" | "letsencrypt";
             tlsEmail: string | null;
         };
-        TeamNameDto: {
+        CreateTeamDto: {
             name: string;
+            /**
+             * @description Instances without a domain of their own get <name>.<baseDomain>. Existing instances keep their host name
+             * @example zill.example.com
+             */
+            baseDomain?: string;
+            /** @enum {string} */
+            tls?: "none" | "letsencrypt";
+            /**
+             * Format: email
+             * @description Let's Encrypt account email
+             */
+            tlsEmail?: string;
         };
         UpdateTeamDto: {
             name?: string;
@@ -3354,7 +3366,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TeamNameDto"];
+                "application/json": components["schemas"]["CreateTeamDto"];
             };
         };
         responses: {
@@ -3366,6 +3378,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TeamDto"];
                 };
+            };
+            /** @description An invalid field, or Let's Encrypt without tlsEmail: no team is created */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

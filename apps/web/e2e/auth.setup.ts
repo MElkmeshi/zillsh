@@ -1,4 +1,5 @@
 import { expect, test as setup, type Page } from "@playwright/test";
+import { skipSetup } from "./helpers";
 import { admin, adminState, firstTeam, teamUrl } from "./test-user";
 
 // Screenshots of the setup page's three states, for the owner (git-ignored).
@@ -45,6 +46,8 @@ setup("a fresh install leads to /setup, then to creating the first team", async 
 
   await page.getByRole("textbox", { name: "Team name" }).fill(firstTeam);
   await page.getByRole("button", { name: "Create team" }).click();
+  // Its setup, step 2, is left for later: e2e/team-setup.spec.ts goes through it.
+  await skipSetup(page, firstTeam);
 
   // A team opens on its Overview, which says where to start while it is empty.
   await expect(page).toHaveURL(teamUrl);

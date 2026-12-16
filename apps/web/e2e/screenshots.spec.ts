@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { instanceStatus, mockUpdate, odooError, sharedInstance, updateAvailable, updaterStatus, type UpdateAnswer } from "./helpers";
 import { fileNameOf, firstRowLink, openPage, pagesToWalk, teamPath } from "./pages";
-import { admin, firstTeam } from "./test-user";
+import { admin, firstTeam, teamPathOf } from "./test-user";
 
 // Screenshots of every page e2e/layout.spec.ts walks, in light and dark at 1440×900,
 // the Instances list at 768 and at 390, the command menu and the shortcuts dialog
@@ -384,4 +384,45 @@ test("the About page's update: up to date, available, its dialog, and updating, 
     await expect(page.getByRole("region", { name: "Updating to v0.2.0…" })).toBeVisible();
     await shootBoth(page, "about-updating", 1440);
   });
+});
+
+// T-115's: a new team's two steps at 1440: New team with a base domain and Let's Encrypt
+// chosen, then its setup with an invite link and a destination added. It creates "Sunrise"
+// and deletes it at the end. Run on its own:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-115 e2e npx playwright test --project screenshots --no-deps -g "new team's two steps"
+test("a new team's two steps: Let's Encrypt chosen, then a link and a destination added, at 1440", async ({ page }) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  page.on("dialog", (dialog) => void dialog.accept()); // leaving a form with changes asks first
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await test.step("step 1, with Let's Encrypt chosen", async () => {
+    await openPage(page, "/teams/new");
+    await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
+    await page.getByRole("textbox", { name: "Team name" }).fill("Sunrise");
+    await page.getByRole("textbox", { name: "Base domain" }).fill("odoo.sunrise.test");
+    await page.getByRole("combobox", { name: "Certificates" }).selectOption("letsencrypt");
+    await page.getByRole("textbox", { name: "Let's Encrypt email" }).fill("ops@sunrise.test");
+    await shootBoth(page, "team-setup-step-1", 1440);
+  });
+
+  await test.step("step 2, with an invite link and a destination added", async () => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.getByRole("button", { name: "Create team" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Set up Sunrise" })).toBeVisible();
+    await page.getByRole("button", { name: "Create invite link" }).click();
+    await expect(page.getByRole("textbox", { name: "Invite link" })).toHaveValue(/\/invite\//);
+    await page.getByRole("button", { name: "Add destination" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add destination" });
+    await dialog.getByRole("textbox", { name: "Name" }).fill("#sunrise-alerts");
+    await dialog.getByRole("textbox", { name: "URL" }).fill("https://hooks.slack.com/services/T000/B000/x9Qa");
+    await dialog.getByRole("button", { name: "Add destination" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("list", { name: "Destinations added" })).toContainText("#sunrise-alerts");
+    await shootBoth(page, "team-setup-step-2", 1440);
+  });
+
+  const team = teamPathOf(page.url());
+  expect((await page.request.delete(`/api${team}`)).status()).toBe(204);
 });

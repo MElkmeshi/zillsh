@@ -29,6 +29,7 @@ import {
   toTeam,
   type AcceptInviteDto,
   type CreatedInviteDto,
+  type CreateTeamDto,
   type InviteDto,
   type InvitePreviewDto,
   type MemberDto,
@@ -37,6 +38,7 @@ import {
 } from './dto.js';
 import { Invite, Membership, Team } from './entities.js';
 import type { Role } from './roles.js';
+import { checkTls, newTeam } from './team-rules.js';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60_000;
 const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -79,11 +81,11 @@ export class TeamsService {
     return { rows: rows.map((m) => toTeam(m.team, m.role)), total };
   }
 
-  async create(userId: string, name: string): Promise<TeamDto> {
+  /** The team with its domain and certificates, and its owner: all or nothing. */
+  async create(userId: string, input: CreateTeamDto): Promise<TeamDto> {
+    const fields = newTeam(input);
     return this.dataSource.transaction(async (manager) => {
-      const team = await manager.save(
-        manager.create(Team, { name: name.trim() }),
-      );
+      const team = await manager.save(manager.create(Team, fields));
       await manager.insert(Membership, {
         teamId: team.id,
         userId,
@@ -101,10 +103,7 @@ export class TeamsService {
     if (changes.baseDomain !== undefined) team.baseDomain = changes.baseDomain;
     if (changes.tls !== undefined) team.tls = changes.tls;
     if (changes.tlsEmail !== undefined) team.tlsEmail = changes.tlsEmail;
-    if (team.tls === 'letsencrypt' && !team.tlsEmail)
-      throw new BadRequestException(
-        "tlsEmail is required for Let's Encrypt certificates",
-      );
+    checkTls(team);
     await this.dataSource.manager.save(team);
     return toTeam(team, actor.role);
   }

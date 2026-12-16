@@ -13,12 +13,16 @@ import { api } from "@/lib/api/client";
 import { withArticle, type Role } from "@/lib/roles";
 import { formatDate } from "@/lib/utils";
 
-/** Creates an invite link and shows it once, since the API never returns its token again. */
-export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] }) {
+/**
+ * Creates an invite link and shows it once, since the API never returns its token
+ * again: the last one made, or with `listAll` (a new team's setup) every one made
+ * here, newest first.
+ */
+export function CreateInvite({ teamId, roles, listAll = false }: { teamId: string; roles: Role[]; listAll?: boolean }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const { pending, error, run } = useApiCall();
-  const [created, setCreated] = useState<{ link: string; role: Role; expiresAt: string }>();
+  const [created, setCreated] = useState<{ link: string; role: Role; expiresAt: string }[]>([]);
   const id = useId();
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -28,7 +32,7 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
       () => api.POST("/teams/{teamId}/invites", { params: { path: { teamId } }, body: { role } }),
       (invite) => {
         const link = `${window.location.origin}/invite/${invite.token}`;
-        setCreated({ link, role: invite.role, expiresAt: invite.expiresAt });
+        setCreated((links) => [{ link, role: invite.role, expiresAt: invite.expiresAt }, ...links]);
         router.refresh(); // lists it among the pending invites
       },
     );
@@ -57,18 +61,17 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {created && (
-        <Alert>
-          <AlertTitle>Invite link for {withArticle(created.role)}</AlertTitle>
+      {(listAll ? created : created.slice(0, 1)).map(({ link, role, expiresAt }) => (
+        <Alert key={link}>
+          <AlertTitle>Invite link for {withArticle(role)}</AlertTitle>
           <AlertDescription className="space-y-2">
             <p>
-              Copy it now: it is shown only once. It works once and expires on{" "}
-              {formatDate(created.expiresAt)}.
+              Copy it now: it is shown only once. It works once and expires on {formatDate(expiresAt)}.
             </p>
-            <CopyField key={created.link} label="Invite link" value={created.link} />
+            <CopyField label="Invite link" value={link} />
           </AlertDescription>
         </Alert>
-      )}
+      ))}
     </div>
   );
 }
