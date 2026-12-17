@@ -411,9 +411,18 @@ export class SettingsVersion {
 export const CERTIFICATE_STATES = ['none', 'issued', 'failed'] as const;
 export type CertificateState = (typeof CERTIFICATE_STATES)[number];
 
-/** What Check DNS found (decision 0009, point 9). */
+/**
+ * How Let's Encrypt checks a domain (playbook-contract.md, Domains): over
+ * HTTP, or through its zone's DNS at Cloudflare with the team's token
+ * (decision 0012, M21).
+ */
+export const CHALLENGES = ['http', 'cloudflare'] as const;
+export type Challenge = (typeof CHALLENGES)[number];
+
+/** What Check DNS found (decision 0009, point 9; decision 0012, M21). */
 export const CHECK_RESULTS = [
   'points_here',
+  'behind_cloudflare',
   'elsewhere',
   'not_found',
   'private',
@@ -427,6 +436,10 @@ export interface DomainCheck {
   addresses: string[];
   /** One plain line: what answered instead, or what went wrong. Null for `points_here` and `not_found`. */
   message: string | null;
+  /** Every address DNS gave is Cloudflare's: the domain is behind its proxy. Absent from checks stored before M21. */
+  proxied?: boolean;
+  /** With `behind_cloudflare`: what to do. Absent from checks stored before M21. */
+  hint?: string | null;
 }
 
 /**
@@ -477,6 +490,19 @@ export class Domain {
   /** certbot's first meaningful line: a failure, or a renewal that failed beside `issued`. */
   @Column({ name: 'certificate_error', type: 'text', nullable: true })
   certificateError: string | null;
+
+  /**
+   * How its certificate was proven, when certbot last got or renewed it.
+   * Null without a certificate. A `cloudflare` one is renewed by Zillsh
+   * itself, whatever the domain's challenge is now (T-104).
+   */
+  @Column({
+    name: 'certificate_challenge',
+    type: 'varchar',
+    length: 16,
+    nullable: true,
+  })
+  certificateChallenge: Challenge | null;
 
   /** The expiry `certificate_expiring` was last raised for: once per domain until it moves later. */
   @Column({ name: 'expiry_warned_for', type: 'timestamptz', nullable: true })
