@@ -1163,7 +1163,11 @@ setup_this_server() {
         grep -m 1 '\.') || die "Could not read the subnet of Zillsh's Docker network. See: docker network inspect zill-prod_default"
       where=$from
     fi
-    port=$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2; exit }')
+    # SSH's port, or 22, never a stop: sshd -T fails without /run/sshd, and an
+    # awk that quit at the first match could kill it with SIGPIPE, which
+    # pipefail made the installer's end on a server (v0.11.0).
+    [[ -d /run/sshd ]] || install -d -m 0755 /run/sshd
+    port=$(sshd -T 2>>"$LOG" | awk '$1 == "port" && !found { print $2; found = 1 }') || true
     key=$(api_cli this-server-key --user root --port "${port:-22}" \
       --host-key "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" </dev/null 2>>"$LOG") ||
       die "Could not prepare this server for Zillsh. The details are in $LOG."

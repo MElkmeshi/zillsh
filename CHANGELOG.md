@@ -6,6 +6,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Fixed
+
+- **The installer's "This server" step:** it could stop with "The installer stopped." and no reason, after Zillsh was already running, so the setup link was never printed. Reading SSH's port could fail: `sshd -T` fails without `/run/sshd`, and could be killed when the installer stopped reading its output early. The port now falls back to 22, `sshd -T`'s errors go to the installer's log, and the step goes on.
+
 ## [0.11.0] - 2026-12-17
 
 ### Changed
