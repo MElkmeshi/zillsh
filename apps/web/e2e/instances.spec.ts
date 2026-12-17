@@ -7,6 +7,7 @@ import {
   instanceStatus,
   instanceTab,
   newDeveloper,
+  newInstanceHydrated,
   onTestServer,
   sampleAddons,
   saveInstance,
@@ -266,4 +267,22 @@ test("a developer sees the instance and its repositories, but changes nothing", 
   await expect(devPage.getByRole("button", { name: "Attach repository" })).toHaveCount(0);
   await expect(devPage.getByRole("button", { name: /^(Move|Actions for) / })).toHaveCount(0);
   await other.close();
+});
+
+test("New instance keeps every letter of a name typed a key at a time", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(teamUrl);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
+  await page.getByRole("link", { name: "New instance" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
+  await newInstanceHydrated(page);
+  // As a person types: each key is an input event of its own, and the first is the
+  // form's first change, which once put Name's empty value back before Name saw it.
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await name.pressSequentially("draft");
+  await expect(name).toHaveValue("draft");
+  await expect(page.getByRole("button", { name: "Create instance" })).toBeEnabled();
+  // Creates nothing, so it can run again on the same stack.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Instances" })).toBeVisible();
 });
