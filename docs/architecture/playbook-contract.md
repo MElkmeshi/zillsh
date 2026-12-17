@@ -333,7 +333,7 @@ How it is written: `odoo.conf` holds Zillsh's lines, then `; From the instance's
 
 The list holds `zill_hostname`, the main domain, with `redirect: false`. Its order is the order of the result. Without `zill_domains`, the list is `zill_hostname` alone, serving: what a caller from before domains gets.
 
-**`zill_renew`** (`instance_deploy` and `instance_domains`): a list, which may be empty, of names in `zill_domains`. Each `http` domain gets `certbot renew --cert-name=<name> --force-renewal`, each `cloudflare` one its first certificate's command with `--force-renewal`, and a domain without a certificate its first one. Let's Encrypt allows about 5 certificates for the same name a week; its refusal becomes the domain's `error`. Ignored without `letsencrypt`.
+**`zill_renew`** (`instance_deploy` and `instance_domains`): a list, which may be empty, of names in `zill_domains`. Each gets its first certificate's command again, by its `challenge` today, with `--force-renewal`, and a domain without a certificate its first one. certbot rewrites the certificate's renewal settings from that command, so a certificate moves to the domain's current challenge: an `http` renewal of one first issued through Cloudflare's DNS puts it back on the Nginx plugin and certbot's timer. Let's Encrypt allows about 5 certificates for the same name a week; its refusal becomes the domain's `error`. Ignored without `letsencrypt`.
 
 **The site,** `zill-<id>.conf`, holds for each domain ([server-layout.md](server-layout.md#the-instances-site)):
 
@@ -344,9 +344,9 @@ The list holds `zill_hostname`, the main domain, with `redirect: false`. Its ord
 
 **Certificates,** with `zill_tls` `letsencrypt`: one per domain, certbot's, named after it.
 
-- **A domain without one** gets one with the command a deploy has always used, `certbot certonly --nginx` with `--cert-name=<domain> --domains=<domain>` and `zill_tls_email`. The site serves the domain over HTTP first, for the challenge. Every run tries again for each domain that has none. A `cloudflare` domain gets one through Cloudflare's DNS instead, below.
+- **A domain without one** gets one with the command a deploy has always used, `certbot certonly --nginx --non-interactive --agree-tos --email=<zill_tls_email> --cert-name=<domain> --domains=<domain> --deploy-hook='systemctl reload nginx'`. The site serves the domain over HTTP first, for the challenge. Every run tries again for each domain that has none. A `cloudflare` domain gets one through Cloudflare's DNS instead, below.
 - **A certbot failure never fails the run.** The domain stays on HTTP, and its result is `failed` with certbot's error.
-- **certbot renews** every `http` domain's certificate on its own timer. A `cloudflare` domain's is renewed only by `zill_renew`.
+- **certbot renews** every `http` domain's certificate on its own timer. A `cloudflare` domain's is renewed only by `zill_renew`, until an `http` renewal puts it back on the timer.
 - **Without `letsencrypt`,** nothing is asked for or renewed, the site serves every domain over HTTP, and each reports `none`. Certificates already there stay, unused.
 
 **Removed domains:** `instance_deploy` and `instance_domains` record the instance's domains in its home, `domains.txt`. A name there that `zill_domains` no longer lists is a removed domain: once the site is loaded without it, its certificate is deleted (`certbot delete`), with or without `letsencrypt`. A domain that another Zillsh site on the server names has moved to that instance, so its certificate stays. A deletion that fails doesn't fail the run: the name stays in `domains.txt`, and the next run tries again.
@@ -370,7 +370,7 @@ For a domain whose `challenge` is `cloudflare` ([decision 0012](../decisions/001
 - **Renewals:** `--no-autorenew`, since certbot's timer would have no token. The engine renews each such certificate through `zill_renew` before it expires.
 - **Without `zill_cloudflare_token`,** certbot isn't run for these domains, and the run doesn't fail: each reports `failed` (or `issued` with the error, for a renewal) with the error `No Cloudflare API token was given, and a certificate through Cloudflare's DNS needs one`.
 - **A failure** is the domain's, as for `http`: certbot's error, for example `DNS problem: NXDOMAIN looking up TXT for _acme-challenge.shop.acme.test - check that a DNS record exists for this domain`, or certbot's own line when the token can't edit the zone.
-- **The plugin** is Ubuntu's `python3-certbot-dns-cloudflare`, which `server_bootstrap` installs. A server bootstrapped before it has no plugin until it is bootstrapped again; meanwhile its `cloudflare` domains fail with certbot's error.
+- **The plugin** is Ubuntu's `python3-certbot-dns-cloudflare`, which `server_bootstrap` installs. A server bootstrapped before it gets it from the first run that needs it, before certbot: apt installs it if it is missing, refreshing its lists only when they are more than an hour old, and reports no change when it is there. If apt fails, the run goes on and certbot fails those domains with its own error.
 
 ### `instance_remove`
 
