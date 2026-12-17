@@ -168,6 +168,7 @@ describe('domains', () => {
           certificate: 'none',
           certificateExpiresAt: null,
           certificateError: null,
+          certificateChallenge: null,
           check: null,
           checkedAt: null,
           createdAt: expect.any(String),
@@ -448,6 +449,8 @@ describe('domains', () => {
       result: 'error',
       addresses: ['127.0.0.1'],
       message: expect.stringMatching(/port 80/),
+      proxied: false,
+      hint: null,
     });
     expect(
       (await list()).domains.find((d) => d.id === www.id)?.check.result,
@@ -564,6 +567,7 @@ describe('domains', () => {
       ctx.app.get(AlertsService),
       ctx.app.get(ActivityService),
       ctx.app.get(DnsResolver),
+      queue,
     );
     const now = new Date();
     let expiry = new Date(now.getTime() + 10 * DAY);
@@ -628,24 +632,26 @@ describe('domains', () => {
   });
 
   it('migrates every instance: its host name becomes its main domain', async () => {
-    expect(ctx.dataSource.migrations.slice(-4).map((m) => m.name)).toEqual([
+    expect(ctx.dataSource.migrations.slice(-5).map((m) => m.name)).toEqual([
       'Domains1797096299326',
       'DomainAlerts1797106988950',
       'InstanceSizes1797113200612',
       'BackupStorages1797252602580',
+      'Integrations1797519737908',
     ]);
     await request(ctx.http)
       .patch(`/teams/${teamId}`)
       .set('Cookie', owner)
       .send({ tls: 'letsencrypt' })
       .expect(200);
-    for (let i = 0; i < 4; i++) await ctx.dataSource.undoLastMigration();
+    for (let i = 0; i < 5; i++) await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.runMigrations();
     const rows = await ctx.dataSource.query(
-      `SELECT i.name AS instance, d.name, d.main, d.redirect, d.certificate
+      `SELECT i.name AS instance, d.name, d.main, d.redirect, d.certificate, d.certificate_challenge
        FROM instance_domains d JOIN instances i ON i.id = d.instance_id ORDER BY i.name`,
     );
     // shop has a database on Let's Encrypt, so a certificate; other has none.
+    // T-104: every certificate before it was proven over HTTP.
     expect(rows).toEqual([
       {
         instance: 'other',
@@ -653,6 +659,7 @@ describe('domains', () => {
         main: true,
         redirect: false,
         certificate: 'none',
+        certificate_challenge: null,
       },
       {
         instance: 'shop',
@@ -660,6 +667,7 @@ describe('domains', () => {
         main: true,
         redirect: false,
         certificate: 'issued',
+        certificate_challenge: 'http',
       },
     ]);
     const [{ domains_run_id }] = await ctx.dataSource.query(

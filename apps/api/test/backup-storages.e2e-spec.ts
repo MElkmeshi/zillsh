@@ -148,9 +148,12 @@ describe('backup storages', () => {
   });
 
   it('migrates the one storage a team had: "Backups", its default, holding its backups, followed by every instance', async () => {
-    expect(ctx.dataSource.migrations.at(-1)?.name).toBe(
+    // T-104's Integrations comes after it: undone and run again too.
+    expect(ctx.dataSource.migrations.slice(-2).map((m) => m.name)).toEqual([
       'BackupStorages1797252602580',
-    );
+      'Integrations1797519737908',
+    ]);
+    await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.undoLastMigration();
     // The team's storage and a backup, as T-030 stored them.
     const secret = ctx.app.get(SecretBox).encrypt(s3.secretKey);
