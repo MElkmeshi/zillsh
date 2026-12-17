@@ -3,8 +3,8 @@
 # Let's Encrypt can't check them. Installed as /usr/local/bin/certbot, ahead of the
 # real one on PATH, it issues self-signed certificates, 90 days, in certbot's layout
 # for the names on an allow list, and fails the others as Let's Encrypt fails a name
-# that isn't in DNS. It logs each certificate it makes with the challenge asked for:
-# over HTTP, or through Cloudflare's DNS. See "Fake certbot" in infra/ansible/AGENTS.md.
+# that isn't in DNS. It logs each certificate it makes with the challenge used: over
+# HTTP, or through Cloudflare's DNS. See "Fake certbot" in infra/ansible/AGENTS.md.
 #
 #   fake-certbot.sh install [<name>...]   install it, allowing these names only, with an empty log
 #   fake-certbot.sh allow [<name>...]     allow these names only (none: fail every name)
@@ -21,6 +21,10 @@
 #   certbot certonly --dns-cloudflare --dns-cloudflare-credentials <file> --cert-name=<name> [...]
 #   certbot renew --cert-name=<name> [--force-renewal]
 #   certbot delete --cert-name=<name>
+# Like certbot, it keeps each certificate's renewal settings in its renewal file:
+# certonly rewrites them from its command line (the authenticator, nginx or
+# dns-cloudflare, and its options, the deploy hook, and autorenew = False with
+# --no-autorenew), and renew reuses them.
 set -eu
 
 le=/etc/letsencrypt
@@ -50,8 +54,26 @@ check_credentials() {
     refuse "Zillsh's fake certbot: $credentials has no dns_cloudflare_api_token line"
 }
 
-# Issues a certificate for $1 if the allow list names it, else fails like certbot.
-# Logs it as $2, issued or renewed, by the challenge asked for.
+# The renewal settings certonly writes from its command line, as certbot's
+# update_configuration keeps only the options the command line set.
+settings() {
+  if [ "$challenge" = http ]; then
+    printf '%s\n' 'authenticator = nginx' 'installer = nginx'
+    [ -z "$hook" ] || printf 'renew_hook = %s\n' "$hook"
+  else
+    printf '%s\n' 'authenticator = dns-cloudflare' "dns_cloudflare_credentials = $credentials"
+  fi
+  $autorenew || echo 'autorenew = False'
+}
+
+# A renewal setting of $params, the stored ones.
+stored() {
+  printf '%s\n' "$params" | sed -n "s/^$1 = //p"
+}
+
+# Issues a certificate for $1 if the allow list names it, else fails like certbot,
+# with $params as its renewal settings. Logs it as $2, issued or renewed, by the
+# challenge used.
 issue() {
   [ "$challenge" = http ] || check_credentials
   if ! grep -qxF "$1" "$allow_list" 2>/dev/null; then
@@ -86,15 +108,19 @@ EOF
   mv "$live/cert.pem.new" "$live/cert.pem"
   cp "$live/cert.pem" "$live/chain.pem"
   cp "$live/cert.pem" "$live/fullchain.pem"
-  printf '%s\n' "# Zillsh's fake certbot, for tests" "cert = $live/cert.pem" "privkey = $live/privkey.pem" \
-    "chain = $live/chain.pem" "fullchain = $live/fullchain.pem" >"$le/renewal/$1.conf"
+  {
+    printf '%s\n' "# Zillsh's fake certbot, for tests" "cert = $live/cert.pem" "privkey = $live/privkey.pem" \
+      "chain = $live/chain.pem" "fullchain = $live/fullchain.pem" '' '[renewalparams]'
+    [ -z "$params" ] || printf '%s\n' "$params"
+  } >"$le/renewal/$1.conf"
   printf '%s %s by %s\n' "$2" "$1" "$challenge" >>"$log"
   echo 'Successfully received certificate.'
   echo "Certificate is saved at: $live/fullchain.pem"
 }
 
 if [ "$(basename "$0")" = certbot ]; then
-  command= name= domain= force=false challenge=http credentials=
+  command= name= domain= force=false challenge=http credentials= hook= autorenew=true params=
+  dns=false
   while [ $# -gt 0 ]; do
     case $1 in
       --cert-name=*) name=${1#*=} ;;
@@ -102,9 +128,12 @@ if [ "$(basename "$0")" = certbot ]; then
       --domains=* | -d=*) domain=${domain:-${1#*=}} ;;
       --domains | -d) shift; domain=${domain:-${1:-}} ;;
       --force-renewal) force=true ;;
-      --dns-cloudflare) challenge=dns-cloudflare ;;
+      --dns-cloudflare) challenge=dns-cloudflare dns=true ;;
       --dns-cloudflare-credentials=*) credentials=${1#*=} ;;
       --dns-cloudflare-credentials) shift; credentials=${1:-} ;;
+      --deploy-hook=*) hook=${1#*=} ;;
+      --deploy-hook) shift; hook=${1:-} ;;
+      --no-autorenew) autorenew=false ;;
       -*) ;;
       *) command=${command:-$1} ;;
     esac
@@ -115,6 +144,7 @@ if [ "$(basename "$0")" = certbot ]; then
   [ -n "$name" ] || { echo "Zillsh's fake certbot needs --cert-name or --domains" >&2; exit 2; }
   case $command in
     certonly)
+      params=$(settings)
       if [ ! -f "$le/renewal/$name.conf" ]; then
         echo "Requesting a certificate for $name" >&2
         issue "$name" issued
@@ -132,6 +162,10 @@ if [ "$(basename "$0")" = certbot ]; then
         echo 'Certificate not yet due for renewal'
         exit 0
       fi
+      # The stored authenticator and credentials, unless the command line names them.
+      params=$(sed -n '/^\[renewalparams\]$/,$p' "$le/renewal/$name.conf" | sed 1d)
+      $dns || [ "$(stored authenticator)" != dns-cloudflare ] || challenge=dns-cloudflare
+      credentials=${credentials:-$(stored dns_cloudflare_credentials)}
       echo "Renewing an existing certificate for $name" >&2
       issue "$name" renewed
       ;;
