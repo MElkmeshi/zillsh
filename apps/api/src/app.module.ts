@@ -13,6 +13,7 @@ import { DevtoolsModule } from './modules/devtools/devtools.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { InstancesModule } from './modules/instances/instances.module.js';
 import { IntegrationsModule } from './modules/integrations/integrations.module.js';
+import { LoginLinksModule } from './modules/login-links/login-links.module.js';
 import { MonitoringModule } from './modules/monitoring/monitoring.module.js';
 import { OverviewModule } from './modules/overview/overview.module.js';
 import { ServersModule } from './modules/servers/servers.module.js';
@@ -30,6 +31,7 @@ import { TeamsModule } from './modules/teams/teams.module.js';
     ServersModule,
     InstancesModule,
     IntegrationsModule,
+    LoginLinksModule,
     BackupsModule,
     MonitoringModule,
     ActivityModule,

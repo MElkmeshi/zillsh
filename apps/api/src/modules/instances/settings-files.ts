@@ -49,6 +49,9 @@ export const MANAGED_OPTIONS = [
   'logfile',
   'syslog',
   'pidfile',
+  // Login links (M22): the role writes them with the login lines.
+  'zillsh_login_public_key',
+  'zillsh_instance_id',
 ];
 /** Both files, in UTF-8. The playbook caps odoo.conf; requirements.txt gets the same cap here. */
 export const MAX_FILE_BYTES = 64 * 1024;

@@ -13,6 +13,7 @@ import {
 } from 'class-validator';
 import { PageQuery } from '../../common/pagination.js';
 import { ActorDto } from '../activity/dto.js';
+import { LoginLinksStateDto } from '../login-links/dto.js';
 import type { RunStatus } from '../servers/entities.js';
 import {
   CERTIFICATE_STATES,
@@ -529,6 +530,13 @@ export class InstanceDetailDto extends InstanceDto {
   managedConf: string | null;
 
   @ApiProperty({
+    type: LoginLinksStateDto,
+    description:
+      'Whether "Log in as…" can make a login link now, and if not, why (T-107)',
+  })
+  loginLinks: LoginLinksStateDto;
+
+  @ApiProperty({
     type: UpdateDto,
     nullable: true,
     description: 'The latest successful update',
@@ -956,7 +964,8 @@ export class SavedSettingsDto {
  * created the database yet; `busy`, a run is active on the instance;
  * `removing`, it is being removed; `server_not_ready`, its server is `new`
  * (its connection was edited, and it waits for a bootstrap); `stopped`
- * (T-089), the instance is stopped: start it first.
+ * (T-089), the instance is stopped: start it first; `not_ready` (T-107), a
+ * login link before odoo.conf has the login lines.
  */
 export const CONFLICT_CODES = [
   'conflict',
@@ -965,6 +974,7 @@ export const CONFLICT_CODES = [
   'removing',
   'server_not_ready',
   'stopped',
+  'not_ready',
 ] as const;
 export type ConflictCode = (typeof CONFLICT_CODES)[number];
 
@@ -980,7 +990,7 @@ export class InstanceConflictDto {
   @ApiProperty({
     enum: CONFLICT_CODES,
     description:
-      'conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed. stopped: the instance is stopped, start it first',
+      'conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed. stopped: the instance is stopped, start it first. not_ready: a login link before odoo.conf has the login lines, until the next deploy or restart',
   })
   code: ConflictCode;
 }

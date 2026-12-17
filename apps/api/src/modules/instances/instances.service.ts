@@ -10,6 +10,7 @@ import { contains, type Page, paging } from '../../common/pagination.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { Backup, BackupStorage } from '../backups/entities.js';
 import { newBackupKey, notReady, storageOf } from '../backups/stores.js';
+import { loginRefusal, odooDown } from '../login-links/rules.js';
 import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
@@ -95,6 +96,10 @@ export class InstancesService {
       : null;
     if (!instance) throw new NotFoundException('Instance not found');
     const [card] = await this.cards([instance]);
+    const refusal = loginRefusal(
+      instance,
+      await odooDown(this.dataSource.manager, instance),
+    );
     return {
       ...card,
       language: instance.language,
@@ -104,6 +109,11 @@ export class InstancesService {
       database: `zill_${instance.id}`,
       backupStorageId: instance.backupStorageId,
       managedConf: instance.managedConf,
+      loginLinks: {
+        available: refusal === null,
+        code: refusal?.code ?? null,
+        reason: refusal?.message ?? null,
+      },
       ...(await this.updates.latest(instance)),
     };
   }

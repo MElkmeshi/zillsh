@@ -22,6 +22,8 @@ export const INSTANCE_ACTIONS = [
   'mail',
   /** Save the Odoo configuration and Python requirements, production included. */
   'settings',
+  /** Log in to its Odoo as one of its users, with a login link (M22). */
+  'login',
   /** See the Odoo configuration in clear; developers see secret-looking values masked. */
   'unmasked',
 ] as const;
@@ -40,6 +42,7 @@ const TABLE: Record<InstanceAction, Rule> = {
   mail: { owner: true, admin: true, developer: true },
   settings: { owner: true, admin: true, developer: false },
   unmasked: { owner: true, admin: true, developer: false },
+  login: { owner: true, admin: true, developer: false },
 };
 
 /** Whether `role` may do `action` on an instance with this Production switch. */
