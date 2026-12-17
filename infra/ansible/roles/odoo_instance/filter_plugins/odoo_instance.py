@@ -1,15 +1,15 @@
 """Filters for the odoo_instance role: the checks of the lists and texts that
 instance_deploy, instance_configure and instance_domains take from the engine
-(zill_repositories, zill_odoo_conf, zill_requirements, zill_domains and
-zill_renew), the lines read from those texts, and each domain's certificate as
-the playbooks report it.
+(zill_repositories, zill_odoo_conf, zill_requirements, zill_domains,
+zill_renew and zill_cloudflare_token), the lines read from those texts, and each
+domain's certificate as the playbooks report it.
 
 Each *_problems filter returns its problems as messages for the user; none
 means the value may be used. Messages name positions, lines and keys, never a
-value: an odoo.conf value or a requirement line may hold a credential, and a
-deploy key always is one. Domain names are no secret, so messages name them.
-The rules are those of docs/architecture/playbook-contract.md, and the api
-checks them first.
+value: an odoo.conf value or a requirement line may hold a credential, and
+deploy keys and Cloudflare tokens always are. Domain names are no secret, so
+messages name them. The rules are those of
+docs/architecture/playbook-contract.md, and the api checks them first.
 
 Values arrive tagged !unsafe (the engine tags the whole vars.json mapping), so
 Ansible never renders them; these filters only read them.
@@ -77,13 +77,22 @@ MAX_REQUIREMENTS = 100
 # hyphens; no wildcards, which Let's Encrypt's HTTP check cannot prove.
 HOST_NAME = re.compile(r"(?=.{1,253}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 MAX_DOMAINS = 20
+# How Let's Encrypt checks a domain: over HTTP (certbot's Nginx plugin), or through
+# its zone's DNS at Cloudflare (certbot's dns-cloudflare plugin, with zill_cloudflare_token).
+CHALLENGES = ("http", "cloudflare")
+# A Cloudflare API token: printable ASCII without spaces, so it stays one line of
+# certbot's credentials file.
+CLOUDFLARE_TOKEN = re.compile(r"[\x21-\x7e]+")
+NO_CLOUDFLARE_TOKEN = "No Cloudflare API token was given, and a certificate through Cloudflare's DNS needs one"
 # openssl x509 -noout -enddate -dateopt iso_8601: notAfter=2027-03-12 10:00:00Z
 NOT_AFTER = re.compile(r"notAfter=(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})Z")
-# certbot's lines that say what it is doing, not what went wrong.
+# certbot's lines that say what it is doing, not what went wrong. When a DNS plugin's
+# cleanup fails too, certbot says so first ("Encountered exception during recovery")
+# and prints the error itself after.
 CERTBOT_NOISE = re.compile(
     r"(Saving debug log|Requesting a certificate|Renewing an existing certificate|Processing |Simulating"
     r"|Account registered|Certbot failed to authenticate|An unexpected error occurred|Some challenges have failed"
-    r"|Ask for help|Hint:|Domain:|Type:|- - -|Plugins selected)"
+    r"|Ask for help|Hint:|Domain:|Type:|- - -|Plugins selected|Encountered exception during recovery)"
 )
 CERTBOT_RENEW_FAILED = re.compile(r"Failed to renew certificate \S+ with error: (.+)")
 
@@ -244,8 +253,9 @@ def requirement_lines(text):
 
 def domain_problems(domains, hostname):
     """zill_domains: none, for zill_hostname alone, or a list of at most 20
-    {name, redirect}, each name a lowercase host name once, holding
-    zill_hostname with redirect false."""
+    {name, redirect, challenge}, each name a lowercase host name once, holding
+    zill_hostname with redirect false. challenge is optional: http, the
+    default, or cloudflare."""
     name = "zill_domains"
     if domains is None:
         return []
@@ -273,6 +283,8 @@ def domain_problems(domains, hostname):
         seen.setdefault(domain["name"], position)
         if domain["name"] == hostname and domain["redirect"]:
             problems.append(where + ": the main domain, zill_hostname, always serves Odoo, so redirect must be false")
+        if domain.get("challenge", "http") not in CHALLENGES:
+            problems.append(where + ": challenge must be http or cloudflare")
     if hostname not in seen:
         problems.append(name + " must hold zill_hostname, the main domain")
     return _capped(name, problems)
@@ -296,6 +308,16 @@ def renew_problems(renew, domains):
         elif domain not in names:
             problems.append("%s (%s) is not one of the instance's domains" % (where, domain))
     return _capped(name, problems)
+
+
+def cloudflare_token_problems(token):
+    """zill_cloudflare_token: none or empty for no token, else printable
+    characters without spaces. A secret: no message holds it."""
+    if token is None or token == "":
+        return []
+    if not isinstance(token, str) or not CLOUDFLARE_TOKEN.fullmatch(token):
+        return ["zill_cloudflare_token must be a Cloudflare API token: printable characters without spaces"]
+    return []
 
 
 def certificate_expiry(results):
@@ -331,14 +353,16 @@ def certbot_error(result):
     return "certbot exited with code %s" % result.get("rc")
 
 
-def domain_results(domains, tls, certificates, attempts=()):
+def domain_results(domains, tls, certificates, attempts=(), without_token=()):
     """Each domain's certificate, as the playbooks report it in domains:
     issued, with its expiry; failed, with certbot's error; or none. error is
     set on an issued certificate too when its renewal failed: the previous
     certificate stays. Without Let's Encrypt, every domain reports none.
     attempts are the results of the certbot commands this run looped over
-    domain names (certonly, renew)."""
-    errors = {}
+    domain names (certonly, renew). without_token names the cloudflare
+    domains this run would have asked for or renewed, had it a Cloudflare
+    token."""
+    errors = {name: NO_CLOUDFLARE_TOKEN for name in without_token}
     for attempt in attempts:
         if "rc" not in attempt:  # skipped
             continue
@@ -373,6 +397,7 @@ class FilterModule:
             "odoo_instance_requirement_lines": requirement_lines,
             "odoo_instance_domain_problems": domain_problems,
             "odoo_instance_renew_problems": renew_problems,
+            "odoo_instance_cloudflare_token_problems": cloudflare_token_problems,
             "odoo_instance_certificate_expiry": certificate_expiry,
             "odoo_instance_domain_results": domain_results,
         }
