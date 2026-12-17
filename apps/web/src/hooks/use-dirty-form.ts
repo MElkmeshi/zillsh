@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 
 /** A form's fields as text, to compare with what they were. */
 function snapshot(form: HTMLFormElement) {
@@ -14,6 +14,13 @@ function snapshot(form: HTMLFormElement) {
  *
  * It listens to the form's native input and change events rather than React's
  * onChange, which skips a value React saw before, as after `reset()`.
+ *
+ * Its listener sets `dirty` in a transition. It runs on the <form>, before
+ * React's own onChange, which React handles at its root: an urgent update there
+ * would render in the microtask between the two, while a controlled field's
+ * state still holds its old value, and put that value back in the field before
+ * its onChange reads it. New instance's Name lost its first letter that way. A
+ * transition renders after the event, once onChange has run.
  */
 export function useDirtyForm() {
   const formRef = useRef<HTMLFormElement>(null);
@@ -24,7 +31,7 @@ export function useDirtyForm() {
     const form = formRef.current;
     if (!form) return;
     initial.current = snapshot(form);
-    const check = () => setDirty(snapshot(form) !== initial.current);
+    const check = () => startTransition(() => setDirty(snapshot(form) !== initial.current));
     form.addEventListener("input", check);
     form.addEventListener("change", check);
     return () => {
