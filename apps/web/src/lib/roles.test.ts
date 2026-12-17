@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   canBackUp,
   canChangeSettings,
+  canLogInAs,
   canManageInstances,
   canManageIntegrations,
   canManageStorages,
@@ -46,4 +47,8 @@ test("backup storages: owners and admins add, change and remove them, and pick a
 
 test("integrations: owners and admins see, add, test and remove the team's tokens; developers see nothing of them", () => {
   expect(who(canManageIntegrations)).toEqual(["owner", "admin"]);
+});
+
+test("logging in to Odoo as one of an instance's users: owners and admins, production included", () => {
+  expect(who(canLogInAs)).toEqual(["owner", "admin"]);
 });

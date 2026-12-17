@@ -237,7 +237,7 @@ test("Stop asks first: shop is Stopped, with a band, what is refused says why, i
   await expect(band).toBeVisible();
   const updateNow = page.locator("[data-page-actions]").getByRole("button", { name: "Update now" });
   await expect(updateNow).toBeDisabled();
-  await expect(updateNow).toHaveAttribute("title", "Start the instance first");
+  await expect(updateNow).toHaveAccessibleDescription("Start the instance first");
   await page.getByRole("button", { name: "More actions" }).click();
   const restart = page.getByRole("menuitem", { name: "Restart" });
   await expect(restart).toHaveAttribute("data-disabled", "");

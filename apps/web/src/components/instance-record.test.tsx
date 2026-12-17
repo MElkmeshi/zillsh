@@ -50,6 +50,7 @@ const instance: components["schemas"]["InstanceDetailDto"] = {
   database: "zill_k3x9m2pa",
   backupStorageId: null,
   managedConf: null,
+  loginLinks: { available: true, code: null, reason: null },
   currentUpdate: null,
   latestUpdate: null,
 };
@@ -136,7 +137,7 @@ test("the page header: crumbs without the team, the name with its pills, Update 
   const actions = Array.from(header.querySelectorAll("[data-page-actions] > *")).map(
     (node) => node.getAttribute("aria-label") ?? node.textContent,
   );
-  expect(actions).toEqual(["Update now", "Open Odoo", "More actions"]);
+  expect(actions).toEqual(["Update now", "Log in as…", "Open Odoo", "More actions"]);
   expect(header.querySelector("[data-primary-action]")?.getAttribute("href")).toBe("http://shop.zill.test");
   expect(screen.getByText("The tab")).toBeDefined();
 
@@ -158,8 +159,34 @@ test("an admin on production can't remove it; a developer gets Open Odoo only", 
 
   renderRecord("developer");
   expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Log in as…" })).toBeNull();
   expect(screen.getByRole("link", { name: "Open Odoo" })).toBeDefined();
   expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+});
+
+test("Log in as…, for owners and admins: it opens the dialog, which reads the users", async () => {
+  get.mockReturnValue(new Promise(() => {}));
+  renderRecord("admin", { production: true });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in as…" })));
+  const dialog = screen.getByRole("dialog", { name: "Log in to shop as…" });
+  expect(within(dialog).getByRole("status").textContent).toBe("Reading the users…");
+  expect(get).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/odoo-users", {
+    params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
+  });
+});
+
+test("Log in as… is disabled with the API's reason until the instance can make a link", () => {
+  renderRecord("owner", {
+    loginLinks: { available: false, code: "not_ready", reason: "Available after the instance's next deploy or restart" },
+  });
+  const logIn = screen.getByRole("button", { name: "Log in as…" });
+  expect(logIn.getAttribute("aria-disabled")).toBe("true");
+  expect(document.getElementById(logIn.getAttribute("aria-describedby")!)!.textContent).toBe(
+    "Available after the instance's next deploy or restart",
+  );
+  fireEvent.click(logIn);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(get).not.toHaveBeenCalled();
 });
 
 test("Back up now queues a backup and says so", async () => {
@@ -382,8 +409,8 @@ test("a stopped instance: its status, a banner with Start, Start in the menu at 
   expect(within(header).getByText("Stopped")).toBeDefined();
   const band = screen.getByRole("region", { name: "shop is stopped" });
   expect(band.textContent).toContain("Odoo and its scheduled actions are off until it starts");
-  expect(screen.getByRole("button", { name: "Update now" })).toHaveProperty("disabled", true);
-  expect(screen.getByRole("button", { name: "Update now" }).getAttribute("title")).toBe("Start the instance first");
+  expect(screen.getByRole("button", { name: "Update now" }).getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getByRole("button", { name: "Update now" }).getAttribute("aria-describedby")).not.toBeNull();
 
   expect(await openMenu()).toEqual([
     "RestartStart the instance first",
@@ -420,10 +447,10 @@ test.each([
   [
     "owner",
     false,
-    "Update now, Open Odoo, Restart, Stop…, Copy database from…, Back up now, Open shell, Remove instance…",
+    "Update now, Log in as…, Open Odoo, Restart, Stop…, Copy database from…, Back up now, Open shell, Remove instance…",
   ],
-  ["owner", true, "Update now, Open Odoo, Restart, Stop…, Back up now, Open shell, Remove instance…"],
-  ["admin", true, "Update now, Open Odoo, Restart, Stop…, Back up now, Open shell"],
+  ["owner", true, "Update now, Log in as…, Open Odoo, Restart, Stop…, Back up now, Open shell, Remove instance…"],
+  ["admin", true, "Update now, Log in as…, Open Odoo, Restart, Stop…, Back up now, Open shell"],
   ["developer", false, "Open Odoo, Open shell"],
   ["developer", true, "Open Odoo"],
 ] as const)("the command menu's actions for an %s (production: %s): its header's, for the role, and Open shell", (role, production, offered) => {

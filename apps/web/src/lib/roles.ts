@@ -72,6 +72,14 @@ export function canOpenShell(me: Role, production: boolean): boolean {
   return me !== "developer" || !production;
 }
 
+/**
+ * Whether `me` may log in to an instance's Odoo as one of its users, production
+ * included (T-107's `rolesFor('login')`). Activity records each login.
+ */
+export function canLogInAs(me: Role): boolean {
+  return me !== "developer";
+}
+
 /** Whether `me` may see the team's destinations: names, types, URL hints, events and last results (M14). */
 export function canSeeDestinations(me: Role): boolean {
   return me !== "developer";

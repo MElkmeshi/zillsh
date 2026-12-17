@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   instanceStatus,
   longestRemoval,
@@ -525,5 +525,107 @@ test("New instance's Domain filled from its name, the 58px top bar, and the remo
     await shootBoth(page, "remove-dialog-longest", 390);
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
+  });
+});
+
+// T-108's: "Log in as…" on shop's page header; its dialog with shop's users (admin, the demo
+// data's second user and its portal user); reading the users, a failed read, and a thousand
+// users with long names (those three answered in the browser); each in light and dark at 1440
+// and 768. Then at 390 the header's "⋯" with Log in as… first, and the dialog; and watch's
+// disabled button with its reason, reached by the keyboard. Nothing changes. Run on its own:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-108 e2e npx playwright test --project screenshots --no-deps -g "Log in as"
+test("Log in as… on shop's header, and its dialog: read, reading, failed and a thousand users", async ({ page }) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  test.setTimeout(10 * 60_000);
+  const shop = sharedInstance("shop");
+  const usersPath = "**/api/teams/*/instances/*/odoo-users";
+  const header = page.locator("[data-page-header]:visible");
+  const dialog = page.getByRole("dialog", { name: "Log in to shop as…" });
+  const openDialog = async () => {
+    await header.getByRole("button", { name: "Log in as…" }).click();
+    await expect(dialog).toBeVisible();
+  };
+  const closeDialog = async () => {
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  };
+  const long = "Maximilian Alexander von Hohenzollern-Sigmaringen de la Fuente y Arrabal";
+  const many = Array.from({ length: 1000 }, (_, index) => ({
+    login: index === 0 ? "admin" : index % 5 === 1 ? `${long.toLowerCase().replaceAll(" ", ".")}.${index}@customer-portal.example.com` : `user${index}`,
+    name: index === 0 ? "Mitchell Admin" : index % 5 === 1 ? `${long} ${index}` : `User ${String(index).padStart(4, "0")}`,
+    kind: index > 600 ? "portal" : "internal",
+  }));
+
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await test.step(`the header with Log in as…, at ${width}`, async () => {
+      await openPage(page, shop.path);
+      await expect(header.getByRole("button", { name: "Log in as…" })).toBeEnabled();
+      await shootBoth(page, "login-as-header", width);
+    });
+
+    await test.step(`the dialog with shop's users, at ${width}`, async () => {
+      await openDialog();
+      await expect(dialog.getByRole("option", { name: /Joel Willis/ })).toBeVisible({ timeout: 60_000 });
+      await shootBoth(page, "login-as-dialog", width);
+      await closeDialog();
+    });
+
+    await test.step(`reading the users, at ${width}`, async () => {
+      const held: Route[] = [];
+      await page.route(usersPath, (route) => void held.push(route));
+      await openDialog();
+      await expect(dialog.getByRole("status")).toHaveText("Reading the users…");
+      await shootBoth(page, "login-as-reading", width);
+      await closeDialog();
+      await page.unroute(usersPath);
+      for (const route of held) await route.abort().catch(() => {});
+    });
+
+    await test.step(`a failed read, at ${width}`, async () => {
+      await page.route(usersPath, (route) =>
+        route.fulfill({ status: 503, json: { statusCode: 503, message: "The server did not answer within 15 seconds" } }),
+      );
+      await openDialog();
+      await expect(dialog.getByRole("alert")).toContainText("The server did not answer within 15 seconds");
+      await shootBoth(page, "login-as-failed", width);
+      await closeDialog();
+      await page.unroute(usersPath);
+    });
+
+    await test.step(`a thousand users, more in the database, at ${width}`, async () => {
+      await page.route(usersPath, (route) => route.fulfill({ json: { users: many, truncated: true } }));
+      await openDialog();
+      await expect(dialog.getByText(/It has more than 1,000 active users/)).toBeVisible();
+      await shootBoth(page, "login-as-many", width);
+      await closeDialog();
+      await page.unroute(usersPath);
+    });
+  }
+
+  await test.step("at 390: Log in as… first in the header's ⋯, then the dialog", async () => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await openPage(page, shop.path);
+    await header.getByRole("button", { name: "More actions" }).click();
+    await expect(page.getByRole("menuitem").first()).toHaveText("Log in as…");
+    await shootBoth(page, "login-as-phone-menu", 390);
+    await page.getByRole("menuitem", { name: "Log in as…" }).click();
+    await expect(dialog.getByRole("option", { name: /Joel Willis/ })).toBeVisible({ timeout: 60_000 });
+    await shootBoth(page, "login-as-dialog", 390);
+    await closeDialog();
+  });
+
+  await test.step("watch, which can't make a link yet: the reason, reached by the keyboard, at 1440", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 }); // first: teamPath uses the sidebar's team switcher
+    const watch = await firstRowLink(page, `${await teamPath(page, "Watch")}/instances`);
+    await openPage(page, watch);
+    await header.getByRole("button", { name: "Update now" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toBeVisible();
+    await shootBoth(page, "login-as-disabled", 1440);
   });
 });
