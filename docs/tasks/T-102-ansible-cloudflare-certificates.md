@@ -2,7 +2,7 @@
 id: T-102
 title: Certificates through Cloudflare's DNS
 area: ansible
-status: todo
+status: in_progress
 depends_on: []
 ---
 
