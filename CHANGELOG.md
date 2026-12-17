@@ -10,6 +10,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 - **Faster installs and updates with Docker (M27):** a release now comes with prebuilt images for amd64 and arm64 on Docker Hub, `zillsh/api` and `zillsh/web`, which GitHub Actions builds when the release is tagged. The installer and the dashboard's updater download them instead of compiling Zillsh on the server, which took several minutes and much memory on a small one. If the download fails, they build as before. Without Docker, nothing changes.
 
+### Fixed
+
+- **New instance's name:** the first letter typed into Name was lost; it only turned on Create instance. Every letter now stays.
+
 ## [0.10.0] - 2026-12-16
 
 ### Added
