@@ -6,6 +6,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-17
+
 ### Changed
 
 - **New instance's Domain fills itself from the name,** as `<name>.<base domain>`, in place of the "Host name" line. Change it to use another domain; emptied, it follows the name again.
