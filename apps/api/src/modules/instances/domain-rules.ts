@@ -1,5 +1,6 @@
 // The rules of an instance's domains that need no database (decision 0009).
 // Each returns a message to show, or the change to make.
+import type { Challenge } from './entities.js';
 import { defaultHostname } from './rules.js';
 
 /** At most this many domains per instance, the main one included. */
@@ -66,17 +67,31 @@ export const ownDomain = (
     ? null
     : mainDomain;
 
-/** zill_hostname and zill_domains for a playbook: the main domain is always in the list, serving. */
+/**
+ * zill_hostname and zill_domains for a playbook: the main domain is always in
+ * the list, serving. With `challenges` (domains runs and updates), each item
+ * has its `challenge`, `http` when not given; without, none, which is `http`.
+ */
 export function domainsVars(
   hostname: string,
   domains: { name: string; main: boolean; redirect: boolean }[],
+  challenges?: Record<string, Challenge>,
 ) {
   const main = domains.find((d) => d.main)?.name ?? hostname;
-  const list = domains.map((d) => ({
-    name: d.name,
-    redirect: d.name === main ? false : d.redirect,
-  }));
+  const list: { name: string; redirect: boolean; challenge?: Challenge }[] =
+    domains.map((d) => ({
+      name: d.name,
+      redirect: d.name === main ? false : d.redirect,
+    }));
   if (!list.some((d) => d.name === main))
     list.unshift({ name: main, redirect: false });
+  if (challenges)
+    for (const d of list) d.challenge = challenges[d.name] ?? 'http';
   return { zill_hostname: main, zill_domains: list };
 }
+
+/** The names domainsVars lists: the main domain first when it isn't among them. */
+export const domainNames = (
+  hostname: string,
+  domains: { name: string; main: boolean; redirect: boolean }[],
+) => domainsVars(hostname, domains).zill_domains.map((d) => d.name);
