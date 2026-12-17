@@ -50,6 +50,26 @@ import { readWebhook, verifySignature } from './webhook.js';
 
 export const INSTANCE_ID = /^[a-z0-9]{8}$/;
 
+/** UpdatesService.active, for callers without the service: the daily renewals (T-104). */
+export async function runsOn(
+  manager: EntityManager,
+  instance: Pick<Instance, 'id' | 'status'>,
+): Promise<boolean> {
+  if (['creating', 'updating', 'removing'].includes(instance.status))
+    return true;
+  const [row] = (await manager.query(
+    `SELECT 1 FROM runs r WHERE r.status IN ('queued', 'running') AND r.id IN (
+       SELECT run_id FROM updates WHERE instance_id = $1
+       UNION ALL SELECT run_id FROM settings_versions WHERE instance_id = $1
+       UNION ALL SELECT run_id FROM backups WHERE instance_id = $1
+       UNION ALL SELECT restart_run_id FROM instances WHERE id = $1
+       UNION ALL SELECT domains_run_id FROM instances WHERE id = $1)
+     LIMIT 1`,
+    [instance.id],
+  )) as unknown[];
+  return row !== undefined;
+}
+
 export interface UpdateRequest {
   trigger: UpdateTrigger;
   upgrade: Upgrade;
@@ -122,20 +142,8 @@ export class UpdatesService {
    * removal running (its status). Settings changes, restarts and domain
    * changes wait for none of them.
    */
-  async active(manager: EntityManager, instance: Instance): Promise<boolean> {
-    if (['creating', 'updating', 'removing'].includes(instance.status))
-      return true;
-    const [row] = (await manager.query(
-      `SELECT 1 FROM runs r WHERE r.status IN ('queued', 'running') AND r.id IN (
-         SELECT run_id FROM updates WHERE instance_id = $1
-         UNION ALL SELECT run_id FROM settings_versions WHERE instance_id = $1
-         UNION ALL SELECT run_id FROM backups WHERE instance_id = $1
-         UNION ALL SELECT restart_run_id FROM instances WHERE id = $1
-         UNION ALL SELECT domains_run_id FROM instances WHERE id = $1)
-       LIMIT 1`,
-      [instance.id],
-    )) as unknown[];
-    return row !== undefined;
+  active(manager: EntityManager, instance: Instance): Promise<boolean> {
+    return runsOn(manager, instance);
   }
 
   /**
