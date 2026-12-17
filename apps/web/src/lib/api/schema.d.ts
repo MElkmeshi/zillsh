@@ -1012,6 +1012,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/instances/{instanceId}/odoo-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LoginLinksController_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/login-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LoginLinksController_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/instances/{instanceId}/log": {
         parameters: {
             query?: never;
@@ -1485,7 +1517,7 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             /** @description Short, built from names every member sees */
             message: string;
             /** @description A dashboard path */
@@ -2026,6 +2058,20 @@ export interface components {
              */
             demo: boolean;
         };
+        LoginLinksStateDto: {
+            /** @description Whether a login link can be made now. Whatever the role: only owners and admins may make one */
+            available: boolean;
+            /**
+             * @description Why not, as POST …/login-links answers 409; null when available. removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready (odoo.conf hasn't the login lines yet: after the instance's next deploy or restart)
+             * @enum {string|null}
+             */
+            code: "removing" | "no_database" | "stopped" | "busy" | "not_ready" | null;
+            /**
+             * @description The sentence to show; null when available
+             * @example Available after the instance's next deploy or restart
+             */
+            reason: string | null;
+        };
         UpdateRepositoryDto: {
             /** @example r4n8q2xd */
             id: string;
@@ -2155,6 +2201,8 @@ export interface components {
             backupStorageId: string | null;
             /** @description Zillsh's lines of odoo.conf, the database manager password masked, as the last successful run reported them */
             managedConf: string | null;
+            /** @description Whether "Log in as…" can make a login link now, and if not, why (T-107) */
+            loginLinks: components["schemas"]["LoginLinksStateDto"];
             /** @description The latest successful update */
             currentUpdate: components["schemas"]["UpdateDto"] | null;
             /** @description The latest update, whatever its status: a failed one leaves a running instance running */
@@ -2228,10 +2276,10 @@ export interface components {
             /** @example Something is running on this instance: save once it finishes */
             message: string;
             /**
-             * @description conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed. stopped: the instance is stopped, start it first
+             * @description conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed. stopped: the instance is stopped, start it first. not_ready: a login link before odoo.conf has the login lines, until the next deploy or restart
              * @enum {string}
              */
-            code: "conflict" | "no_database" | "busy" | "removing" | "server_not_ready" | "stopped";
+            code: "conflict" | "no_database" | "busy" | "removing" | "server_not_ready" | "stopped" | "not_ready";
         };
         InstanceSizeDto: {
             /**
@@ -2761,6 +2809,42 @@ export interface components {
              * @description The update the push queued or joined; null when ignored
              */
             updateId: string | null;
+        };
+        OdooUserDto: {
+            /**
+             * @description Exactly as the database holds it: any text, to show as text and send back as it is
+             * @example admin
+             */
+            login: string;
+            /**
+             * @description The partner's name
+             * @example Mitchell Admin
+             */
+            name: string;
+            /**
+             * @description internal: an Odoo user (base.group_user). portal: any other active user that is not public, portal users in practice
+             * @enum {string}
+             */
+            kind: "internal" | "portal";
+        };
+        OdooUsersDto: {
+            /** @description The database's active users, without the public and system users: admin first (else the user created as admin), then by name. The first is the default */
+            users: components["schemas"]["OdooUserDto"][];
+            /** @description True when the database has more than 1000 such users: the first 1000 are listed, admin and internal users before portal ones */
+            truncated: boolean;
+        };
+        NewLoginLinkDto: {
+            /** @description One of the logins GET …/odoo-users lists, exactly */
+            login: string;
+        };
+        LoginLinkDto: {
+            /**
+             * @description Open it in a new tab at once: it logs in once, within 60 seconds. On the instance's main domain, https once its certificate is issued. A secret until used: never log it or keep it
+             * @example https://shop.acme.test/zillsh/login?token=eyJpIjoiazN4OW0ycGEiLCJk….H8awSuYk…
+             */
+            url: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         LogDto: {
             /** @description Oldest first, as journalctl prints them (short-iso) */
@@ -3952,7 +4036,7 @@ export interface operations {
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
                 /** @description One kind (`update.failed`) or a group, the part before the dot (`update`) */
-                kind?: "update" | "instance" | "repository" | "settings" | "domains" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+                kind?: "update" | "instance" | "repository" | "settings" | "domains" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
@@ -6569,6 +6653,123 @@ export interface operations {
             };
             /** @description X-Hub-Signature-256 is missing or is not the body's HMAC with the repository's secret */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LoginLinksController_users: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The database's active users, read now over SSH as the instance's own user, also while it is stopped. Owners and admins, production included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OdooUsersDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or no such instance */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code removing: it is being removed. no_database: no update has created its database yet. Without a code: its server has no trusted host key yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+            /** @description The users couldn't be read: the server didn't answer within 15 seconds, couldn't be reached, or psql failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LoginLinksController_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLoginLinkDto"];
+            };
+        };
+        responses: {
+            /** @description A signed one-time link that logs you in to Odoo as that user, valid 60 seconds. The login is checked against the active users now. Activity records instance.logged_in: "<your name> logged in to <instance> as <login>". Owners and admins, production included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginLinkDto"];
+                };
+            };
+            /** @description No active user of the instance has that login (the public and system users included), or it is too long for a link */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or no such instance */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready ("Available after the instance's next deploy or restart"). In that order, as the instance's loginLinks says. Without a code: its server has no trusted host key yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+            /** @description The users couldn't be read: the server didn't answer within 15 seconds, couldn't be reached, or psql failed */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
