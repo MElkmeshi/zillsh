@@ -80,10 +80,25 @@
       failed_when: false
       notify: Reload Nginx
 
-    # The site names the same files, so Nginx is reloaded for the new certificate.
+    # The first certificate's command with --force-renewal, not certbot renew: certbot
+    # rewrites the renewal settings from the command line, so a certificate first issued
+    # through Cloudflare's DNS goes back to the Nginx plugin and certbot's timer (no
+    # autorenew = False left). certbot renew would reuse the stored DNS plugin and a
+    # credentials file that is gone. The site names the same files, so Nginx is reloaded
+    # for the new certificate.
     - name: Renew the certificates asked for
       ansible.builtin.command:
-        argv: [certbot, renew, --non-interactive, "--cert-name={{ item }}", --force-renewal]
+        argv:
+          - certbot
+          - certonly
+          - --nginx
+          - --non-interactive
+          - --agree-tos
+          - --email={{ zill_tls_email }}
+          - --cert-name={{ item }}
+          - --domains={{ item }}
+          - --deploy-hook=systemctl reload nginx
+          - --force-renewal
       loop: "{{ odoo_instance_http_to_renew }}"
       register: odoo_instance_certbot_renew
       changed_when: odoo_instance_certbot_renew.rc == 0
