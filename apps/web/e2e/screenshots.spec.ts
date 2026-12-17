@@ -620,8 +620,8 @@ test("Log in as… on shop's header, and its dialog: read, reading, failed and a
   });
 
   await test.step("watch, which can't make a link yet: the reason, reached by the keyboard, at 1440", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 }); // first: teamPath uses the sidebar's team switcher
     const watch = await firstRowLink(page, `${await teamPath(page, "Watch")}/instances`);
-    await page.setViewportSize({ width: 1440, height: 900 });
     await openPage(page, watch);
     await header.getByRole("button", { name: "Update now" }).focus();
     await page.keyboard.press("Tab");
