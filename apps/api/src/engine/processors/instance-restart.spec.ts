@@ -1,6 +1,7 @@
 import type { DataSource } from 'typeorm';
 import type { ActivityService } from '../../modules/activity/activity.service.js';
 import { Instance } from '../../modules/instances/entities.js';
+import type { LoginKeys } from '../../modules/login-links/login-keys.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
 import { Team } from '../../modules/teams/entities.js';
@@ -9,6 +10,12 @@ import type { PlaybookOutcome, PlaybookRuns } from './playbook-runs.js';
 
 // instance.restart without a server: the playbook run is a stub, so this checks
 // what the job passes to instance_configure and what it records.
+const LOGIN_KEY = 'A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=';
+/** What a run reported of odoo.conf: Zillsh's lines and login_ready. */
+const RECORD_CONF = expect.stringMatching(
+  /^UPDATE instances SET managed_conf = coalesce\(\$2, managed_conf\),\s+login_ready = coalesce\(\$3, login_ready\) WHERE id = \$1$/,
+);
+
 describe('InstanceConfigure.restart', () => {
   const box = new SecretBox(Buffer.alloc(32, 7));
   let instance: Record<string, unknown>;
@@ -39,6 +46,7 @@ describe('InstanceConfigure.restart', () => {
       unreachable: false,
       result: {
         odoo_conf_managed: 'db_name = shop0001',
+        login_ready: true,
         domains: [
           {
             name: 'shop.zill.test',
@@ -122,6 +130,7 @@ describe('InstanceConfigure.restart', () => {
       runs as unknown as PlaybookRuns,
       box,
       activity as unknown as ActivityService,
+      { publicKey: () => Promise.resolve(LOGIN_KEY) } as unknown as LoginKeys,
     );
   });
 
@@ -144,6 +153,8 @@ describe('InstanceConfigure.restart', () => {
       // smtp_* stays out while mail is caught, as for any run.
       zill_odoo_conf: 'workers = 2\n',
       zill_requirements: 'tabulate==0.9.0\n',
+      // Every restart passes Zillsh's login key (M22).
+      zill_login_public_key: LOGIN_KEY,
     });
     expect(runs.finish).toHaveBeenCalledWith('run-1', outcome);
     // Only the issued certificate is recorded.
@@ -157,10 +168,12 @@ describe('InstanceConfigure.restart', () => {
       kind: 'domains',
       id: 'shop0001',
     });
-    expect(query).toHaveBeenCalledWith(
-      'UPDATE instances SET managed_conf = $2 WHERE id = $1',
-      ['shop0001', 'db_name = shop0001'],
-    );
+    // Its odoo.conf has the login lines now.
+    expect(query).toHaveBeenCalledWith(RECORD_CONF, [
+      'shop0001',
+      'db_name = shop0001',
+      true,
+    ]);
     expect(activity.changed).toHaveBeenCalledWith('team-1', {
       kind: 'instance',
       id: 'shop0001',
@@ -176,12 +189,33 @@ describe('InstanceConfigure.restart', () => {
     });
   });
 
-  it('records instance.restart_failed when the run fails, and keeps the managed lines', async () => {
+  it('stores login_ready false when the run reports it false or not at all', async () => {
+    for (const reported of [false, undefined]) {
+      query.mockClear();
+      outcome = {
+        ok: true,
+        unreachable: false,
+        result: {
+          odoo_conf_managed: 'db_name = shop0001',
+          login_ready: reported,
+        },
+      };
+      await job.restart({ instanceId: 'shop0001', runId: 'run-1' });
+      expect(query).toHaveBeenCalledWith(RECORD_CONF, [
+        'shop0001',
+        'db_name = shop0001',
+        false,
+      ]);
+    }
+  });
+
+  it('records instance.restart_failed when the run fails, and keeps the managed lines and login_ready', async () => {
     outcome = { ok: false, unreachable: false };
     await job.restart({ instanceId: 'shop0001', runId: 'run-1' });
 
+    // The playbook put the previous odoo.conf back: what Zillsh knew of it holds.
     expect(query).not.toHaveBeenCalledWith(
-      'UPDATE instances SET managed_conf = $2 WHERE id = $1',
+      expect.stringContaining('UPDATE instances'),
       expect.anything(),
     );
     expect(activity.record).toHaveBeenCalledWith(

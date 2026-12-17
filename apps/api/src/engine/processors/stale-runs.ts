@@ -16,10 +16,12 @@ const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
  * An instance an interrupted update was creating is `failed`; one it was
  * updating is `running` again.
  * An instance whose removal was interrupted is `failed`, so it can be removed
- * again. Queued runs are left alone, because their jobs survive in Redis and
- * will run. Then no update whose run ended keeps a creation's admin password,
- * no settings version whose run ended stays pending, and no server folder
- * storage whose run ended stays setting up or removing (T-093).
+ * again. Either has no login links until a deploy or restart succeeds (M22):
+ * odoo.conf may have changed without Odoo answering. Queued runs are left
+ * alone, because their jobs survive in Redis and will run. Then no update
+ * whose run ended keeps a creation's admin password, no settings version
+ * whose run ended stays pending, and no server folder storage whose run
+ * ended stays setting up or removing (T-093).
  */
 // ponytail: assumes one engine process. With several, a starting process
 // would fail runs another one is still executing; track the owner first.
@@ -54,14 +56,15 @@ export class StaleRuns implements OnApplicationBootstrap {
         );
         await manager.query(
           `UPDATE instances i
-           SET status = CASE WHEN i.current_update_id IS NULL THEN 'failed' ELSE 'running' END
+           SET status = CASE WHEN i.current_update_id IS NULL THEN 'failed' ELSE 'running' END,
+             login_ready = false
            FROM updates u
            WHERE u.run_id = ANY($1) AND u.instance_id = i.id
              AND i.status IN ('creating', 'updating')`,
           [rows.map((row) => row.id)],
         );
         await manager.query(
-          `UPDATE instances SET status = 'failed'
+          `UPDATE instances SET status = 'failed', login_ready = false
            WHERE status = 'removing' AND removal_run_id = ANY($1)`,
           [rows.map((row) => row.id)],
         );

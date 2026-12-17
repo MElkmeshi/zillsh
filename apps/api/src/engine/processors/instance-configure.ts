@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { ActivityService } from '../../modules/activity/activity.service.js';
 import { domainsVars } from '../../modules/instances/domain-rules.js';
 import {
@@ -18,6 +18,8 @@ import {
   runTexts,
 } from '../../modules/instances/settings-store.js';
 import { instanceLink } from '../../modules/instances/views.js';
+import { LoginKeys } from '../../modules/login-links/login-keys.js';
+import { loginReadyAfter } from '../../modules/login-links/rules.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
 import { Team } from '../../modules/teams/entities.js';
@@ -35,7 +37,9 @@ const OTHER: Record<SettingsKind, SettingsKind> = {
  * requirements.txt with instance_configure, the other file as applied. The
  * version becomes applied only if the run succeeds; a failed run leaves the
  * applied file current, as the playbook puts the server back to it. It also
- * restarts an instance with its files as they are (instance.restart).
+ * restarts an instance with its files as they are (instance.restart). Both
+ * pass Zillsh's login key and store whether odoo.conf got the login lines
+ * (M22); a failed run leaves that as it was, with the previous odoo.conf.
  */
 @Injectable()
 export class InstanceConfigure {
@@ -44,6 +48,7 @@ export class InstanceConfigure {
     private readonly runs: PlaybookRuns,
     private readonly secrets: SecretBox,
     private readonly activity: ActivityService,
+    private readonly loginKeys: LoginKeys,
   ) {}
 
   async run({ versionId, runId }: InstanceConfigureJob): Promise<void> {
@@ -110,6 +115,7 @@ export class InstanceConfigure {
         typeof managed === 'string' ? managed : null,
         null,
         claimed,
+        loginReadyAfter('instance_configure', outcome),
       );
       return;
     }
@@ -174,6 +180,7 @@ export class InstanceConfigure {
       typeof managed === 'string' ? managed : null,
       outcome.ok,
       claimed,
+      loginReadyAfter('instance_configure', outcome),
     );
   }
 
@@ -191,8 +198,8 @@ export class InstanceConfigure {
     });
   }
 
-  /** instance_configure's variables: the instance, its domains, and the two files' texts. */
-  private vars(
+  /** instance_configure's variables: the instance, its domains, the two files' texts and the login key. */
+  private async vars(
     instance: Instance,
     team: Team,
     versions: Record<SettingsKind, SettingsVersion | null>,
@@ -210,21 +217,40 @@ export class InstanceConfigure {
       // Production sends real mail; every other instance's is caught.
       zill_mail_catcher: mailCatcher,
       ...runTexts(versions, this.secrets, mailCatcher),
+      // Without it the run takes the login lines away (M22).
+      zill_login_public_key: await this.loginKeys.publicKey(),
     };
   }
 
-  /** After a restart's run: Zillsh's lines of odoo.conf as it reported them, then open pages and the team hear. */
+  /** Zillsh's lines of odoo.conf and login_ready as a run reported them; null leaves either as it is. */
+  private async recordConf(
+    db: Pick<EntityManager, 'query'>,
+    instanceId: string,
+    managedConf: string | null,
+    loginReady: boolean | null,
+  ) {
+    if (managedConf === null && loginReady === null) return;
+    await db.query(
+      `UPDATE instances SET managed_conf = coalesce($2, managed_conf),
+         login_ready = coalesce($3, login_ready) WHERE id = $1`,
+      [instanceId, managedConf, loginReady],
+    );
+  }
+
+  /** After a restart's run: what it reported of odoo.conf, then open pages and the team hear. */
   private async restarted(
     instance: Instance,
     managedConf: string | null,
     ok: boolean,
     { actorId }: { actorId: string | null },
+    loginReady: boolean | null = null,
   ) {
-    if (managedConf !== null)
-      await this.dataSource.query(
-        'UPDATE instances SET managed_conf = $2 WHERE id = $1',
-        [instance.id, managedConf],
-      );
+    await this.recordConf(
+      this.dataSource,
+      instance.id,
+      managedConf,
+      loginReady,
+    );
     const { teamId } = instance;
     await this.activity.changed(teamId, { kind: 'instance', id: instance.id });
     await this.activity.record({
@@ -248,6 +274,7 @@ export class InstanceConfigure {
     managedConf: string | null,
     error: string | null,
     { actorId }: { actorId: string | null },
+    loginReady: boolean | null = null,
   ) {
     const ok = error === null;
     await this.dataSource.transaction(async (manager) => {
@@ -256,11 +283,7 @@ export class InstanceConfigure {
          WHERE id = $1 AND status = 'pending'`,
         [version.id, ok ? 'applied' : 'failed', error],
       );
-      if (managedConf !== null)
-        await manager.query(
-          'UPDATE instances SET managed_conf = $2 WHERE id = $1',
-          [instance.id, managedConf],
-        );
+      await this.recordConf(manager, instance.id, managedConf, loginReady);
     });
     const { teamId } = instance;
     await this.activity.changed(teamId, {
