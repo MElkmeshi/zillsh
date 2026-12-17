@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   createInstance,
   instanceCurl,
   instanceStatus,
   instanceTab,
+  longestRemoval,
   odooError,
   onTestServer,
   sharedInstance,
@@ -251,6 +252,50 @@ test("Stop asks first: shop is Stopped, with a band, what is refused says why, i
   await instanceStatus(page, "Running", 5);
   await expect(band).toHaveCount(0);
   await expect.poll(() => statusOf(url, "/web/login"), { timeout: 2 * 60_000, intervals: [2_000] }).toBe("200");
+});
+
+/**
+ * What sticks out of `dialog`: any element shown past its left or right edge, or
+ * the dialog past the window's, and any button or the dialog whose content is
+ * wider than itself. Visually hidden inputs (1px) are left out.
+ */
+function overflowing(dialog: Locator) {
+  return dialog.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const describe = (child: Element) =>
+      `<${child.tagName.toLowerCase()}> ${(child.getAttribute("aria-label") ?? child.textContent ?? "").trim().slice(0, 60)}`;
+    const outside = [element, ...element.querySelectorAll("*")].filter((child) => {
+      const { left, right, width, height } = child.getBoundingClientRect();
+      if (width <= 1 || height <= 1) return false;
+      return child === element ? left < 0 || right > window.innerWidth : left < box.left - 0.5 || right > box.right + 0.5;
+    });
+    const spilling = [element, ...element.querySelectorAll("button")].filter(
+      (child) => child.scrollWidth > child.clientWidth + 1,
+    );
+    return [...outside.map((child) => `past the edge: ${describe(child)}`), ...spilling.map((child) => `wider inside: ${describe(child)}`)];
+  });
+}
+
+test("the removal dialog keeps its longest label inside it, 512px wide at 1440 and 320px at 390", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(shop().path);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Remove instance…" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Remove shop?" });
+  const confirm = await longestRemoval(dialog, "shop");
+  for (const [width, dialogWidth] of [
+    [1440, 512],
+    [390, 320],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await dialog.boundingBox())?.width, { message: `at ${width}px` }).toBeCloseTo(dialogWidth, 0);
+    expect(await overflowing(dialog), `at ${width}px, nothing sticks out of the dialog`).toEqual([]);
+    // The label wraps: its button is taller than one 36px line.
+    expect((await confirm.boundingBox())!.height, `at ${width}px`).toBeGreaterThan(36);
+  }
+  // Nothing is removed: the later projects use shop.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test("a removal with its boxes: shop's defaults, then scratch backed up and removed, its database and filestore kept where the toast and Activity say", async ({

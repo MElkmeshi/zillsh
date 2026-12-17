@@ -51,8 +51,11 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         data-size={size}
+        // Zillsh (T-120): one column never wider than the dialog, so a long button
+        // label can't widen it and carry the content past its edge; and the default
+        // width without a data-size selector, which outranked a className's `sm:max-w-*`.
         className={cn(
-          "group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border bg-popover p-6 text-sm text-popover-foreground shadow-popover duration-100 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full max-w-xs grid-cols-1 -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border bg-popover p-6 text-sm text-popover-foreground shadow-popover duration-100 outline-none sm:max-w-sm data-[size=sm]:sm:max-w-xs data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
@@ -84,8 +87,10 @@ function AlertDialogFooter({
   return (
     <div
       data-slot="alert-dialog-footer"
+      // Zillsh (T-120): a long label wraps inside its button, which grows taller
+      // rather than wider than the dialog.
       className={cn(
-        "flex flex-col-reverse gap-2 pt-1 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end",
+        "flex flex-col-reverse gap-2 pt-1 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:items-center sm:justify-end *:data-[slot=button]:h-auto *:data-[slot=button]:min-h-9 *:data-[slot=button]:shrink *:data-[slot=button]:py-1.5 *:data-[slot=button]:text-center *:data-[slot=button]:text-balance *:data-[slot=button]:whitespace-normal",
         className
       )}
       {...props}

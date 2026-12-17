@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { teamUrl } from "./test-user";
 
 /** Runs T-018's fixture script: publish, authorize '<key>', commit ['<message>'] or branch <name>. */
@@ -185,6 +185,24 @@ export async function createInstance(
   await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
   const path = new URL(page.url()).pathname;
   return { name, id: path.split("/").pop()!, path, hostname: `${name}.zill.test`, adminPassword };
+}
+
+/**
+ * In an instance's open removal dialog: ticks the boxes for its longest label, both
+ * kept and its backups deleted, which a final backup excludes. Returns that button.
+ */
+export async function longestRemoval(dialog: Locator, name: string) {
+  const finalBackup = dialog.getByRole("checkbox", { name: "Take a final backup first" });
+  if ((await finalBackup.getAttribute("aria-checked")) === "true") await finalBackup.click();
+  for (const box of ["Keep the database", "Keep the filestore", "Delete its backups"]) {
+    await dialog.getByRole("checkbox", { name: box }).click();
+  }
+  const confirm = dialog.getByRole("button", {
+    name: `Remove ${name}, keep its database and filestore, delete its backups`,
+    exact: true,
+  });
+  await expect(confirm).toBeVisible();
+  return confirm;
 }
 
 /** On an instance's record: waits for its status pill to read `status`. */
