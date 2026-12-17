@@ -18,7 +18,7 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore:
-        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|instance-tools|overview|layout|about|screenshots|command-menu)\.spec\.ts/,
+        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|integrations|instance-tools|overview|layout|about|screenshots|command-menu)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -104,14 +104,24 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["settings"],
     },
-    // After "domains": shop's Database tab and log viewer, Stop and Start on shop, and
+    // After "domains", whose Let's Encrypt and fake certbot it uses: it adds Ops' Cloudflare
+    // token, gets a domain in its zone its certificate through Cloudflare's DNS, and removes
+    // the token, while no other playbook runs on the test server. It leaves shop with a fifth
+    // domain, shop.cf.zill.test, "via Cloudflare DNS" (e2e/integrations.spec.ts).
+    {
+      name: "integrations",
+      testMatch: /integrations\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["domains"],
+    },
+    // After "integrations": shop's Database tab and log viewer, Stop and Start on shop, and
     // a removal with its boxes on a new instance, while no other playbook runs on the
     // test server (e2e/instance-tools.spec.ts). It leaves shop running.
     {
       name: "tools",
       testMatch: /instance-tools\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["domains"],
+      dependencies: ["integrations"],
     },
     // Last of all: walks every page, on the servers, instance, updates, backups,
     // settings versions, domains and activity the projects before it leave; and reads

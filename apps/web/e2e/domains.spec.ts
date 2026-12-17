@@ -7,9 +7,9 @@ import { instanceTab, newDeveloper, sharedInstance } from "./helpers";
 // T-083's fake certbot on the test server, which issues certificates for the names on
 // its allow list and fails the others as Let's Encrypt fails a name not in DNS.
 //
-// It leaves shop with four domains, for the layout and screenshots projects:
-// shop.zill.test the main one, www.shop.zill.test serving, old.shop.zill.test
-// redirecting, and shop.example.test, whose certificate failed.
+// It leaves shop with four domains, for the projects after it: shop.zill.test the
+// main one, www.shop.zill.test serving, old.shop.zill.test redirecting, and
+// shop.example.test, whose certificate failed. e2e/integrations.spec.ts adds a fifth.
 
 test.describe.configure({ mode: "serial" });
 
