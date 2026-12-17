@@ -26,7 +26,7 @@ No user on the server may be named `zill`: that user's private group would be th
 | Python for Odoo | `/opt/zill/python/`, installed by `uv` as root: one interpreter per Python version the supported Odoo versions need (3.10 for 16.0 and 17.0, 3.12 for 18.0 and 19.0). Readable by everyone, writable by root only. No system Python is used for Odoo |
 | Build packages | From Ubuntu: a compiler and the headers Odoo's Python requirements build against (libpq, LDAP, SASL, XML and image libraries), `git`, `acl`, and fonts for PDF reports |
 | wkhtmltopdf | Package `wkhtmltox` 0.12.6.1-3 with patched Qt, the jammy build from the wkhtmltopdf packaging releases, on 24.04 and 26.04 alike: `/usr/local/bin/wkhtmltopdf` |
-| certbot | From the Ubuntu package, with its Nginx plugin |
+| certbot | From the Ubuntu package, with its Nginx plugin and its Cloudflare DNS plugin (`python3-certbot-dns-cloudflare`) |
 | rclone | Package `rclone` 1.76.0, the official build from rclone's GitHub releases: `/usr/bin/rclone`. See [Backups](#backups) |
 | Instance unit template | `/etc/systemd/system/zill-odoo@.service`, see [The unit template](#the-unit-template) |
 | Mail catcher | Mailpit, `/opt/zill/mailpit/<version>/mailpit`, run by `zill-mailpit.service` as a dynamic user (open decision 11). SMTP on 127.0.0.1:1025, its API and web UI on 127.0.0.1:8025. Any SMTP user name is accepted and becomes the message's tag. Messages in `/var/lib/zill-mailpit/`, the newest 500 kept |
@@ -90,7 +90,8 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 | Postgres role | `zill_<id>` |
 | Database | `zill_<id>`. Created with only `base` installed, see [The database](#the-database) |
 | Nginx vhost | `/etc/nginx/sites-available/zill-<id>.conf`, linked into `sites-enabled`: server blocks for each of the instance's domains, see [The instance's site](#the-instances-site) |
-| Certificates, with Let's Encrypt | One per domain: `/etc/letsencrypt/live/<domain>/`, certbot's certificate named after the domain, renewed by certbot's timer |
+| Certificates, with Let's Encrypt | One per domain: `/etc/letsencrypt/live/<domain>/`, certbot's certificate named after the domain, renewed by certbot's timer, except a domain proven through Cloudflare's DNS: issued with `--no-autorenew` and renewed by Zillsh (playbook contract, [Through Cloudflare's DNS](playbook-contract.md#through-cloudflares-dns)), until its domain goes back to HTTP: that renewal puts it back on the timer. Each certificate's renewal settings are certbot's, in `/etc/letsencrypt/renewal/<domain>.conf` |
+| Cloudflare token, while certbot uses it | `/run/zill-cloudflare.<random>/cloudflare.ini`: root's, mode 0600 in a 0700 folder, in memory, holding `dns_cloudflare_api_token`, only during a run that gets or renews a certificate through Cloudflare's DNS, removed when its certbot commands end. A run that is killed cannot remove it: the next such run on the server more than a day later does, or a restart |
 | The instance's domains | `/opt/zill/instances/<id>/domains.txt`, owned by root, mode 0644: one domain per line, as the last deploy or domains run applied them. The next run deletes the certificates of the domains it no longer lists |
 | Ports | One HTTP port and one gevent port, chosen by the API, listening on 127.0.0.1 only. Threaded Odoo (`workers = 0`, the default) leaves the gevent port unused; prefork Odoo (`workers` above 0, from the instance's settings) serves websockets on it (open decision 19) |
 | Logs | journald: `journalctl -u zill-odoo@<id>` |

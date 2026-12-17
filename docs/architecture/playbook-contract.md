@@ -72,7 +72,7 @@ A mirror that can't serve a file fails the run at that download, as GitHub would
 
 ### `server_bootstrap`
 
-Turns a fresh Ubuntu 24.04 or 26.04 server into a Zillsh-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
+Turns a fresh Ubuntu 24.04 or 26.04 server into a Zillsh-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot with its Nginx and Cloudflare DNS plugins, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
 It also installs rclone, which copies backups between the server and a backup storage, S3-compatible or SFTP.
 Nginx gets two files of Zillsh's own: the default HTTPS site `zill-default.conf`, which refuses the handshake for a name no site claims, and `conf.d/zill-server-names.conf`, whose server-name hash sizes hold up to 20 domains per instance of up to 253 characters ([server-layout.md](server-layout.md#nginxs-own-files)).
 
@@ -120,8 +120,9 @@ Variables. Every one is required unless the table says otherwise; variables of t
 | `zill_mail_catcher` | `true` | `true` off production: Odoo sends its mail to the server's Mailpit, tagged `zill_<id>`. `false` for production: Odoo's own outgoing mail settings apply |
 | `zill_odoo_conf` | `"workers = 2\n"` | The instance's own `odoo.conf` lines, as text, `""` for none; see [The instance's settings](#the-instances-settings) |
 | `zill_requirements` | `"phonenumbers==8.13.40\n"` | The instance's own Python requirements, as text, `""` for none; see [The instance's settings](#the-instances-settings) |
-| `zill_domains` | `[{"name": "acme.zill.test", "redirect": false}]` | Optional: the instance's domains, `zill_hostname` among them. Without it, `zill_hostname` alone. See [Domains](#domains) |
+| `zill_domains` | `[{"name": "acme.zill.test", "redirect": false}]` | Optional: the instance's domains, `zill_hostname` among them, each with its challenge. Without it, `zill_hostname` alone. See [Domains](#domains) |
 | `zill_renew` | `["www.acme.test"]` | Optional: domains whose certificate to renew now. See [Domains](#domains) |
+| `zill_cloudflare_token` | | Optional: a Cloudflare API token that can edit the DNS of the zones of the domains whose `challenge` is `cloudflare`. Needed only for those, with `letsencrypt`. Secret: `no_log`, on the server only while certbot uses it, never in the result. See [Through Cloudflare's DNS](#through-cloudflares-dns) |
 
 **`zill_repositories`:** a list, which may be empty, of objects with these text fields, all required:
 
@@ -156,7 +157,7 @@ What it does, in order:
 7. **Repositories no longer listed:** their checkouts and keys are deleted, after `odoo.conf` stops naming them. Their modules stay installed in the database. So do the `repo/` and `.ssh/deploy_key` of the layout before M12.
 8. **Database and upgrade,** with the instance stopped, as above.
 9. **Start:** the unit is restarted, and the deploy waits until `/web/login` answers on the HTTP port (up to 3 minutes), and with `workers` above 0 until the gevent port listens. If it never does, the deploy fails with Odoo's last 40 log lines.
-10. **Domains,** as a domains run applies them ([Domains](#domains)): with `letsencrypt`, a certificate for each domain that has none, and a renewal for each in `zill_renew`; the Nginx site; the certificates of domains the instance no longer has, deleted. A certificate that fails never fails the deploy: its domain is served over HTTP, and `domains` reports the error.
+10. **Domains,** as a domains run applies them ([Domains](#domains)): with `letsencrypt`, a certificate for each domain that has none, and a renewal for each in `zill_renew`, over HTTP or through Cloudflare's DNS by each domain's `challenge`; the Nginx site; the certificates of domains the instance no longer has, deleted. A certificate that fails never fails the deploy: its domain is served over HTTP, and `domains` reports the error.
 
 Result:
 
@@ -180,7 +181,7 @@ Each object of `repositories`:
 | `modules` | `["zill_sample"]`: the modules found in the repository, sorted |
 | `requirements` | `"tabulate==0.9.0"`: the repository's `requirements.txt` as text, its first 64 KB, without its final line break. `""` when it has none. Read as the instance user, so the text is the repository's to choose: show it as text, never as markup |
 
-A wrong deploy key fails at "Check every repository could be read", naming the repository's URL, before anything changes; the key never appears in the output. Neither does `zill_admin_password`.
+A wrong deploy key fails at "Check every repository could be read", naming the repository's URL, before anything changes; the key never appears in the output. Neither does `zill_admin_password`, nor `zill_cloudflare_token`.
 
 ### `instance_configure`
 
@@ -192,7 +193,7 @@ Variables:
 |---|---|
 | `zill_instance_id`, `zill_odoo_version`, `zill_http_port`, `zill_gevent_port`, `zill_hostname`, `zill_tls`, `zill_mail_catcher` | As for `instance_deploy`, with the instance's current values |
 | `zill_odoo_conf`, `zill_requirements` | Required, as for `instance_deploy`. See [The instance's settings](#the-instances-settings) |
-| `zill_domains` | Optional, as for `instance_deploy`: the site serves these domains. Pass the instance's current list, or the site loses the others. See [Domains](#domains) |
+| `zill_domains` | Optional, as for `instance_deploy`: the site serves these domains. Pass the instance's current list, or the site loses the others. Each domain's `challenge` is checked, then unused. See [Domains](#domains) |
 
 What it does:
 
@@ -222,6 +223,7 @@ Variables:
 | `zill_instance_id`, `zill_http_port`, `zill_gevent_port`, `zill_hostname`, `zill_tls`, `zill_tls_email` | As for `instance_deploy`, with the instance's current values |
 | `zill_domains` | Optional, as for `instance_deploy`. Without it, `zill_hostname` alone |
 | `zill_renew` | Optional: the domains whose certificate to renew now |
+| `zill_cloudflare_token` | Optional, as for `instance_deploy`: needed only when a domain's `challenge` is `cloudflare` |
 
 What it does:
 
@@ -249,7 +251,7 @@ Variables, those of `instance_domains` without the certificate ones:
 | `zill_instance_id`, `zill_http_port`, `zill_gevent_port`, `zill_hostname`, `zill_tls` | As for `instance_deploy`, with the instance's current values |
 | `zill_domains` | Optional, as for `instance_deploy`: the site answers these domains. Pass the instance's current list, or the site loses the others |
 
-`zill_tls_email` and `zill_renew` aren't needed: neither playbook asks for, renews or deletes a certificate, nor writes `domains.txt`. Passed anyway, they change nothing; `zill_renew` is still checked.
+`zill_tls_email`, `zill_renew` and `zill_cloudflare_token` aren't needed: neither playbook asks for, renews or deletes a certificate, nor writes `domains.txt`. Passed anyway, they change nothing; `zill_renew` and `zill_cloudflare_token` are still checked, and so is each domain's `challenge`.
 
 What it does:
 
@@ -319,7 +321,7 @@ How it is written: `odoo.conf` holds Zillsh's lines, then `; From the instance's
 
 ### Domains
 
-`instance_deploy`, `instance_configure` and `instance_domains` take the instance's domains, check them before anything changes, and fail with a message that names each problem (the first 10, then how many more), for example `zill_domains item 2 (www.acme.test): its name is the name of item 1`. The rules are in `roles/odoo_instance/filter_plugins/odoo_instance.py`, `domain_problems` and `renew_problems`.
+`instance_deploy`, `instance_configure` and `instance_domains` take the instance's domains, check them before anything changes, and fail with a message that names each problem (the first 10, then how many more), for example `zill_domains item 2 (www.acme.test): its name is the name of item 1`. The rules are in `roles/odoo_instance/filter_plugins/odoo_instance.py`, `domain_problems`, `renew_problems` and `cloudflare_token_problems`.
 
 **`zill_domains`:** a list of at most 20 objects:
 
@@ -327,10 +329,11 @@ How it is written: `odoo.conf` holds Zillsh's lines, then `; From the instance's
 |---|---|---|
 | `name` | `"www.acme.test"` | A lowercase host name, by `zill_hostname`'s rule, so no wildcard. Once in the list |
 | `redirect` | `false` | `false`: the domain serves Odoo. `true`: it sends a 301 to the main domain, with the same path |
+| `challenge` | `"http"` | Optional. How Let's Encrypt checks the domain: `http`, the default, over HTTP; `cloudflare`, through its zone's DNS at Cloudflare, with `zill_cloudflare_token`. See [Through Cloudflare's DNS](#through-cloudflares-dns) |
 
 The list holds `zill_hostname`, the main domain, with `redirect: false`. Its order is the order of the result. Without `zill_domains`, the list is `zill_hostname` alone, serving: what a caller from before domains gets.
 
-**`zill_renew`** (`instance_deploy` and `instance_domains`): a list, which may be empty, of names in `zill_domains`. Each gets `certbot renew --cert-name=<name> --force-renewal`, or its first certificate when it has none. Let's Encrypt allows about 5 certificates for the same name a week; its refusal becomes the domain's `error`. Ignored without `letsencrypt`.
+**`zill_renew`** (`instance_deploy` and `instance_domains`): a list, which may be empty, of names in `zill_domains`. Each gets its first certificate's command again, by its `challenge` today, with `--force-renewal`, and a domain without a certificate its first one. certbot rewrites the certificate's renewal settings from that command, so a certificate moves to the domain's current challenge: an `http` renewal of one first issued through Cloudflare's DNS puts it back on the Nginx plugin and certbot's timer. Let's Encrypt allows about 5 certificates for the same name a week; its refusal becomes the domain's `error`. Ignored without `letsencrypt`.
 
 **The site,** `zill-<id>.conf`, holds for each domain ([server-layout.md](server-layout.md#the-instances-site)):
 
@@ -341,9 +344,9 @@ The list holds `zill_hostname`, the main domain, with `redirect: false`. Its ord
 
 **Certificates,** with `zill_tls` `letsencrypt`: one per domain, certbot's, named after it.
 
-- **A domain without one** gets one with the command a deploy has always used, `certbot certonly --nginx` with `--cert-name=<domain> --domains=<domain>` and `zill_tls_email`. The site serves the domain over HTTP first, for the challenge. Every run tries again for each domain that has none.
+- **A domain without one** gets one with the command a deploy has always used, `certbot certonly --nginx --non-interactive --agree-tos --email=<zill_tls_email> --cert-name=<domain> --domains=<domain> --deploy-hook='systemctl reload nginx'`. The site serves the domain over HTTP first, for the challenge. Every run tries again for each domain that has none. A `cloudflare` domain gets one through Cloudflare's DNS instead, below.
 - **A certbot failure never fails the run.** The domain stays on HTTP, and its result is `failed` with certbot's error.
-- **certbot renews** every certificate on its own timer.
+- **certbot renews** every `http` domain's certificate on its own timer. A `cloudflare` domain's is renewed only by `zill_renew`, until an `http` renewal puts it back on the timer.
 - **Without `letsencrypt`,** nothing is asked for or renewed, the site serves every domain over HTTP, and each reports `none`. Certificates already there stay, unused.
 
 **Removed domains:** `instance_deploy` and `instance_domains` record the instance's domains in its home, `domains.txt`. A name there that `zill_domains` no longer lists is a removed domain: once the site is loaded without it, its certificate is deleted (`certbot delete`), with or without `letsencrypt`. A domain that another Zillsh site on the server names has moved to that instance, so its certificate stays. A deletion that fails doesn't fail the run: the name stays in `domains.txt`, and the next run tries again.
@@ -356,6 +359,18 @@ The list holds `zill_hostname`, the main domain, with `redirect: false`. Its ord
 | `certificate` | `"issued"`, `"failed"` or `"none"` | `issued`: the domain has a certificate and is served over HTTPS. `failed`: this run asked for one and certbot failed. `none`: no certificate, and none asked for: always without `letsencrypt`, and from `instance_configure` |
 | `expires_at` | `"2027-03-12T10:00:00Z"` | The certificate's expiry, ISO 8601 in UTC, read with `openssl x509 -enddate`. `null` without a certificate |
 | `error` | `"DNS problem: NXDOMAIN looking up A for shop.acme.test - check that a DNS record exists for this domain"` | certbot's first meaningful line when this run's certbot failed for the domain: the Certificate Authority's `Detail`, else why a renewal failed, else the first line that isn't certbot saying what it does. `null` otherwise. Also set beside `issued` when a renewal failed: the previous certificate stays |
+
+#### Through Cloudflare's DNS
+
+For a domain whose `challenge` is `cloudflare` ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md), M21). Let's Encrypt checks a TXT record that certbot's `dns-cloudflare` plugin adds to the domain's zone through Cloudflare's API, so it works with Cloudflare's proxy on, and the site need not answer for the domain first.
+
+- **The token** reaches the server only for the run's certbot commands, and only when a `cloudflare` domain needs a certificate or a renewal: a root-only file in memory, `/run/zill-cloudflare.<random>/cloudflare.ini` (0600, in a 0700 folder; [server-layout.md](server-layout.md)), holding `dns_cloudflare_api_token = <token>`. It is removed when those commands end, whatever happened, and is never in the log. `zill_cloudflare_token` must be printable characters without spaces, as Cloudflare's tokens are; `""` is the same as none.
+- **The command,** per domain: `certbot certonly --dns-cloudflare --dns-cloudflare-credentials <file> --no-autorenew --non-interactive --agree-tos --email=<zill_tls_email> --cert-name=<domain> -d <domain>`, and `--force-renewal` when `zill_renew` names a domain that has a certificate. A certificate first issued over HTTP moves to Cloudflare's DNS at that renewal.
+- **The certificate** is in certbot's usual place, `/etc/letsencrypt/live/<domain>/`, so the site is the same as for an `http` domain.
+- **Renewals:** `--no-autorenew`, since certbot's timer would have no token. The engine renews each such certificate through `zill_renew` before it expires.
+- **Without `zill_cloudflare_token`,** certbot isn't run for these domains, and the run doesn't fail: each reports `failed` (or `issued` with the error, for a renewal) with the error `No Cloudflare API token was given, and a certificate through Cloudflare's DNS needs one`.
+- **A failure** is the domain's, as for `http`: certbot's error, for example `DNS problem: NXDOMAIN looking up TXT for _acme-challenge.shop.acme.test - check that a DNS record exists for this domain`, or certbot's own line when the token can't edit the zone.
+- **The plugin** is Ubuntu's `python3-certbot-dns-cloudflare`, which `server_bootstrap` installs. A server bootstrapped before it gets it from the first run that needs it, before certbot: apt installs it if it is missing, refreshing its lists only when they are more than an hour old, and reports no change when it is there. If apt fails, the run goes on and certbot fails those domains with its own error.
 
 ### `instance_remove`
 

@@ -1,0 +1,78 @@
+# Gets and renews the certificates of the domains whose challenge is cloudflare, for
+# domains.yml: odoo_instance_cloudflare_to_get, the domains without one, and
+# odoo_instance_cloudflare_to_renew. certbot's dns-cloudflare plugin proves each domain
+# with a TXT record it adds to the domain's zone through Cloudflare's API, so it works
+# behind Cloudflare's proxy, and the site need not answer first.
+#
+# zill_cloudflare_token reaches the server only for these commands: a root-only file
+# in memory, removed whatever happens. So certbot's timer could not renew these
+# certificates; they are issued with --no-autorenew, and a renewal is this same
+# command with --force-renewal, which also moves a certificate first issued over HTTP
+# to Cloudflare's DNS. Without a token nothing is asked for, and domains.yml reports
+# each of these domains as failed.
+#
+# The folder and the file are gone when the run ends, so the server hasn't changed:
+# they report no change, and a run whose certificate keeps failing changes nothing.
+- name: Use the Cloudflare token for certbot
+  when: zill_cloudflare_token | default('', true) | length > 0
+  block:
+    # The bootstrap installs it (odoo_deps); a server bootstrapped before T-102 gets it
+    # here. Lists less than an hour old are used as they are, as the bootstrap does, and
+    # an installed plugin is no change. A failure doesn't fail the run: certbot then
+    # fails each of these domains with its own error.
+    - name: Install certbot's Cloudflare DNS plugin if the server lacks it
+      ansible.builtin.apt:
+        name: python3-certbot-dns-cloudflare
+        state: present
+        cache_valid_time: 3600
+      failed_when: false
+
+    # A run that is killed cannot remove its token; no run lasts a day.
+    - name: Remove Cloudflare tokens that killed runs left behind
+      ansible.builtin.command:
+        argv: [find, /run, -maxdepth, 1, -name, zill-cloudflare.*, -mmin, "+1440", -print, -exec, rm, -rf, "{}", +]
+      register: odoo_instance_cloudflare_stale
+      changed_when: odoo_instance_cloudflare_stale.stdout | length > 0
+
+    # /run is in memory, so the token never reaches the disk. The folder is root's
+    # alone (0700) and its file 0600.
+    - name: Create a private folder for the Cloudflare token
+      ansible.builtin.tempfile:
+        state: directory
+        path: /run
+        prefix: zill-cloudflare.
+      register: odoo_instance_cloudflare_folder
+      changed_when: false
+
+    - name: Write the Cloudflare token for certbot
+      ansible.builtin.template:
+        src: cloudflare.ini.j2
+        dest: "{{ odoo_instance_cloudflare_folder.path }}/cloudflare.ini"
+        owner: root
+        group: root
+        mode: "0600"
+      changed_when: false
+      no_log: true
+
+    # The site names the same files, so Nginx is reloaded for a new certificate.
+    - name: Ask Let's Encrypt for each certificate through Cloudflare's DNS
+      ansible.builtin.command:
+        argv: >-
+          {{ ['certbot', 'certonly', '--dns-cloudflare',
+              '--dns-cloudflare-credentials', odoo_instance_cloudflare_folder.path ~ '/cloudflare.ini',
+              '--no-autorenew', '--non-interactive', '--agree-tos', '--email=' ~ zill_tls_email,
+              '--cert-name=' ~ item, '-d', item]
+             + (['--force-renewal'] if item in odoo_instance_cloudflare_to_renew else []) }}
+      loop: "{{ odoo_instance_cloudflare_to_get + odoo_instance_cloudflare_to_renew }}"
+      register: odoo_instance_certbot_cloudflare
+      changed_when: odoo_instance_certbot_cloudflare.rc == 0
+      failed_when: false
+      notify: Reload Nginx
+
+  always:
+    - name: Remove the Cloudflare token
+      when: odoo_instance_cloudflare_folder.path is defined
+      ansible.builtin.file:
+        path: "{{ odoo_instance_cloudflare_folder.path }}"
+        state: absent
+      changed_when: false

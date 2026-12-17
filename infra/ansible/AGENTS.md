@@ -54,7 +54,8 @@ infra/ansible/
 │  ├─ mailcatcher/       Mailpit on 127.0.0.1, tagging mail with the SMTP user
 │  ├─ odoo_source/       the shared Odoo source of a version, cloned by its first deploy
 │  ├─ odoo_instance/     one instance: deploy (tasks/main.yml, its repositories in tasks/repositories.yml), configure
-│  │                     (tasks/configure.yml), domains (tasks/domains.yml, shared with the deploy; tasks/domains_run.yml),
+│  │                     (tasks/configure.yml), domains (tasks/domains.yml, shared with the deploy, certificates through
+│  │                     Cloudflare's DNS in tasks/cloudflare.yml; tasks/domains_run.yml),
 │  │                     stop and start (tasks/stop_run.yml, tasks/start_run.yml, the site in tasks/site.yml, the page in
 │  │                     files/zillsh-stopped.html) and remove (tasks/remove.yml); the checks of the engine's lists and
 │  │                     texts, and each domain's result, in filter_plugins/odoo_instance.py
@@ -118,18 +119,25 @@ The test server's `zill.test` names resolve nowhere, so Let's Encrypt can't chec
 
 | Call | Does |
 |---|---|
-| `fake-certbot.sh install [<name>...]` | Installs the fake, allowing only these names (none: every name fails) |
-| `fake-certbot.sh allow [<name>...]` | Replaces the allow list, `/etc/zillsh-test/certbot-allow`, with these names |
-| `fake-certbot.sh uninstall` | Removes the fake and its allow list: the real certbot is back. Certificates it issued stay |
+| `fake-certbot.sh install [<name>...]` | Installs the fake, allowing only these names (none: every name fails), with an empty log |
+| `fake-certbot.sh allow [<name>...]` | Replaces the allow list, `/etc/zillsh-test/certbot-allow`, with these names. The log stays |
+| `fake-certbot.sh log` | Prints the log, `/etc/zillsh-test/certbot.log`: a line per certificate the fake made since `install`, below |
+| `fake-certbot.sh uninstall` | Removes the fake, its allow list and its log: the real certbot is back. Certificates it issued stay |
 
-On the server, the fake does what the playbooks ask of certbot, for the name in `--cert-name` (or `--domains`), and ignores every other option:
+On the server, the fake does what the playbooks ask of certbot, for the name in `--cert-name` (or `--domains`, `-d`). Of the other options it reads only `--force-renewal`, `--dns-cloudflare`, `--dns-cloudflare-credentials`, `--deploy-hook` and `--no-autorenew`:
 
-- **`certonly`, and `renew --force-renewal`:** for a name on the allow list, a self-signed certificate, 90 days, made with `openssl`, in certbot's layout: `/etc/letsencrypt/live/<name>/` (`cert.pem`, `chain.pem`, `fullchain.pem`, `privkey.pem`) and `/etc/letsencrypt/renewal/<name>.conf`. Any other name fails, exit 1, with certbot's own failure text, whose `Detail` line is `DNS problem: NXDOMAIN looking up A for <name> - check that a DNS record exists for this domain`. `certonly` for a name that has a certificate leaves it, and `renew` without `--force-renewal` does nothing, as certbot does when a certificate isn't due.
+- **`certonly`, and `renew --force-renewal`:** for a name on the allow list, a self-signed certificate, 90 days, made with `openssl`, in certbot's layout: `/etc/letsencrypt/live/<name>/` (`cert.pem`, `chain.pem`, `fullchain.pem`, `privkey.pem`) and `/etc/letsencrypt/renewal/<name>.conf`. Any other name fails, exit 1, with certbot's own failure text, whose `Detail` line is `DNS problem: NXDOMAIN looking up A for <name> - check that a DNS record exists for this domain`. `certonly` for a name that has a certificate leaves it, unless `--force-renewal` is given, and `renew` without `--force-renewal` does nothing, as certbot does when a certificate isn't due.
+- **Through Cloudflare's DNS,** with `--dns-cloudflare`: first, `--dns-cloudflare-credentials` (`<file>` or `=<file>`) must name a file that is root's, mode 0600, in a folder that is root's, mode 0700, and holds a `dns_cloudflare_api_token = <token>` line; otherwise it fails, exit 1, saying which. The fake never reads the token or calls Cloudflare. The allow list then works as for HTTP, by exact name: allow `www.cf.zill.test` as any other name. A name not on it fails with the `Detail` `DNS problem: NXDOMAIN looking up TXT for _acme-challenge.<name> - check that a DNS record exists for this domain`.
+- **The log:** each certificate made adds a line, `<issued or renewed> <name> by <http or dns-cloudflare>`, for example `issued www.cf.zill.test by dns-cloudflare`. `renewed` is a certificate made for a name that had one. `dns-cloudflare` means the certificate was made through Cloudflare's DNS and its credentials passed the checks above; `http` means it wasn't. Failures add nothing.
+- **Renewal settings,** in `/etc/letsencrypt/renewal/<name>.conf` under `[renewalparams]`, as certbot keeps them, but only these: `authenticator` (`nginx` or `dns-cloudflare`), `installer = nginx` and `renew_hook` (the deploy hook) for `nginx`, `dns_cloudflare_credentials` for `dns-cloudflare`, and `autorenew = False` with `--no-autorenew`. `certonly` rewrites them from its command line, dropping the others, as certbot's `update_configuration` does: an HTTP `certonly --force-renewal` of a certificate made through Cloudflare's DNS leaves `authenticator = nginx` and no `autorenew = False`. `renew` reuses them: a `dns-cloudflare` certificate renews through the stored credentials file, and fails with `File not found` once that file is gone, as certbot would.
 - **`delete`:** removes the certificate's files.
 
 ```sh
 dc run --rm dev infra/ansible/tests/fake-certbot.sh install main-t083.zill.test www-t083.zill.test
+dc run --rm dev infra/ansible/tests/fake-certbot.sh log      # issued www-t083.zill.test by http
 ```
+
+A spec tells that a certificate came through Cloudflare's DNS by the log line `issued <name> by dns-cloudflare` (or `renewed …`), from `fake-certbot.sh log`, as `execFileSync` returns it.
 
 `curl -k` reaches a domain's HTTPS through the test server with `--connect-to`, which keeps the name for SNI: `curl -sk --connect-to www-t083.zill.test:443:testserver:443 https://www-t083.zill.test/`.
 

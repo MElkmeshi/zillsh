@@ -90,6 +90,11 @@ odoo_instance_domains: "{{ zill_domains | default([{'name': zill_hostname, 'redi
 # The domains the instance had after its last deploy or domains run, one per line: the
 # next run deletes the certificates of those it no longer lists.
 odoo_instance_domains_file: "{{ odoo_instance_home }}/domains.txt"
+# The domains whose challenge is cloudflare: Let's Encrypt checks them through their
+# zone's DNS, with zill_cloudflare_token. The others keep the HTTP check.
+odoo_instance_cloudflare_domains: >-
+  {{ odoo_instance_domains | selectattr('challenge', 'defined') | selectattr('challenge', 'eq', 'cloudflare')
+     | map(attribute='name') | list }}
 
 # Zillsh's lines of odoo.conf (server-layout.md, How the pieces connect); the
 # instance's own lines follow them. They need the addons path and the database
