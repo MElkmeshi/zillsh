@@ -6,6 +6,7 @@ import {
   DatabaseBackup,
   Globe,
   Layers,
+  LogIn,
   Play,
   RefreshCw,
   RotateCw,
@@ -27,6 +28,7 @@ import { RecordPage } from "@/components/kit/record-page";
 import type { RecordTab } from "@/components/kit/record-tabs";
 import { StatusBanner } from "@/components/kit/status-banner";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
+import { LoginAsDialog } from "@/components/login-as-dialog";
 import { RemoveInstanceDialog } from "@/components/remove-instance-dialog";
 import { UpdateNowDialog, useUpdateNow } from "@/components/update-now";
 import { Button } from "@/components/ui/button";
@@ -38,7 +40,7 @@ import { orThrow } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema";
 import type { RunFailure } from "@/lib/run-failure";
 import type { FinalBackupStorage } from "@/lib/storages";
-import { canBackUp, canManageInstances, canOpenShell, canRemoveInstance, type Role } from "@/lib/roles";
+import { canBackUp, canLogInAs, canManageInstances, canOpenShell, canRemoveInstance, type Role } from "@/lib/roles";
 
 type Instance = components["schemas"]["InstanceDetailDto"];
 
@@ -64,7 +66,7 @@ export function instanceTabs(base: string, production: boolean, role: Role): Rec
 }
 
 /**
- * The instance record: its page header (Update now, Open Odoo and the "⋯" menu;
+ * The instance record: its page header (Update now, Log in as…, Open Odoo and the "⋯" menu;
  * Production, edition and status; its URL, server and version; its tabs) and the open tab below them. Rendered by the record's
  * layout, so the header stays while the tabs change.
  *
@@ -72,6 +74,9 @@ export function instanceTabs(base: string, production: boolean, role: Role): Rec
  * and why, with Retry for those who may Update now: it queues an Update now with
  * the failed update's module upgrade, and after a failed creation shows the new
  * database's admin login first, as Update now does.
+ *
+ * Log in as… opens Odoo as one of its users, for owners and admins: disabled,
+ * with the API's reason, until the instance can make a login link.
  *
  * Stop… (asked first) and Start are in the menu for owners and admins. While it
  * is stopped, a banner there says so, with Start, and what the API refuses
@@ -101,7 +106,7 @@ export function InstanceRecord({
   const start = useApiCall();
   // Shown on the tab it was raised on only, so it does not follow the user around.
   const [notice, setNoticeOn] = useState<{ text: string; on: string }>();
-  const [open, setOpen] = useState<"update" | "restart" | "stop" | "copy" | "remove" | null>(null);
+  const [open, setOpen] = useState<"update" | "login" | "restart" | "stop" | "copy" | "remove" | null>(null);
   const dialog = (name: NonNullable<typeof open>) => ({
     open: open === name,
     onOpenChange: (next: boolean) => setOpen(next ? name : null),
@@ -211,9 +216,24 @@ export function InstanceRecord({
       header={{
         breadcrumb: [{ label: "Instances", href: `/teams/${teamId}/instances` }, { label: instance.name }],
         actions: {
-          secondary: manage
-            ? [{ label: "Update now", icon: RefreshCw, onClick: () => setOpen("update"), disabled: removing, ...whileStopped }]
-            : [],
+          secondary: [
+            ...(manage
+              ? [{ label: "Update now", icon: RefreshCw, onClick: () => setOpen("update"), disabled: removing, ...whileStopped }]
+              : []),
+            // Beside Open Odoo; on a phone, in "⋯". The API says when it can't be done yet, and why.
+            ...(canLogInAs(role)
+              ? [
+                  {
+                    label: "Log in as…",
+                    icon: LogIn,
+                    onClick: () => setOpen("login"),
+                    disabled: !instance.loginLinks.available,
+                    reason: instance.loginLinks.reason ?? undefined,
+                    menuOnPhone: true,
+                  },
+                ]
+              : []),
+          ],
           primary: { label: "Open Odoo", icon: ArrowUpRight, href: instance.url, disabled: removing },
           menu,
         },
@@ -295,6 +315,7 @@ export function InstanceRecord({
       )}
       {children}
       {manage && <UpdateNowDialog teamId={teamId} instance={instance} {...dialog("update")} />}
+      {canLogInAs(role) && <LoginAsDialog teamId={teamId} instance={instance} {...dialog("login")} />}
       {manage && retry.dialog}
       {manage && instance.production && (
         <ConfirmDialog
