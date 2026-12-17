@@ -63,6 +63,9 @@
             {{ zill_mail_catcher | default(none) is boolean }}
           zill_odoo_repo, when given, must be an https, http or git URL without a user name, query or fragment: >-
             {{ zill_odoo_repo | default('') is match('^((https?|git)://[^\s/?#@]+(/[^\s?#@]*)?)?\Z') }}
+          zill_login_public_key, when given, must be an Ed25519 public key, base64 of its 32 bytes: >-
+            {{ zill_login_public_key | default(none) is none
+               or (zill_login_public_key is string and zill_login_public_key is match('^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=\Z')) }}
           zill_repo_url, zill_repo_branch, zill_repo_commit and zill_deploy_key belong to the old contract, pass zill_repositories: >-
             {{ zill_repo_url is not defined and zill_repo_branch is not defined and zill_repo_commit is not defined
                and zill_deploy_key is not defined }}
@@ -117,6 +120,8 @@
             {{ ('https://' if (odoo_instance_domain_results | selectattr('name', 'eq', zill_hostname) | first).certificate == 'issued'
                 else 'http://') ~ zill_hostname }}
           odoo_conf_managed: "{{ odoo_instance_conf_managed_report }}"
+          # odoo.conf has the login lines, and Odoo answered with them.
+          login_ready: "{{ odoo_instance_login }}"
           domains: "{{ odoo_instance_domain_results }}"
       delegate_to: localhost
       become: false

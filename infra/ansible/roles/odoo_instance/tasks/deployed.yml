@@ -1,6 +1,7 @@
-# Checks the instance was deployed, and notes where its Odoo serves websockets, for
-# the playbooks that write its site without a deploy: instance_domains (domains_run.yml),
-# instance_stop (stop_run.yml) and instance_start (start_run.yml).
+# Checks the instance was deployed, and notes where its Odoo serves websockets and
+# whether it takes Zillsh's login links, for the playbooks that write its site without a
+# deploy: instance_domains (domains_run.yml), instance_stop (stop_run.yml) and
+# instance_start (start_run.yml).
 
 - name: Look for instance {{ zill_instance_id }}
   ansible.builtin.stat:
@@ -25,8 +26,12 @@
   failed_when: false
   no_log: true
 
-- name: Note where Odoo serves websockets
+# And keeps the login links' tokens out of the access log when Odoo checks them.
+- name: Note where Odoo serves websockets, and whether it takes login links
   ansible.builtin.set_fact:
     odoo_instance_prefork: >-
       {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^workers = (\S+)$')
           | first | default('0') | int) > 0 }}
+    odoo_instance_login: >-
+      {{ odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^zillsh_login_public_key = ')
+         | length > 0 }}
