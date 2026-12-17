@@ -9,6 +9,7 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 ### Added
 
 - **Domains behind Cloudflare's proxy:** a team can add a Cloudflare API token in the new Settings → Integrations (owners and admins). Domains in its zones get their Let's Encrypt certificates through Cloudflare's DNS, which works with the proxy on, and Zillsh renews them itself. The token is stored encrypted and reaches a server only for the length of a run. The Domains tab says "via Cloudflare DNS", and Check DNS recognizes a domain behind the proxy and says what to do.
+- **Log in as… (M22):** owners and admins open an instance's Odoo in a new tab as any of its active users, admin by default, picked from a searchable list on the instance's page. Zillsh signs a link that works once, within 60 seconds, and records each login in Activity. An existing instance gets it at its next deploy or restart; until then the button says so.
 
 ## [0.11.1] - 2026-12-17
 
