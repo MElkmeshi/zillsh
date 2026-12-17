@@ -18,7 +18,7 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore:
-        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|integrations|instance-tools|overview|layout|about|screenshots|command-menu)\.spec\.ts/,
+        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|integrations|instance-tools|login-as|overview|layout|about|screenshots|command-menu)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -123,6 +123,21 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["integrations"],
     },
+    // After "tools", which leaves shop running: "Log in as…" on shop, the new tab landing in
+    // its Odoo as admin and as the demo user, and on watch, which can't make a link yet
+    // (e2e/login-as.spec.ts). shop's host name resolves nowhere and its certificate is the fake
+    // certbot's: here only, the browser maps the name to the test server and accepts it.
+    {
+      name: "login-as",
+      testMatch: /login-as\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: adminState,
+        ignoreHTTPSErrors: true,
+        launchOptions: { args: ["--host-resolver-rules=MAP shop.zill.test testserver"] },
+      },
+      dependencies: ["tools"],
+    },
     // Last of all: walks every page, on the servers, instance, updates, backups,
     // settings versions, domains and activity the projects before it leave; and reads
     // the team's Overview, its dashboard, on the same (e2e/overview.spec.ts); and the About
@@ -131,7 +146,7 @@ export default defineConfig({
       name: "layout",
       testMatch: /(layout|overview|about)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["tools"],
+      dependencies: ["login-as"],
     },
     // Screenshots of every page for a design review, only when ZILL_E2E_SCREENSHOTS names
     // their folder (e2e/screenshots.spec.ts). After "layout", on the same data.
