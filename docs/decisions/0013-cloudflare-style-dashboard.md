@@ -21,3 +21,4 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, li
 - **0007 is amended:** its points 1 (the page bar) and 2 (density, unboxed lists and forms) no longer hold. ⌘K, the shortcuts, the list view by default, the glyphs and the top bar stay.
 - **0004, point 13:** content still spans the window beside the sidebar, now as cards 24px from its edges.
 - Fewer rows fit: about 14 instances at 1440×900, where there were 20.
+- **Amended on 2026-12-17 (T-120, the owner):** the top bar and the team switcher's row are 58px, as Cloudflare's, no longer 44px, and the search field is 36px. Live, the bell and the avatar keep their 28px.

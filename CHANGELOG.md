@@ -6,9 +6,15 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Changed
+
+- **New instance's Domain fills itself from the name,** as `<name>.<base domain>`, in place of the "Host name" line. Change it to use another domain; emptied, it follows the name again.
+- **The top bar is 58px tall, as Cloudflare's,** with a 36px search field. The team switcher's row grows with it.
+
 ### Fixed
 
 - **The installer's "This server" step:** it could stop with "The installer stopped." and no reason, after Zillsh was already running, so the setup link was never printed. Reading SSH's port could fail: `sshd -T` fails without `/run/sshd`, and could be killed when the installer stopped reading its output early. The port now falls back to 22, `sshd -T`'s errors go to the installer's log, and the step goes on.
+- **Confirm dialogs:** a long button label, such as Remove instance's, ran past the dialog's edge and carried its text and field with it. The label now wraps inside its button, and every confirm dialog keeps its width.
 
 ## [0.11.0] - 2026-12-17
 

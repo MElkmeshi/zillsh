@@ -77,9 +77,9 @@ The owner wants the UI and design of Cloudflare's dashboard, with Zillsh's own t
     256px, Paper            the ground is Rail; everything sits 24px in
 ```
 
-- **The top bar is untouched:** 44px, the search centered, then Live, the bell and the avatar at 28px. It keeps its own sizes even though the shared controls grow.
+- **The top bar:** 58px, as Cloudflare's, the search centered and 36px tall, then Live, the bell and the avatar at 28px. (44px with a 28px search until T-120, 2026-12-17: the owner asked for it as tall as Cloudflare's.)
 - **The sidebar:** 256px, Paper with a Line at its edge; collapsed 56px.
-  - The team switcher stays a 44px row whose Line continues the top bar's.
+  - The team switcher is a 58px row whose Line continues the top bar's (44px until T-120).
   - Items: 34px, Small 500, Ink, 12px side padding, 8px corners, a 16px icon in Ink 2, 12px between them. The current one has the Selected surface, no marker.
   - Groups, each with a Small 500 Ink 2 label: Overview on its own, then **Resources** (Instances, Servers) and **Team** (Activity, Settings, About). Collapsed, a Line replaces a label.
   - Its foot is a 48px row with a Line above: the collapse button.
@@ -150,7 +150,7 @@ Every page keeps its content and behavior. The descriptions, one line each:
 
 ## Calls made by the coordinator
 
-- Kumo's numbers, with these exceptions: the search, avatar and bell keep our top bar's 28px; the switcher row is 44px, not 58, to meet the top bar; buttons are flat green, without Kumo's gradient; rows are not striped.
+- Kumo's numbers, with these exceptions: the avatar and bell keep our top bar's 28px; buttons are flat green, without Kumo's gradient; rows are not striped.
 - The page header scrolls away. M15's page bar stuck.
 - lucide icons and Inter stay.
 - **Left out:** Cloudflare's expandable sidebar items (Settings with its tabs under it) and its per-page links to documentation, which Zillsh doesn't have.
