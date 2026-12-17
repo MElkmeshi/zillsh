@@ -91,7 +91,7 @@ The project order is documented in `playwright.config.ts` and `apps/web/AGENTS.m
   - Result: 95 tests, 83 passed, 0 failed, 12 skipped, in 34.0 min.
   - The 12 skipped are the screenshots tests, which are skipped without `ZILL_E2E_SCREENSHOTS`.
   - `login-as`'s 4 tests passed: 6.5s, 2.0s, 3.1s and 2.4s.
-  - One edit landed mid-run. The committed watch test (40955c1) checked the keyboard before the mouse, and a scratch run had shown that this order fails. I reordered it to mouse first while the run was still in `chromium`, before `login-as` loaded the file, so the run used the fixed spec.
+  - One edit landed mid-run. The watch test as committed in d407177 checked the keyboard before the mouse, and a scratch run had shown that this order fails. I reordered it to mouse first (40955c1) while the run was still in `chromium`, before `login-as` loaded the file, so the run used the fixed spec.
 - **Screenshots:** `ZILL_E2E_SCREENSHOTS=T-108 … --project screenshots --no-deps -g "Log in as"` on the stack the suite left. The first try failed: the watch step looked for the team at 390, where the team switcher is hidden (fixed in 329c27a). The second try passed.
   - 26 shots in `apps/web/test-results/T-108/`, each in light and dark: header, dialog, reading, failed and many at 1440 and 768; phone menu and dialog at 390; disabled at 1440.
   - At 1440, the header reads Update now, Log in as…, Open Odoo, ⋯ on the title's line.
