@@ -51,6 +51,8 @@ const toneOf: Record<string, Tone> = {
   "not found in dns": "critical",
   "private address": "warning",
   "check failed": "warning",
+  // Every address is Cloudflare's and the check didn't reach the instance: its hint says what to do (M21).
+  "behind cloudflare's proxy": "warning",
   checking: "neutral",
   // A backup storage: a server folder while Zillsh sets it up; an SFTP one before its first test.
   "setting up": "warning",
@@ -80,6 +82,7 @@ const attention = new Set([
   "expiring",
   "private address",
   "check failed",
+  "behind cloudflare's proxy",
   "untested",
 ]);
 
@@ -270,6 +273,7 @@ export const statusWords = {
   /** A domain's last Check DNS: does it reach this instance? */
   check: {
     points_here: "Points here",
+    behind_cloudflare: "Behind Cloudflare's proxy",
     elsewhere: "Doesn't reach this instance",
     not_found: "Not found in DNS",
     private: "Private address",

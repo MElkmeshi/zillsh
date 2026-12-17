@@ -1,6 +1,7 @@
 "use client";
 
 import { CornerUpRight, Globe, Radar, ShieldCheck, Star, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useState, useTransition, type FormEvent } from "react";
 import { LogPanel } from "@/components/log-panel";
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -68,6 +70,8 @@ export const runActive = (run: DomainsRun | null) => run?.status === "queued" ||
  * queues a domains run, whose progress shows above the list and whose failure
  * shows a banner; changes wait while it runs. The page refreshes when the
  * stream says the domains changed (LiveProvider), and once the run's log ends.
+ * A certificate proven through Cloudflare's DNS says so, and a domain behind
+ * Cloudflare's proxy has its hint (M21).
  */
 export function InstanceDomains({
   teamId,
@@ -77,6 +81,7 @@ export function InstanceDomains({
   failedStep,
   letsEncrypt,
   canChange,
+  canSeeIntegrations,
   now,
 }: {
   teamId: string;
@@ -90,6 +95,8 @@ export function InstanceDomains({
   letsEncrypt: boolean;
   /** Owners and admins: add, make main, redirect, renew and remove. */
   canChange: boolean;
+  /** Owners and admins: a hint's "Settings → Integrations" links there; developers, who can't open it, read it as text. */
+  canSeeIntegrations: boolean;
   /** The request's time, for "checked 2 min ago". */
   now: number;
 }) {
@@ -243,7 +250,17 @@ export function InstanceDomains({
           },
         ]
       : []),
-    { header: "DNS", cell: (domain) => <DnsCheck domain={domain} now={now} checking={checking(domain)} /> },
+    {
+      header: "DNS",
+      cell: (domain) => (
+        <DnsCheck
+          domain={domain}
+          now={now}
+          checking={checking(domain)}
+          integrationsHref={canSeeIntegrations ? `/teams/${teamId}/settings/integrations` : undefined}
+        />
+      ),
+    },
   ];
 
   /** Retry: the instance's domains, applied again in a new run. */
@@ -361,11 +378,16 @@ export function InstanceDomains({
   );
 }
 
+/** How a certificate was proven, when it says so: only Cloudflare's DNS, since HTTP is the usual way. */
+export function provenBy(domain: Pick<Domain, "certificateChallenge">): string | null {
+  return domain.certificateChallenge === "cloudflare" ? "via Cloudflare DNS" : null;
+}
+
 /**
  * A domain's certificate: its expiry once issued (a warning when fewer than 14
- * days are left, or when a renewal failed and the old one is still served);
- * Failed, with the error's first line and Check DNS beside it, since DNS is
- * the usual cause; or None.
+ * days are left, or when a renewal failed and the old one is still served),
+ * and "via Cloudflare DNS" when it was proven there; Failed, with the error's
+ * first line and Check DNS beside it, since DNS is the usual cause; or None.
  */
 function Certificate({
   domain,
@@ -398,38 +420,122 @@ function Certificate({
   if (domain.certificate === "none") return <StatusPill status={statusWords.certificate.none} />;
   const expires = domain.certificateExpiresAt;
   const day = expires ? formatDay(expires) : null;
+  const proof = provenBy(domain);
   if (error) {
     return (
       <span className="flex items-center gap-2" title={domain.certificateError ?? undefined}>
         <StatusPill status="Renewal failed" />
         {day && <span className="text-muted-foreground">Expires {day}</span>}
+        {proof && <span className="text-muted-foreground">{proof}</span>}
       </span>
     );
   }
   const soon = expires !== null && new Date(expires).getTime() - now < EXPIRING_DAYS * 86_400_000;
-  return <StatusPill status={soon ? "Expiring" : statusWords.certificate.issued} label={day ? `Expires ${day}` : undefined} />;
+  const pill = (
+    <StatusPill status={soon ? "Expiring" : statusWords.certificate.issued} label={day ? `Expires ${day}` : undefined} />
+  );
+  if (!proof) return pill;
+  return (
+    <span className="flex items-center gap-2">
+      {pill}
+      <span className="text-muted-foreground">{proof}</span>
+    </span>
+  );
+}
+
+/** Where a Check DNS hint sends someone to add a Cloudflare token (T-104's sentence). */
+const INTEGRATIONS_PLACE = "Settings → Integrations";
+
+/**
+ * A Check DNS hint, with its "Settings → Integrations" as a link to `href`, for
+ * those who may open it; without `href`, the same sentence as plain text.
+ */
+export function HintText({ hint, href }: { hint: string; href?: string }) {
+  const at = hint.indexOf(INTEGRATIONS_PLACE);
+  if (!href || at < 0) return <>{hint}</>;
+  return (
+    <>
+      {hint.slice(0, at)}
+      <Link href={href} className="font-medium text-primary hover:underline">
+        {INTEGRATIONS_PLACE}
+      </Link>
+      {hint.slice(at + INTEGRATIONS_PLACE.length)}
+    </>
+  );
 }
 
 /**
  * A domain's last Check DNS: whether it reaches this instance, the addresses DNS
- * gave (or why the check failed), and when; or Checking while one runs.
+ * gave (or why the check failed), and when; or Checking while one runs. "Points
+ * here" through Cloudflare's proxy says so; "Behind Cloudflare's proxy" offers
+ * its hint as the next step, which stays on one line in a popover.
  */
-function DnsCheck({ domain, now, checking }: { domain: Domain; now: number; checking: boolean }) {
+function DnsCheck({
+  domain,
+  now,
+  checking,
+  integrationsHref,
+}: {
+  domain: Domain;
+  now: number;
+  checking: boolean;
+  /** Settings → Integrations, for those who may open it. */
+  integrationsHref?: string;
+}) {
   if (checking) return <StatusPill status="Checking" label="Checking…" />;
   const { check, checkedAt } = domain;
   if (!check) return <span className="text-muted-foreground">Not checked</span>;
   const detail =
-    check.result === "points_here" || check.result === "elsewhere"
+    check.result === "points_here" || check.result === "elsewhere" || check.result === "behind_cloudflare"
       ? check.addresses.join(", ")
       : check.result === "not_found"
         ? ""
         : (check.message ?? "");
+  const word = statusWords.check[check.result];
   return (
     <span className="flex items-center gap-2" title={check.message ?? undefined}>
-      <StatusPill status={statusWords.check[check.result]} />
+      <StatusPill
+        status={word}
+        label={check.result === "points_here" && check.proxied ? `${word} (through Cloudflare)` : undefined}
+      />
       {detail && <span className="max-w-64 truncate text-muted-foreground">{detail}</span>}
+      {check.result === "behind_cloudflare" && check.hint && (
+        <NextStep name={domain.name} hint={check.hint} message={check.message} integrationsHref={integrationsHref} />
+      )}
       {checkedAt && <span className="text-xs text-muted-foreground">checked {timeAgo(checkedAt, now)}</span>}
     </span>
+  );
+}
+
+/** "Next step", which opens a proxied domain's hint, and what the check found instead of the instance. */
+function NextStep({
+  name,
+  hint,
+  message,
+  integrationsHref,
+}: {
+  name: string;
+  hint: string;
+  message: string | null;
+  integrationsHref?: string;
+}) {
+  const hydrated = useHydrated();
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button variant="link" className="h-auto p-0 font-normal" />}
+        aria-label={`Next step for ${name}`}
+        disabled={!hydrated}
+      >
+        Next step
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80" aria-label={`Next step for ${name}`}>
+        <p>
+          <HintText hint={hint} href={integrationsHref} />
+        </p>
+        {message && <p className="text-xs text-muted-foreground">{message}</p>}
+      </PopoverContent>
+    </Popover>
   );
 }
 

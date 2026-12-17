@@ -181,7 +181,8 @@ test("the server edit form, a repository's branch list and the failure banners, 
 });
 
 // T-085's: shop's Domains tab as e2e/domains.spec.ts leaves it (the main domain, one
-// serving, one redirecting, and one whose certificate failed), and its Add dialog, each
+// serving, one redirecting, and one whose certificate failed; and, after
+// e2e/integrations.spec.ts, one through Cloudflare's DNS), and its Add dialog, each
 // at 1440 and 768. Run on its own:
 //
 //   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-085 e2e npx playwright test --project screenshots --no-deps -g "Domains tab"
@@ -210,6 +211,49 @@ test("the Domains tab and its Add dialog, at 1440 and 768", async ({ page }) => 
       await expect(dialog).toBeHidden();
     });
   }
+});
+
+// T-105's: Ops' Settings → Integrations without a token, its add dialog, and with the
+// dev token; then shop's Domains tab with e2e/integrations.spec.ts's certificate "via
+// Cloudflare DNS". Light and dark at 1440. It adds the token, then removes it, as the
+// spec leaves Ops. Run on its own:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-105 e2e npx playwright test --project screenshots --no-deps -g "Integrations"
+test("Integrations without a token, its add dialog and with one, and a certificate via Cloudflare DNS", async ({ page }) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  test.setTimeout(10 * 60_000);
+  const shop = sharedInstance("shop");
+  const team = `/teams/${shop.path.split("/")[2]}`;
+  const cloudflare = page.getByRole("region", { name: "Cloudflare" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await test.step("Integrations without a token", async () => {
+    await openPage(page, `${team}/settings/integrations`);
+    await expect(cloudflare.getByRole("button", { name: "Add token" })).toBeEnabled();
+    await shootBoth(page, "integrations-none", 1440);
+  });
+
+  await test.step("Add token, the dev token typed", async () => {
+    await cloudflare.getByRole("button", { name: "Add token" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a Cloudflare token" });
+    await dialog.getByLabel("Token", { exact: true }).fill(process.env.ZILL_DEV_CLOUDFLARE_TOKEN ?? "");
+    await shootBoth(page, "integrations-add", 1440);
+    await dialog.getByRole("button", { name: "Add token" }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  await test.step("Integrations with the token", async () => {
+    await expect(cloudflare.getByRole("list", { name: "Zones" })).toHaveText("cf.zill.test");
+    await shootBoth(page, "integrations-cloudflare", 1440);
+  });
+  expect((await page.request.delete(`/api${team}/integrations/cloudflare`)).status()).toBe(204);
+
+  await test.step("shop's Domains tab, with a certificate via Cloudflare DNS", async () => {
+    await openPage(page, `${shop.path}/domains`);
+    await expect(page.getByRole("row").filter({ hasText: "via Cloudflare DNS" })).toBeVisible();
+    await shootBoth(page, "domains-cloudflare", 1440);
+  });
 });
 
 // T-090's: shop's Database tab, with e2e/instance-tools.spec.ts's reading; its log with

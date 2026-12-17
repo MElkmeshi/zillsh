@@ -9,6 +9,7 @@ import {
   HardDrive,
   Info,
   LayoutDashboard,
+  Plug,
   Plus,
   Server,
   Settings,
@@ -35,7 +36,7 @@ import {
 } from "@/components/ui/command";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { canManageInstances, canManageServers, type Role } from "@/lib/roles";
+import { canManageInstances, canManageIntegrations, canManageServers, type Role } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 type Instance = components["schemas"]["InstanceDto"];
@@ -119,6 +120,8 @@ export function goToEntries(teamId: string, role: Role | undefined): Entry[] {
     { id: "go:settings", label: "Settings", icon: Settings, href: goToPath(teamId, "settings"), keys: ["G", "T"] },
     settings("members", "Members", UserRound),
     settings("backup-storage", "Backup storages", HardDrive),
+    // Its tab is for owners and admins only, as the API's integrations are (T-104).
+    role !== undefined && canManageIntegrations(role) && settings("integrations", "Integrations", Plug),
     settings("notifications", "Notifications", Bell),
     { id: "go:about", label: "About", icon: Info, href: `${base}/about` },
     role !== undefined &&

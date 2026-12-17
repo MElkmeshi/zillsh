@@ -3,6 +3,7 @@ import {
   canBackUp,
   canChangeSettings,
   canManageInstances,
+  canManageIntegrations,
   canManageStorages,
   canOpenShell,
   canRemoveInstance,
@@ -41,4 +42,8 @@ test("odoo.conf and requirements.txt: owners and admins change them, production 
 
 test("backup storages: owners and admins add, change and remove them, and pick an instance's; developers read them", () => {
   expect(who(canManageStorages)).toEqual(["owner", "admin"]);
+});
+
+test("integrations: owners and admins see, add, test and remove the team's tokens; developers see nothing of them", () => {
+  expect(who(canManageIntegrations)).toEqual(["owner", "admin"]);
 });

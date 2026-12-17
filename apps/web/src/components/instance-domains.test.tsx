@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "@/lib/api/schema";
-import { domainUrl, InstanceDomains, roleOf } from "./instance-domains";
+import { domainUrl, InstanceDomains, provenBy, roleOf } from "./instance-domains";
 
 type Domain = components["schemas"]["DomainDto"];
 type DomainsRun = components["schemas"]["DomainsRunDto"];
@@ -25,7 +25,11 @@ const now = Date.parse("2026-12-12T12:00:00Z");
 const nxdomain =
   "DNS problem: NXDOMAIN looking up A for shop.example.test - check that a DNS record exists for this domain";
 
-const domain = (id: string, name: string, fields: Partial<Domain> = {}): Domain => ({
+type Check = NonNullable<Domain["check"]>;
+/** A check without Cloudflare's proxy unless it says so: proxied false, no hint. */
+type Fields = Partial<Omit<Domain, "check">> & { check?: (Omit<Check, "proxied" | "hint"> & Partial<Check>) | null };
+
+const domain = (id: string, name: string, { check = null, ...fields }: Fields = {}): Domain => ({
   id,
   instanceId: "k3x9m2pa",
   name,
@@ -34,7 +38,8 @@ const domain = (id: string, name: string, fields: Partial<Domain> = {}): Domain 
   certificate: "issued",
   certificateExpiresAt: "2027-03-12T10:00:00Z",
   certificateError: null,
-  check: null,
+  certificateChallenge: "http",
+  check: check && { proxied: false, hint: null, ...check },
   checkedAt: null,
   createdAt: "2026-12-12T09:00:00Z",
   ...fields,
@@ -80,6 +85,8 @@ function renderTab({
       failedStep={failedStep}
       letsEncrypt={letsEncrypt}
       canChange={canChange}
+      // Owners and admins open Settings → Integrations; developers don't (as canChange, in this tab).
+      canSeeIntegrations={canChange}
       now={now}
     />,
   );
@@ -176,6 +183,110 @@ test("an expiry less than 14 days away, a failed renewal and no certificate read
   expect(rowOf("new.shop.zill.test").textContent).toContain("None");
   expect(rowOf("gone.shop.zill.test").textContent).toContain("Not found in DNS");
   expect(rowOf("late.shop.zill.test").textContent).toContain("Check failedNo answer on port 80 in 10 seconds.");
+});
+
+// T-104's two hints, exactly.
+const covered =
+  "The team's Cloudflare token can edit this domain's zone: its certificate comes through Cloudflare's DNS at the next domains run.";
+const uncovered =
+  'Set this record to "DNS only" in Cloudflare until its certificate is issued, or add a Cloudflare token that can edit its zone in Settings → Integrations.';
+
+const behindProxy = [
+  domain("d1", "shop.cf.zill.test", {
+    main: true,
+    certificateChallenge: "cloudflare",
+    check: { result: "points_here", addresses: ["104.16.132.229", "104.16.133.229"], message: null, proxied: true },
+    checkedAt: "2026-12-12T11:58:00Z",
+  }),
+  domain("d2", "www.cf.zill.test", {
+    certificate: "none",
+    certificateExpiresAt: null,
+    certificateChallenge: null,
+    check: {
+      result: "behind_cloudflare",
+      addresses: ["104.16.132.229"],
+      message: "Another site answers at this domain (HTTP 526).",
+      proxied: true,
+      hint: covered,
+    },
+    checkedAt: "2026-12-12T11:58:00Z",
+  }),
+  domain("d3", "blog.acme.test", {
+    certificate: "failed",
+    certificateExpiresAt: null,
+    certificateChallenge: null,
+    certificateError: "Timeout during connect (likely firewall problem)",
+    check: {
+      result: "behind_cloudflare",
+      addresses: ["172.67.1.1", "2606:4700::6810:84e5"],
+      message: "No answer on port 80 in 10 seconds.",
+      proxied: true,
+      hint: uncovered,
+    },
+    checkedAt: "2026-12-12T11:00:00Z",
+  }),
+  domain("d4", "old.acme.test"),
+  domain("d5", "late.cf.zill.test", {
+    certificateChallenge: "cloudflare",
+    certificateError: "DNS problem: NXDOMAIN looking up TXT for _acme-challenge.late.cf.zill.test",
+  }),
+];
+
+/** Opens a proxied domain's Next step and returns its popover. */
+async function nextStep(name: string) {
+  await act(async () => fireEvent.click(within(rowOf(name)).getByRole("button", { name: `Next step for ${name}` })));
+  return screen.getByRole("dialog", { name: `Next step for ${name}` });
+}
+
+test("a certificate proven through Cloudflare's DNS says so; one proven over HTTP says nothing more", () => {
+  renderTab({ domains: behindProxy });
+  expect(rowOf("shop.cf.zill.test").textContent).toContain("Expires Mar 12, 2027via Cloudflare DNS");
+  expect(rowOf("late.cf.zill.test").textContent).toContain("Renewal failedExpires Mar 12, 2027via Cloudflare DNS");
+  expect(rowOf("old.acme.test").textContent).toContain("Expires Mar 12, 2027");
+  expect(rowOf("old.acme.test").textContent).not.toContain("via");
+  expect(rowOf("www.cf.zill.test").textContent).not.toContain("via");
+  expect(provenBy({ certificateChallenge: "cloudflare" })).toBe("via Cloudflare DNS");
+  expect(provenBy({ certificateChallenge: "http" })).toBeNull();
+  expect(provenBy({ certificateChallenge: null })).toBeNull();
+});
+
+test('"Points here" through the proxy says so; "Behind Cloudflare\'s proxy" shows the addresses, and its hint as the next step', async () => {
+  renderTab({ domains: behindProxy });
+  const main = rowOf("shop.cf.zill.test");
+  expect(main.textContent).toContain("Points here (through Cloudflare)104.16.132.229, 104.16.133.229checked 2 min ago");
+  expect(within(main).queryByRole("button", { name: /^Next step/ })).toBeNull();
+
+  const proxied = rowOf("www.cf.zill.test");
+  expect(proxied.textContent).toContain("Behind Cloudflare's proxy104.16.132.229Next stepchecked 2 min ago");
+  // Something to do: a warning, with the attention glyph, never color alone.
+  const pill = proxied.querySelectorAll("[data-status]")[1] as HTMLElement;
+  expect(pill.textContent).toBe("Behind Cloudflare's proxy");
+  expect(pill.className).toContain("text-status-warning-text");
+  expect(pill.querySelector("svg")!.getAttribute("data-shape")).toBe("attention");
+
+  const hint = await nextStep("www.cf.zill.test");
+  expect(Array.from(hint.querySelectorAll("p")).map((p) => p.textContent)).toEqual([
+    covered,
+    "Another site answers at this domain (HTTP 526).",
+  ]);
+  // The covered hint names no place to go.
+  expect(within(hint).queryByRole("link")).toBeNull();
+  expect(rowOf("blog.acme.test").textContent).toContain("172.67.1.1, 2606:4700::6810:84e5");
+});
+
+test("a hint's Settings → Integrations links there for owners and admins, and is the same sentence as text for developers", async () => {
+  renderTab({ domains: behindProxy });
+  let hint = await nextStep("blog.acme.test");
+  expect(hint.querySelector("p")!.textContent).toBe(uncovered);
+  expect(within(hint).getByRole("link", { name: "Settings → Integrations" }).getAttribute("href")).toBe(
+    "/teams/t1/settings/integrations",
+  );
+  cleanup();
+
+  renderTab({ domains: behindProxy, canChange: false });
+  hint = await nextStep("blog.acme.test");
+  expect(hint.querySelector("p")!.textContent).toBe(uncovered);
+  expect(within(hint).queryByRole("link")).toBeNull();
 });
 
 test("without Let's Encrypt there is no certificate column and nothing to renew", async () => {

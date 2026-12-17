@@ -12,7 +12,7 @@ import {
   sharedInstance,
 } from "./helpers";
 
-// Runs in the "tools" project, after "domains" (T-090): shop's Database tab and log
+// Runs in the "tools" project, after "integrations" (T-090, T-105): shop's Database tab and log
 // viewer, Stop and Start on shop, and a removal with its boxes on a new instance,
 // "scratch", while no other playbook runs on the test server. shop answers over
 // HTTPS after e2e/domains.spec.ts, over HTTP before: run alone, after "instances".
