@@ -68,7 +68,7 @@ export function AppShell({
 
 /**
  * The sidebar, 256px on Paper with a Line at its edge, sticky and full height: the
- * team switcher in a 44px row, as tall as the top bar beside it, with a Line under
+ * team switcher in a 58px row, as tall as the top bar beside it, with a Line under
  * it that continues the top bar's; then the team's sections in groups, and at the foot
  * the collapse button. From 1024px it collapses to 56px of icons (`[`
  * or that button); below, it is hidden and opens as a sheet from the top bar's
@@ -105,7 +105,7 @@ function AppSidebar({ ref, teamSwitcher }: { ref: Ref<HTMLElement>; teamSwitcher
         {/* Its Line spans the sidebar, so it meets the top bar's. */}
         <div
           data-sidebar-top
-          className="flex h-11 shrink-0 items-center border-b px-3 lg:collapsed:px-2"
+          className="flex h-14.5 shrink-0 items-center border-b px-3 lg:collapsed:px-2"
         >
           <Suspense fallback={<Skeleton className="h-8 w-full" />}>{teamSwitcher}</Suspense>
         </div>

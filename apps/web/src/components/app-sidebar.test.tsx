@@ -74,11 +74,11 @@ test("inside a team: the switcher, Overview, then Resources (Instances and Serve
   expect(sidebar.className.split(" ")).toEqual(expect.arrayContaining(["w-64", "bg-background", "border-r"]));
   expect(sidebar.className).not.toContain("bg-rail");
 
-  // The switcher in a 44px row with a Line under it across the sidebar, which meets the top bar's.
+  // The switcher in a 58px row with a Line under it across the sidebar, which meets the top bar's.
   const switcher = within(sidebar).getByRole("button", { name: "Team Ops" });
   const top = switcher.closest("[data-sidebar-top]")!;
   expect(top).toBe(sidebar.firstElementChild);
-  for (const name of ["h-11", "border-b", "px-3", "lg:collapsed:px-2"]) expect(top.className.split(" ")).toContain(name);
+  for (const name of ["h-14.5", "border-b", "px-3", "lg:collapsed:px-2"]) expect(top.className.split(" ")).toContain(name);
 
   expect(sectionLinks(sidebar)).toEqual([
     ["Overview", "/teams/t1", null],

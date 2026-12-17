@@ -13,8 +13,10 @@ const widths = [1440, 1280, 1920];
 const narrow = 768;
 /** Everything on the ground sits 24px from its edges, from 768px. The top bar's ends too. */
 const inset = 24;
-/** The top bar's height, and the sidebar's team switcher row's. */
-const barHeight = 44;
+/** The top bar's height, and the sidebar's team switcher row's: 58px, as Cloudflare's (T-120). */
+const barHeight = 58;
+/** The top bar's search field: the kit's control height. */
+const searchHeight = 36;
 /** The sidebar's width, open. */
 const sidebarWidth = 256;
 /** Between the top bar and the page header, and between the header and what follows. */
@@ -429,7 +431,7 @@ async function checkFullWidth(page: Page, name: string) {
 
 /**
  * The positions at `width` (from 1024px). The sidebar at the left, 256px and full
- * height; beside it, at the top of the content, the top bar, 44px and spanning the
+ * height; beside it, at the top of the content, the top bar, 58px and spanning the
  * content, its Line on the same line as the one under the sidebar's team switcher row;
  * in it, the search field centered in the content area and the widest thing there,
  * and Live, the bell and the avatar on one 28px line, the avatar ending 24px from the
@@ -521,7 +523,7 @@ async function checkPositions(page: Page, name: string, width: number) {
   // The top bar beside the sidebar, at the top of the content area.
   const top = measured.topBar;
   expect.soft(near(top?.top, 0), `${at}: the top bar at the top of the content`).toBe(true);
-  expect.soft(near(top?.height, barHeight), `${at}: the top bar is 44px`).toBe(true);
+  expect.soft(near(top?.height, barHeight), `${at}: the top bar is ${barHeight}px`).toBe(true);
   expect.soft(near(top?.left, edges.left), `${at}: the top bar starts at the sidebar's edge`).toBe(true);
   expect.soft(near(top?.right, edges.right), `${at}: the top bar ends at the content's right edge`).toBe(true);
   expect.soft(near(measured.sidebarTop?.bottom, barHeight), `${at}: the sidebar's team switcher row ends on the top bar's Line`).toBe(true);
@@ -529,7 +531,7 @@ async function checkPositions(page: Page, name: string, width: number) {
   const search = measured.search;
   const middle = top && top.left + top.width / 2;
   expect.soft(near(search && search.left + search.width / 2, middle ?? -1), `${at}: the search centered in the content area`).toBe(true);
-  expect.soft(near(search?.height, 28) && search!.width <= 480, `${at}: the search is 28px tall, at most 480px wide`).toBe(true);
+  expect.soft(near(search?.height, searchHeight) && search!.width <= 480, `${at}: the search is ${searchHeight}px tall, at most 480px wide`).toBe(true);
   expect.soft(measured.others.every((other) => other < (search?.width ?? 0)), `${at}: the search is the widest thing in the top bar`).toBe(true);
   // At its end Live, the bell and the avatar on one 28px line, the avatar 24px from the
   // window's edge. Outside a team (the teams list, New team), the avatar alone.
@@ -606,9 +608,9 @@ async function checkPositions(page: Page, name: string, width: number) {
 
 /**
  * At 768px: the sidebar hidden, with the top bar's menu button at its start to open it,
- * its icon over the title; each section's fields under its title; every card still on
- * the content's lines; nothing overflows sideways (a wide list scrolls inside itself),
- * and list rows stay one 44px line.
+ * in the middle of the same 58px bar, its icon over the title; each section's fields
+ * under its title; every card still on the content's lines; nothing overflows sideways
+ * (a wide list scrolls inside itself), and list rows stay one 44px line.
  */
 async function checkNarrow(page: Page, name: string) {
   await page.setViewportSize({ width: narrow, height: 900 });
@@ -628,12 +630,23 @@ async function checkNarrow(page: Page, name: string) {
   // At the top bar's start: its icon on the content's left line, as the title below it.
   const starts = await page.evaluate(() => {
     const top = document.querySelector("[data-top-bar]")!.getBoundingClientRect();
+    const button = document.querySelector('[data-top-bar] button[aria-label="Open navigation"]')?.getBoundingClientRect();
     const icon = document.querySelector('[data-top-bar] button[aria-label="Open navigation"] svg')?.getBoundingClientRect();
     const title = [...document.querySelectorAll("[data-page-header] h1")]
       .find((element) => element.getClientRects().length > 0)
       ?.getBoundingClientRect();
-    return { top: top.left, icon: icon?.left, title: title?.left };
+    return {
+      top: top.left,
+      height: top.height,
+      // The menu button's middle, from the bar's top.
+      button: button && button.top + button.height / 2 - top.top,
+      icon: icon?.left,
+      title: title?.left,
+    };
   });
+  // The same 58px bar, the menu button in its middle.
+  expect.soft(near(starts.height, barHeight), `${at}: the top bar is ${barHeight}px`).toBe(true);
+  expect.soft(near(starts.button, barHeight / 2), `${at}: the menu button in the middle of the top bar`).toBe(true);
   expect.soft(
     near(starts.icon, starts.top + inset),
     `${at}: the menu button at the top bar's start (its icon ${starts.icon}px, the bar's left ${starts.top}px)`,
