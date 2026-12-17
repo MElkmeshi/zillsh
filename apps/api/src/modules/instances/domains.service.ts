@@ -16,6 +16,8 @@ import {
 } from '../../engine/jobs.js';
 import { runError } from '../../engine/processors/run-error.js';
 import { ActivityService } from '../activity/activity.service.js';
+import { zoneOf } from '../integrations/cloudflare.js';
+import { TeamIntegration } from '../integrations/entities.js';
 import { Run } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import { conflict } from './conflict.js';
@@ -276,7 +278,11 @@ export class DomainsService {
     );
   }
 
-  /** Check DNS: does the domain reach this instance? Answers at once, queues nothing. */
+  /**
+   * Check DNS: does the domain reach this instance? Answers at once, queues
+   * nothing. Behind Cloudflare's proxy, its hint depends on whether the
+   * zones the team's token showed at its last test hold the domain.
+   */
   async check(
     teamId: string,
     instanceId: string,
@@ -288,9 +294,14 @@ export class DomainsService {
       instance.id,
       domainId,
     );
+    const cloudflare = await this.dataSource.manager.findOneBy(
+      TeamIntegration,
+      { teamId: instance.teamId, kind: 'cloudflare' },
+    );
     const check = await checkDomain(domain.name, instance.id, {
       production: this.production,
       resolve: (host) => this.dns.resolve(host),
+      covered: zoneOf(domain.name, cloudflare?.zones ?? []) !== null,
     });
     domain.check = check;
     domain.checkedAt = new Date();

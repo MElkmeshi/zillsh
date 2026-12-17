@@ -139,7 +139,13 @@ export function toDomainDto(domain: Domain): Fields<DomainDto> {
     certificate: domain.certificate,
     certificateExpiresAt: domain.certificateExpiresAt,
     certificateError: domain.certificateError,
-    check: domain.check,
+    certificateChallenge: domain.certificateChallenge,
+    // Checks stored before M21 have neither field.
+    check: domain.check && {
+      ...domain.check,
+      proxied: domain.check.proxied ?? false,
+      hint: domain.check.hint ?? null,
+    },
     checkedAt: domain.checkedAt,
     createdAt: domain.createdAt,
   };

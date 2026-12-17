@@ -13,6 +13,7 @@ import {
   pinned,
   resolveHost,
 } from '../monitoring/targets.js';
+import { allCloudflare } from './cloudflare-ranges.js';
 import type { DomainCheck } from './entities.js';
 
 /** Every domain's site answers this on port 80 with the instance's id (T-083). */
@@ -76,11 +77,46 @@ async function within<T>(
   }
 }
 
+/** Check DNS's hints behind Cloudflare's proxy (decision 0012, M21). */
+export const PROXY_HINTS = {
+  covered:
+    "The team's Cloudflare token can edit this domain's zone: its certificate comes through Cloudflare's DNS at the next domains run.",
+  uncovered:
+    'Set this record to "DNS only" in Cloudflare until its certificate is issued, or add a Cloudflare token that can edit its zone in Settings → Integrations.',
+};
+
 /**
  * Check DNS: `GET http://<name>/.well-known/zillsh-check` at the address DNS
- * gives. `points_here` when the answer is the instance's id. Never rejects.
+ * gives. `points_here` when the answer is the instance's id. When every
+ * address is Cloudflare's, `proxied`; and when the check doesn't reach the
+ * instance, `behind_cloudflare`, with a hint that depends on whether the
+ * team's Cloudflare token can edit the domain's zone (`covered`). Never rejects.
  */
-export function checkDomain(
+export async function checkDomain(
+  name: string,
+  instanceId: string,
+  options: NetworkOptions & { covered?: boolean },
+): Promise<DomainCheck> {
+  return behindProxy(
+    await reach(name, instanceId, options),
+    options.covered ?? false,
+  );
+}
+
+/** A check's answer, given Cloudflare's addresses: see checkDomain. */
+export function behindProxy(check: DomainCheck, covered: boolean): DomainCheck {
+  const proxied = allCloudflare(check.addresses);
+  if (proxied && (check.result === 'elsewhere' || check.result === 'error'))
+    return {
+      ...check,
+      result: 'behind_cloudflare',
+      proxied,
+      hint: covered ? PROXY_HINTS.covered : PROXY_HINTS.uncovered,
+    };
+  return { ...check, proxied, hint: null };
+}
+
+function reach(
   name: string,
   instanceId: string,
   {

@@ -17,6 +17,8 @@ import type { RunStatus } from '../servers/entities.js';
 import {
   CERTIFICATE_STATES,
   type CertificateState,
+  CHALLENGES,
+  type Challenge,
   CHECK_RESULTS,
   type CheckResult,
   DATABASE_MODES,
@@ -1109,7 +1111,7 @@ export class DomainCheckDto {
   @ApiProperty({
     enum: CHECK_RESULTS,
     description:
-      "points_here: the domain answers with this instance's id. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message",
+      "points_here: the domain answers with this instance's id (proxied says whether through Cloudflare's proxy). behind_cloudflare: every address is Cloudflare's and the check didn't reach this instance; see hint. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message",
   })
   result: CheckResult;
 
@@ -1129,6 +1131,22 @@ export class DomainCheckDto {
       'One plain sentence: what answered instead, or what went wrong. Null for points_here and not_found',
   })
   message: string | null;
+
+  @ApiProperty({
+    description:
+      "Every address DNS gave is in Cloudflare's published ranges: the domain is behind Cloudflare's proxy. True for behind_cloudflare, and possible with points_here",
+  })
+  proxied: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'Set this record to "DNS only" in Cloudflare until its certificate is issued, or add a Cloudflare token that can edit its zone in Settings → Integrations.',
+    description:
+      'With behind_cloudflare, what to do, one sentence: when a zone the team\'s Cloudflare token showed at its last test holds the domain, that its certificate comes through Cloudflare\'s DNS at the next domains run; otherwise, to set the record to "DNS only" until the certificate is issued, or add a token. Null otherwise',
+  })
+  hint: string | null;
 }
 
 export class DomainDto {
@@ -1172,6 +1190,14 @@ export class DomainDto {
       "certbot's error, as text. With failed: why there is no certificate. With issued: a renewal failed, and the previous certificate stays",
   })
   certificateError: string | null;
+
+  @ApiProperty({
+    enum: CHALLENGES,
+    nullable: true,
+    description:
+      "How the certificate was proven when certbot last got or renewed it: http (Let's Encrypt's HTTP check) or cloudflare (through Cloudflare's DNS, with the team's token). Null without a certificate. A cloudflare one is renewed by Zillsh itself, 30 days before it expires",
+  })
+  certificateChallenge: Challenge | null;
 
   @ApiProperty({
     type: DomainCheckDto,
