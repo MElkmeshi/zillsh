@@ -36,9 +36,11 @@
     }
 {% if odoo_instance_login_lines %}
 
-    # Zillsh's login links: the token in their query stays out of the access log.
+    # Zillsh's login links: the token in their query stays out of the access log, and
+    # out of the error log, which quotes the request when Odoo doesn't answer.
     location = /zillsh/login {
         access_log off;
+        error_log /dev/null emerg;
         proxy_pass http://127.0.0.1:{{ zill_http_port }};
         proxy_redirect off;
         proxy_set_header X-Forwarded-Host $host;

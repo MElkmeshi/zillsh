@@ -122,7 +122,7 @@ An instance has a list of domains, at most 20, each unique across Zillsh. One is
 
 A redirect to the main domain keeps the path and goes to `https://<main domain>` when the main domain has its certificate, else to `http://<main domain>`.
 
-**Login links:** while the instance's `odoo.conf` has the login lines, each server block also has `location = /zillsh/login` with `access_log off`, doing what `/` does in that block, so no link's token reaches Nginx's access log. While stopped, its page comes from a named location that logs nothing either, since Nginx logs a request where it ends.
+**Login links:** while the instance's `odoo.conf` has the login lines, each server block also has `location = /zillsh/login` with `access_log off`, doing what `/` does in that block, and no error log where it proxies to Odoo, so no link's token reaches Nginx's logs. While stopped, its page comes from a named location that logs nothing either, since Nginx logs a request where it ends.
 
 **Certificates,** with the team's Let's Encrypt setting, are one per domain, so a domain whose DNS doesn't point here yet never blocks the others. A deploy or a domains run asks for each missing one, serving the domain over HTTP first for the challenge. A certificate that fails never fails the run: the domain stays on HTTP until a later run gets it. When a domain leaves the list, its certificate is deleted once the site no longer names it, unless another Zillsh site on the server names that domain: it moved to that instance, which keeps the certificate.
 

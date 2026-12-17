@@ -342,7 +342,7 @@ zillsh_instance_id = <zill_instance_id>
 - **Without the variable,** none of these lines, and `odoo.conf` and the site are as without login links. A run without it takes them away.
 - **`zillsh_login`** is loaded server-wide and never installed in a database: it has no models and no data, and its manifest says it isn't installable, so Odoo's Apps list shows it as not installable.
 
-**The site** gets a `location = /zillsh/login` with `access_log off` in each server block, doing what `/` does there (Odoo, a 301, or while stopped Zillsh's page with 503), so no token reaches Nginx's access log. `instance_domains`, `instance_stop` and `instance_start` keep it when the instance's `odoo.conf` has `zillsh_login_public_key`.
+**The site** gets a `location = /zillsh/login` with `access_log off` in each server block, doing what `/` does there (Odoo, a 301, or while stopped Zillsh's page with 503), and where it proxies to Odoo `error_log /dev/null emerg`, so no token reaches Nginx's logs. `instance_domains`, `instance_stop` and `instance_start` keep it when the instance's `odoo.conf` has `zillsh_login_public_key`.
 
 **The link:** `GET https://<main domain>/zillsh/login?token=<payload>.<signature>` (`http://` without a certificate). Both parts are base64url without padding:
 

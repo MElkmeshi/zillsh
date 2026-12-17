@@ -152,6 +152,7 @@ Ed25519 is deterministic, so a correct signer of those bytes with that seed give
 - The deploy and configure put the folder too, not only the bootstrap: a server bootstrapped before this task has no folder, and Odoo must not start with a missing addons path.
 - The site's `location = /zillsh/login` turns off the access log for that path only, in every server block, the redirect and stopped ones included (the stopped page comes from a named location, since Nginx logs where a request ends).
 - The nonce is recorded before the user is looked up, so the check-and-record happens under one lock and a link is spent whatever happens after.
+- Added in review: `error_log /dev/null emerg` in the same location. With Odoo down, Nginx's error log quoted the request, token included; a throwaway Nginx showed it, and that this line stops it. T-107's deploy spec is the first deploy with it.
 
 **Follow-ups:**
 - api: the API's own check of the instance's text should refuse `zillsh_login_public_key` and `zillsh_instance_id` as the role does.
