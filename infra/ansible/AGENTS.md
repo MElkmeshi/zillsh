@@ -50,7 +50,10 @@ infra/ansible/
 │  ├─ nginx/             Nginx, its default HTTPS site and server-name hash sizes (a 253-character domain
 │  │                     fits); what other files already set, read from nginx -T, in filter_plugins/nginx.py
 │  ├─ uv/
-│  ├─ odoo_deps/         what every Odoo version needs: packages, wkhtmltopdf, certbot, Python, the unit template
+│  ├─ odoo_deps/         what every Odoo version needs: packages, wkhtmltopdf, certbot, Python, the unit template;
+│  │                     Zillsh's own Odoo modules in /opt/zill/addons (tasks/addons.yml, which deploy and configure
+│  │                     also run): zillsh_login, for login links (files/zillsh_login; the token checks, without Odoo,
+│  │                     in login_token.py)
 │  ├─ mailcatcher/       Mailpit on 127.0.0.1, tagging mail with the SMTP user
 │  ├─ odoo_source/       the shared Odoo source of a version, cloned by its first deploy
 │  ├─ odoo_instance/     one instance: deploy (tasks/main.yml, its repositories in tasks/repositories.yml), configure
@@ -66,7 +69,8 @@ infra/ansible/
 └─ tests/
    ├─ fixtures/sample_addons/   the test repository: one module, zill_sample
    ├─ sample-addons.sh          publishes it on the test server
-   └─ fake-certbot.sh           a fake certbot for the test server, whose names Let's Encrypt can't check
+   ├─ fake-certbot.sh           a fake certbot for the test server, whose names Let's Encrypt can't check
+   └─ test_zillsh_login.py      the unit test of zillsh_login's token checks, with a test vector T-107 shares
 ```
 
 Only `ansible.builtin` modules are used so far, so there is no `requirements.yml`. Add one, with pinned versions, when a role first needs a collection.
@@ -74,6 +78,12 @@ Only `ansible.builtin` modules are used so far, so there is no `requirements.yml
 ## Testing
 
 Run playbooks against the `testserver` service from `compose.dev.yml`: an Ubuntu container with systemd and SSH, logged into as `ubuntu`. Its state lives in the container, so `dc down` then `dc up -d --wait testserver` gives a fresh server. Run every playbook twice to prove it is idempotent; `instance_deploy` and `instance_configure` are the exceptions, since both always restart Odoo (and a deploy installs or updates modules); a second run must end in the same state.
+
+**The `zillsh_login` module's unit test** checks its tokens without Odoo: the signature, the expiry, the instance and database, malformed tokens, the nonce file (processes and threads racing with one link), and the log filter. It runs in the `dev` service, whose Python has `cryptography`, and writes nothing beside the module:
+
+```sh
+dc run --rm --no-deps dev python3 infra/ansible/tests/test_zillsh_login.py
+```
 
 Timings on the test server (arm64, home network): a fresh bootstrap takes about 3 minutes. The first deploy of an Odoo version takes about 10 minutes: cloning Odoo takes about half, and building the packages that have no wheel (gevent, psycopg2, python-ldap and others) most of the rest. Deploying another instance of that version takes 4 to 5 minutes, since every instance builds its own packages. A redeploy with `keep` takes about 15 seconds, a removal about 5. `instance_configure` takes about 10 seconds, or about 3 minutes 10 seconds when the new settings stop Odoo from starting and it puts the previous ones back. `instance_domains` takes about 5 seconds with the fake certbot. `instance_stop` and `instance_start` take about 6 seconds each, a removal that keeps the database and the filestore about 8.
 
@@ -150,6 +160,7 @@ The test server is a container only because developers run nothing natively. Rea
 ```sh
 dc up -d --wait testserver                                            # start, or reset after dc down
 dc run --rm dev ansible-lint infra/ansible                            # lint
+dc run --rm --no-deps dev python3 infra/ansible/tests/test_zillsh_login.py   # zillsh_login's unit test
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap   # run a playbook, print result.json
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap -v --check   # extra options go to ansible-playbook
 dc run --rm -T dev infra/ansible/run-on-testserver.sh instance_deploy - <vars.json   # the playbook's variables from standard input

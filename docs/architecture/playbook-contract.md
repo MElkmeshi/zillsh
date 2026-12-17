@@ -73,7 +73,7 @@ A mirror that can't serve a file fails the run at that download, as GitHub would
 ### `server_bootstrap`
 
 Turns a fresh Ubuntu 24.04 or 26.04 server into a Zillsh-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot with its Nginx and Cloudflare DNS plugins, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
-It also installs rclone, which copies backups between the server and a backup storage, S3-compatible or SFTP.
+It also installs rclone, which copies backups between the server and a backup storage, S3-compatible or SFTP, and puts Zillsh's own Odoo modules in `/opt/zill/addons`: `zillsh_login`, for [login links](#login-links).
 Nginx gets two files of Zillsh's own: the default HTTPS site `zill-default.conf`, which refuses the handshake for a name no site claims, and `conf.d/zill-server-names.conf`, whose server-name hash sizes hold up to 20 domains per instance of up to 253 characters ([server-layout.md](server-layout.md#nginxs-own-files)).
 
 Variables: none beyond the common ones.
@@ -123,6 +123,7 @@ Variables. Every one is required unless the table says otherwise; variables of t
 | `zill_domains` | `[{"name": "acme.zill.test", "redirect": false}]` | Optional: the instance's domains, `zill_hostname` among them, each with its challenge. Without it, `zill_hostname` alone. See [Domains](#domains) |
 | `zill_renew` | `["www.acme.test"]` | Optional: domains whose certificate to renew now. See [Domains](#domains) |
 | `zill_cloudflare_token` | | Optional: a Cloudflare API token that can edit the DNS of the zones of the domains whose `challenge` is `cloudflare`. Needed only for those, with `letsencrypt`. Secret: `no_log`, on the server only while certbot uses it, never in the result. See [Through Cloudflare's DNS](#through-cloudflares-dns) |
+| `zill_login_public_key` | `A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=` | Optional: the public key of Zillsh's login links, base64 of its raw 32 bytes (Ed25519), 44 characters. Given, `odoo.conf` gets the login lines and Odoo takes [login links](#login-links); absent or `null`, `odoo.conf` and the site are as without login links. Not a secret. Anything else fails the checks |
 
 **`zill_repositories`:** a list, which may be empty, of objects with these text fields, all required:
 
@@ -153,7 +154,7 @@ What it does, in order:
 3. **Checks out** each repository at its commit, discarding local changes to tracked files, with submodules; then stores each key at `.ssh/repo_<id>`, mode 0600. If a checkout fails (a submodule that cannot be fetched, say), every checkout goes back to its previous commit and the run fails with "Could not check out repository <url>: <git's error>".
 4. **Modules:** in each repository, every folder that holds a `__manifest__.py`, except folders inside modules, hidden folders and symbolic links. The addons path is each Addons repository's folders that directly hold modules, in the list's order, then the Enterprise repository's, then Odoo's own addons. A module in more than one repository loads from the first in that order and is reported in `duplicates`.
 5. **Python packages:** Odoo's `requirements.txt`, each repository's `requirements.txt` if it has one, and the requirement lines of `zill_requirements`, installed together by one pip command into the instance's venv as the instance user; a conflict between them fails the deploy. Odoo 16.0 and 17.0 also get `setuptools<82`: their gevent 21.8.0, which serves websockets when `workers` is above 0, imports `pkg_resources`, which setuptools 82 dropped. Packages taken off `zill_requirements` since the last run are uninstalled, as [The instance's settings](#the-instances-settings) says. Packages without a wheel are built on the server. For Odoo 16.0 and 17.0 those builds use Cython 3.0.0rc2, the only kind of Cython that builds their gevent 21.8.0, so a repository package that must be built with another Cython fails there.
-6. **Configuration:** `odoo.conf` as [server-layout.md](server-layout.md) describes it, with `zill_odoo_conf`. The deploy does not roll back settings that stop Odoo from starting; `instance_configure` does.
+6. **Configuration:** `odoo.conf` as [server-layout.md](server-layout.md) describes it, with `zill_odoo_conf`, and the [login lines](#login-links) with `zill_login_public_key`. Zillsh's own Odoo modules are put in `/opt/zill/addons` first, so a server bootstrapped before them has them. The deploy does not roll back settings that stop Odoo from starting; `instance_configure` does.
 7. **Repositories no longer listed:** their checkouts and keys are deleted, after `odoo.conf` stops naming them. Their modules stay installed in the database. So do the `repo/` and `.ssh/deploy_key` of the layout before M12.
 8. **Database and upgrade,** with the instance stopped, as above.
 9. **Start:** the unit is restarted, and the deploy waits until `/web/login` answers on the HTTP port (up to 3 minutes), and with `workers` above 0 until the gevent port listens. If it never does, the deploy fails with Odoo's last 40 log lines.
@@ -168,7 +169,8 @@ Result:
 | `database` | `"created"`, `"kept"` or `"copied"`: what the update did to the database |
 | `skipped_upgrades` | `["sale_extra"]`: the modules of a `zill_upgrade` list that are not installed, so not upgraded, in the list's order. `[]` for `none` and `all` |
 | `url` | `"http://acme.zill.test"`, or `https://` once the main domain, `zill_hostname`, has its certificate |
-| `odoo_conf_managed` | Zillsh's lines of `odoo.conf`, from `; Managed by Zillsh…` to the last line before the instance's own, joined by line feeds, without a final one, with the database manager password as `admin_passwd = ********`. When `zill_odoo_conf` sets `workers`, the `workers` line is left out, so these lines followed by `zill_odoo_conf` show each key once; the `odoo.conf` on the server still has the text's `workers` line in Zillsh's place. Otherwise it holds `workers = 0`. Never holds a secret of the instance's own lines |
+| `odoo_conf_managed` | Zillsh's lines of `odoo.conf`, from `; Managed by Zillsh…` to the last line before the instance's own, joined by line feeds, without a final one, with the database manager password as `admin_passwd = ********`. When `zill_odoo_conf` sets `workers`, the `workers` line is left out, so these lines followed by `zill_odoo_conf` show each key once; the `odoo.conf` on the server still has the text's `workers` line in Zillsh's place. Otherwise it holds `workers = 0`. With the [login lines](#login-links), the same goes for `server_wide_modules`. Never holds a secret of the instance's own lines |
+| `login_ready` | `true` when this run wrote the [login lines](#login-links) (`zill_login_public_key` was given) and Odoo answered with them: from now on the instance takes login links. `false` otherwise |
 | `domains` | Each domain's certificate, in the order of `zill_domains`. See [Domains](#domains) |
 
 Each object of `repositories`:
@@ -194,12 +196,13 @@ Variables:
 | `zill_instance_id`, `zill_odoo_version`, `zill_http_port`, `zill_gevent_port`, `zill_hostname`, `zill_tls`, `zill_mail_catcher` | As for `instance_deploy`, with the instance's current values |
 | `zill_odoo_conf`, `zill_requirements` | Required, as for `instance_deploy`. See [The instance's settings](#the-instances-settings) |
 | `zill_domains` | Optional, as for `instance_deploy`: the site serves these domains. Pass the instance's current list, or the site loses the others. Each domain's `challenge` is checked, then unused. See [Domains](#domains) |
+| `zill_login_public_key` | Optional, as for `instance_deploy`: given, `odoo.conf` gets the [login lines](#login-links); absent, it loses them. A restart is this playbook with the settings as applied, so the engine passes it here too |
 
 What it does:
 
 1. Fails before anything changes with "Instance … was never deployed on this server" when the instance has no `instance.env`, or "Instance … does not run Odoo …" when its version is not `zill_odoo_version`. `zill_odoo_options` and `zill_python_packages`, the old contract's, are refused by name.
 2. Installs and uninstalls the Python packages as a deploy does, with the `requirements.txt` of every repository checked out in `repos/`. If pip fails, the run stops there: `odoo.conf` stays and Odoo keeps running.
-3. Rewrites `odoo.conf`, with the addons path the last deploy wrote and the database manager password kept, and the Nginx site. An `odoo.conf` without an addons path fails here, asking for a deploy. The site serves `zill_domains`, each over HTTPS only when `zill_tls` is `letsencrypt` and the domain has its certificate. It never asks for, renews or deletes a certificate: a domains run or the next deploy gets the missing ones.
+3. Puts Zillsh's own Odoo modules in `/opt/zill/addons`, as the bootstrap does, so a server bootstrapped before them has them before `odoo.conf` names them. Rewrites `odoo.conf`, with the addons path the last deploy wrote (read back without `/opt/zill/addons`, which the login lines put back first) and the database manager password kept, and the Nginx site. An `odoo.conf` without an addons path fails here, asking for a deploy. The site serves `zill_domains`, each over HTTPS only when `zill_tls` is `letsencrypt` and the domain has its certificate. It never asks for, renews or deletes a certificate: a domains run or the next deploy gets the missing ones.
 4. Restarts the unit and waits as a deploy does (up to 3 minutes; a crash loop takes all of them), then reloads Nginx if the site changed.
 5. **If Odoo does not answer,** puts the previous `odoo.conf` and Nginx site back, restarts it again and fails with "Odoo did not answer on port … with the new settings. The previous settings were restored and Odoo answers again", then Odoo's last 40 log lines from the failed start. Packages it installed stay installed. If Odoo does not answer with the previous settings either, it fails with "… and not with the previous settings either, which were restored", then the same log lines.
 
@@ -209,7 +212,8 @@ Result:
 
 | Field | Example |
 |---|---|
-| `odoo_conf_managed` | As for `instance_deploy`: Zillsh's lines of the `odoo.conf` it wrote, the database manager password masked, without the `workers` line when `zill_odoo_conf` sets `workers` |
+| `odoo_conf_managed` | As for `instance_deploy`: Zillsh's lines of the `odoo.conf` it wrote, the database manager password masked, without the `workers` line when `zill_odoo_conf` sets `workers`, nor the `server_wide_modules` line when it sets that |
+| `login_ready` | As for `instance_deploy`: `true` when this run wrote the [login lines](#login-links) and Odoo answered with them |
 | `domains` | As for `instance_deploy`, but never `failed`: a domain without a certificate reports `none`, since `instance_configure` asks for none. See [Domains](#domains) |
 
 ### `instance_domains`
@@ -228,7 +232,7 @@ Variables:
 What it does:
 
 1. Checks every variable, then fails before anything changes with "Instance … was never deployed on this server; deploy it first." when the instance has no `instance.env`.
-2. Reads the `workers` line of the instance's `odoo.conf`, so the site sends `/websocket` where the running Odoo serves it.
+2. Reads the `workers` line of the instance's `odoo.conf`, so the site sends `/websocket` where the running Odoo serves it, and whether it has the [login lines](#login-links), so the site keeps their tokens out of its access log.
 3. Reads whether the instance is stopped: its unit is disabled, as [`instance_stop`](#instance_stop) leaves it (`systemctl is-enabled` says `disabled`).
 4. Applies the domains: the certificates, the site, checked with `nginx -t` and loaded when it or a certificate changed, then the removed domains' certificates. **A stopped instance stays stopped:** its site answers every domain with Zillsh's page, as `instance_stop` writes it, and certificates are asked for, renewed and deleted as for a running one.
 
@@ -283,7 +287,7 @@ Variables: those of [`instance_stop`](#instance_stop).
 What it does:
 
 1. Checks every variable and that the instance was deployed, as `instance_stop` does.
-2. Reads the `workers` line of the instance's `odoo.conf`, for `/websocket`, as `instance_domains` does.
+2. Reads the `workers` and login lines of the instance's `odoo.conf`, for `/websocket` and login links, as `instance_domains` does.
 3. Writes the site as a running instance's, with HTTPS for each domain that has a certificate, checks it with `nginx -t` and loads it.
 4. Enables and starts the unit, and waits until `/web/login` answers on the HTTP port (up to 3 minutes), and with `workers` above 0 until the gevent port listens. If it never does, the run fails with "Odoo did not answer on port …. Its last log lines:" and Odoo's last 40 log lines. The unit stays enabled and the site serves Odoo, as after a deploy whose Odoo doesn't start: the instance is no longer stopped.
 
@@ -307,10 +311,10 @@ Both texts are split into lines at line feeds; a final line feed ends the last l
 - **A comment:** `;` or `#` first, after optional spaces and tabs.
 - **An option:** `key = value`, the key at the start of the line (Odoo reads an indented line as more of the option above), spaces and tabs allowed around `=`. There are no section headers: Zillsh writes `[options]`.
   - Keys match `^[a-z][a-z0-9_]*$` and appear once.
-  - Refused keys, those Zillsh manages: `db_name`, `dbfilter`, `db_host`, `db_port`, `db_user`, `db_password`, `db_sslmode`, `addons_path`, `data_dir`, `http_port`, `http_interface`, `http_enable`, `gevent_port`, `longpolling_port`, `xmlrpc_port`, `xmlrpc_interface`, `proxy_mode`, `list_db`, `admin_passwd`, `logfile`, `syslog`, `pidfile`, and every `smtp_*` key while `zill_mail_catcher` is true.
+  - Refused keys, those Zillsh manages: `db_name`, `dbfilter`, `db_host`, `db_port`, `db_user`, `db_password`, `db_sslmode`, `addons_path`, `data_dir`, `http_port`, `http_interface`, `http_enable`, `gevent_port`, `longpolling_port`, `xmlrpc_port`, `xmlrpc_interface`, `proxy_mode`, `list_db`, `admin_passwd`, `logfile`, `syslog`, `pidfile`, `zillsh_login_public_key`, `zillsh_instance_id`, and every `smtp_*` key while `zill_mail_catcher` is true.
   - Values, without the spaces and tabs around them, are at most 1024 characters, with no control characters (tabs included), `{` or `}`.
 
-How it is written: `odoo.conf` holds Zillsh's lines, then `; From the instance's configuration in Zillsh.`, then the text as given, comments and blank lines included. A `workers` line replaces Zillsh's `workers = 0` in place, with its value, and is left out below: Odoo refuses a key set twice. The reported `odoo_conf_managed` then leaves Zillsh's `workers` line out instead, so a dashboard shows the text's line once, where the person wrote it. When nothing but blank lines would follow, the comment and the text are left out. Above 0 `workers`, Odoo runs prefork and Nginx sends `/websocket` to `zill_gevent_port`; otherwise to the HTTP port. Odoo does not check unknown keys: a module can read them with `config.get(…)`. A value Odoo cannot use (`workers = abc`) stops it from starting.
+How it is written: `odoo.conf` holds Zillsh's lines, then `; From the instance's configuration in Zillsh.`, then the text as given, comments and blank lines included. A `workers` line replaces Zillsh's `workers = 0` in place, with its value, and is left out below: Odoo refuses a key set twice. The reported `odoo_conf_managed` then leaves Zillsh's `workers` line out instead, so a dashboard shows the text's line once, where the person wrote it. With the [login lines](#login-links), a `server_wide_modules` line is merged into Zillsh's the same way, with `zillsh_login` added. When nothing but blank lines would follow, the comment and the text are left out. Above 0 `workers`, Odoo runs prefork and Nginx sends `/websocket` to `zill_gevent_port`; otherwise to the HTTP port. Odoo does not check unknown keys: a module can read them with `config.get(…)`. A value Odoo cannot use (`workers = abc`) stops it from starting.
 
 **`zill_requirements`:** the instance's own Python requirements. Each line is blank, a comment (`#` first, after optional spaces and tabs), or a requirement line, at most 100 of them: a name, optional extras, optional version specifiers, an optional environment marker after `;`. For example `phonenumbers==8.13.40`, `requests[socks]`, `num2words>=0.5,<0.6 ; python_version >= "3.8"`.
 
@@ -318,6 +322,40 @@ How it is written: `odoo.conf` holds Zillsh's lines, then `; From the instance's
 - pip gets the requirement lines, without the spaces around them, as arguments.
 - **Recorded** as the text, with a final line feed, in the instance's `extra-requirements.txt` after pip succeeds.
 - **Removed packages are uninstalled:** names in the previous `extra-requirements.txt` but not in the new text, compared as PEP 503 normalises them (case-insensitive; `-`, `_` and `.` alike). A name Odoo's or a repository's `requirements.txt` lists, or `setuptools` on 16.0 and 17.0, stays installed. The packages a removed one pulled in stay installed. After uninstalling, pip installs everything again, so a removed package that another still needs comes back.
+
+### Login links
+
+Signed one-time links that log a person in to an instance's Odoo as one of its users ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md), M22). Zillsh signs them with its own Ed25519 key; the server holds only the public key. The engine passes it as `zill_login_public_key` to `instance_deploy` and `instance_configure`, and stores their `login_ready`.
+
+**The login lines,** in Zillsh's lines of `odoo.conf`, when `zill_login_public_key` is given:
+
+```ini
+addons_path = /opt/zill/addons,<the instance's addons path>
+; Login links from Zillsh: zillsh_login checks them with Zillsh's public key.
+server_wide_modules = base,web,zillsh_login
+zillsh_login_public_key = <zill_login_public_key>
+zillsh_instance_id = <zill_instance_id>
+```
+
+- **`addons_path`** holds Zillsh's own modules' folder once, first, so no repository can stand in for `zillsh_login`.
+- **`server_wide_modules`** is the instance's own value, or Odoo's default for the version when it sets none (`base,web` on 16.0 to 18.0, `base,rpc,web` on 19.0), with `zillsh_login` added unless it is there, in one line: spaces around the commas are dropped. The text's own line is left out below, as `workers` is.
+- **Without the variable,** none of these lines, and `odoo.conf` and the site are as without login links. A run without it takes them away.
+- **`zillsh_login`** is loaded server-wide and never installed in a database: it has no models and no data, and its manifest says it isn't installable, so Odoo's Apps list shows it as not installable.
+
+**The site** gets a `location = /zillsh/login` with `access_log off` in each server block, doing what `/` does there (Odoo, a 301, or while stopped Zillsh's page with 503), and where it proxies to Odoo `error_log /dev/null emerg`, so no token reaches Nginx's logs. `instance_domains`, `instance_stop` and `instance_start` keep it when the instance's `odoo.conf` has `zillsh_login_public_key`.
+
+**The link:** `GET https://<main domain>/zillsh/login?token=<payload>.<signature>` (`http://` without a certificate). Both parts are base64url without padding:
+
+- **`payload`:** a JSON object, as UTF-8: `i`, the instance's id; `d`, its database (`zill_<id>`); `l`, the user's login; `e`, the expiry in Unix seconds, a whole number, 60 s after signing; `n`, the nonce, 16 to 64 of `A-Z a-z 0-9 _ -` (Zillsh sends 16 random bytes in base64url). Other keys are ignored.
+- **`signature`:** Ed25519 over exactly the payload's bytes, 64 bytes.
+
+The module checks, in order, answering 403 at the first that fails: the method is `GET`; `odoo.conf` has both keys; the token is at most 2048 characters, of two base64url parts; the signature, before anything is read from the payload; the payload is an object with those types; `i` is `zillsh_instance_id`; `d` is the database it serves; `n`'s form; `e` plus 30 s of clock skew is not past; `e` is at most 90 s ahead (60 plus the skew); then it records `n`, refusing one already used; then the user, by exact login, must exist, be active, and be neither public nor the system user (`__system__`, id 1). Portal users may log in.
+
+- **Success:** the browser's previous session, if any, is logged out, and a session opens for the user as Odoo's own login opens one (`Session.finalize`), with a new session id. A user with two-factor authentication gets in: the signed link is the authorization. 303 to `/web`.
+- **Refusal:** 403, `text/plain`, one sentence that never repeats the request; Odoo's log gets a warning saying why, without the token, its payload or the login.
+- **Both** answers carry `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+- **Once:** used nonces are kept in `data/zillsh_login_nonces` in the instance's home ([server-layout.md](server-layout.md#per-instance)), under an exclusive lock across Odoo's workers, each until its link's expiry plus 30 s, then pruned. A file that can't be read or written refuses the link.
+- **Odoo's log** shows the request line as `GET /zillsh/login?[hidden]`: the module filters werkzeug's logger.
 
 ### Domains
 

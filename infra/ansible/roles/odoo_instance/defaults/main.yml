@@ -74,11 +74,14 @@ odoo_instance_git_ssh: ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new
 # check_settings.yml: its own odoo.conf lines and its Python requirements, as text.
 odoo_instance_conf_lines: "{{ zill_odoo_conf | odoo_instance_lines }}"
 # A workers line replaces Zillsh's workers = 0 in place, so it is left out of the
-# instance's lines below Zillsh's: Odoo refuses a key set twice.
+# instance's lines below Zillsh's: Odoo refuses a key set twice. With login links, a
+# server_wide_modules line is merged into Zillsh's the same way.
 odoo_instance_conf_workers: >-
   {{ odoo_instance_conf_lines | select('match', '^workers[ \t]*=') | map('regex_replace', '^workers[ \t]*=', '')
      | map('trim') | first | default('0') }}
-odoo_instance_conf_own_lines: "{{ odoo_instance_conf_lines | reject('match', '^workers[ \t]*=') | list }}"
+odoo_instance_conf_own_lines: >-
+  {{ odoo_instance_conf_lines
+     | reject('match', '^(workers' ~ ('|server_wide_modules' if odoo_instance_login_lines else '') ~ ')[ \t]*=') | list }}
 odoo_instance_requirement_lines: "{{ zill_requirements | odoo_instance_requirement_lines }}"
 
 # With workers above 0, Odoo runs prefork and serves websockets on the gevent port.
@@ -96,9 +99,32 @@ odoo_instance_cloudflare_domains: >-
   {{ odoo_instance_domains | selectattr('challenge', 'defined') | selectattr('challenge', 'eq', 'cloudflare')
      | map(attribute='name') | list }}
 
+# Zillsh's login links (decision 0012, M22): with zill_login_public_key, the deploy and
+# instance_configure write odoo.conf's login lines, below, and the site keeps the links'
+# tokens out of Nginx's access log. instance_domains, instance_stop and instance_start
+# don't get the key: they read whether odoo.conf has the lines (deployed.yml).
+odoo_instance_login_lines: "{{ zill_login_public_key | default(none) is not none }}"
+# Odoo's own server_wide_modules of each version, for an instance whose text sets none.
+odoo_instance_server_wide_defaults:
+  "16.0": base,web
+  "17.0": base,web
+  "18.0": base,web
+  "19.0": base,rpc,web
+# With login links: the instance's own server_wide_modules, or Odoo's when it sets none
+# (or an empty one, as Odoo reads it), with zillsh_login once, in one line in Zillsh's
+# place, as workers is.
+odoo_instance_conf_server_wide: >-
+  {{ (((odoo_instance_conf_lines | select('match', '^server_wide_modules[ \t]*=')
+        | map('regex_replace', '^server_wide_modules[ \t]*=', '') | first | default('')).split(',')
+       | map('trim') | select | list
+       or odoo_instance_server_wide_defaults[zill_odoo_version].split(','))
+      + ['zillsh_login']) | unique | join(',') }}
+
 # Zillsh's lines of odoo.conf (server-layout.md, How the pieces connect); the
 # instance's own lines follow them. They need the addons path and the database
-# manager password, which the deploy or instance_configure notes first.
+# manager password, which the deploy or instance_configure notes first. Zillsh's own
+# modules' folder comes first on the addons path, so no repository can stand in for
+# zillsh_login.
 odoo_instance_conf_managed_lines: >-
   {{ ["; Managed by Zillsh: edit the instance's Odoo configuration in Zillsh.",
       '[options]',
@@ -112,17 +138,25 @@ odoo_instance_conf_managed_lines: >-
       'http_port = ' ~ zill_http_port,
       'gevent_port = ' ~ zill_gevent_port,
       'data_dir = ' ~ odoo_instance_home ~ '/data',
-      'addons_path = ' ~ odoo_instance_addons_paths | join(',')]
+      'addons_path = ' ~ (([odoo_deps_addons_dir] if odoo_instance_login_lines else []) + odoo_instance_addons_paths) | join(',')]
+     + (["; Login links from Zillsh: zillsh_login checks them with Zillsh's public key.",
+         'server_wide_modules = ' ~ odoo_instance_conf_server_wide,
+         'zillsh_login_public_key = ' ~ zill_login_public_key,
+         'zillsh_instance_id = ' ~ zill_instance_id] if odoo_instance_login_lines else [])
      + (["; Mail goes to the server's Mailpit, tagged with the SMTP user (open decision 11).",
          'smtp_server = 127.0.0.1',
          'smtp_port = 1025',
          'smtp_user = ' ~ odoo_instance_user] if zill_mail_catcher else []) }}
 # The same lines as both playbooks report them: the database manager password masked,
-# and without the workers line when the instance's text sets workers, so a dashboard
-# showing these lines then the text shows each key once.
+# and without the workers line when the instance's text sets workers, nor the
+# server_wide_modules line when it sets that, so a dashboard showing these lines then
+# the text shows each key once.
 odoo_instance_conf_sets_workers: "{{ odoo_instance_conf_lines | select('match', '^workers[ \t]*=') | list | length > 0 }}"
+odoo_instance_conf_sets_server_wide: >-
+  {{ odoo_instance_conf_lines | select('match', '^server_wide_modules[ \t]*=') | list | length > 0 }}
 odoo_instance_conf_managed_report: >-
-  {{ (odoo_instance_conf_managed_lines | reject('match', '^workers = ') | list
-      if odoo_instance_conf_sets_workers else odoo_instance_conf_managed_lines)
+  {{ odoo_instance_conf_managed_lines
+     | reject('in', ['workers = ' ~ odoo_instance_conf_workers] if odoo_instance_conf_sets_workers else [])
+     | reject('in', ['server_wide_modules = ' ~ odoo_instance_conf_server_wide] if odoo_instance_conf_sets_server_wide else [])
      | map('regex_replace', '^admin_passwd = .*$', 'admin_passwd = ********')
      | join(odoo_instance_newline) }}

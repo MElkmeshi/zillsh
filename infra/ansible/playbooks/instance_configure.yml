@@ -37,6 +37,9 @@
             {{ zill_tls | default('') in ['none', 'letsencrypt'] }}
           zill_mail_catcher must be true or false: >-
             {{ zill_mail_catcher | default(none) is boolean }}
+          zill_login_public_key, when given, must be an Ed25519 public key, base64 of its 32 bytes: >-
+            {{ zill_login_public_key | default(none) is none
+               or (zill_login_public_key is string and zill_login_public_key is match('^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=\Z')) }}
         instance_configure_problems: "{{ instance_configure_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
 
     # zill_odoo_conf and zill_requirements, both required.
@@ -62,7 +65,13 @@
       ansible.builtin.copy:
         dest: "{{ zill_result_file }}"
         mode: "0600"
-        content: "{{ {'odoo_conf_managed': odoo_instance_conf_managed_report, 'domains': odoo_instance_domain_results} | to_nice_json }}\n"
+        content: "{{ instance_configure_result | to_nice_json }}\n"
+      vars:
+        instance_configure_result:
+          odoo_conf_managed: "{{ odoo_instance_conf_managed_report }}"
+          # odoo.conf has the login lines, and Odoo answered with them.
+          login_ready: "{{ odoo_instance_login_lines }}"
+          domains: "{{ odoo_instance_domain_results }}"
       delegate_to: localhost
       become: false
       changed_when: false # reports to the engine; changes nothing on the server

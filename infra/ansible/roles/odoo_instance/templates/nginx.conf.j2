@@ -34,11 +34,34 @@
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Real-IP $remote_addr;
     }
+{% if odoo_instance_login_lines %}
+
+    # Zillsh's login links: the token in their query stays out of the access log, and
+    # out of the error log, which quotes the request when Odoo doesn't answer.
+    location = /zillsh/login {
+        access_log off;
+        error_log /dev/null emerg;
+        proxy_pass http://127.0.0.1:{{ zill_http_port }};
+        proxy_redirect off;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+{% endif %}
 {% endmacro %}
 {% macro redirect(target) %}
     location / {
         return 301 {{ target }}$request_uri;
     }
+{% if odoo_instance_login_lines %}
+
+    # Zillsh's login links: the token in their query stays out of the access log.
+    location = /zillsh/login {
+        access_log off;
+        return 301 {{ target }}$request_uri;
+    }
+{% endif %}
 {% endmacro %}
 {% macro stopped() %}
     # The instance is stopped. The page keeps the status 503; every method gets it.
@@ -53,6 +76,22 @@
     location / {
         return 503;
     }
+{% if odoo_instance_login_lines %}
+
+    # Zillsh's login links: the token in their query stays out of the access log. Nginx
+    # logs a request where it ends, so the page comes from a location that logs nothing.
+    location = /zillsh/login {
+        access_log off;
+        error_page 503 @zillsh_login_stopped;
+        return 503;
+    }
+
+    location @zillsh_login_stopped {
+        access_log off;
+        root {{ odoo_instance_stopped_page_dir }};
+        try_files /{{ odoo_instance_stopped_page }} =503;
+    }
+{% endif %}
 {% endmacro %}
 {% set https_domains = odoo_instance_certificates.keys() | list if zill_tls == 'letsencrypt' else [] %}
 {% set main_url = ('https://' if zill_hostname in https_domains else 'http://') ~ zill_hostname %}

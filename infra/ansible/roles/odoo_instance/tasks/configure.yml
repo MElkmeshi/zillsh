@@ -33,11 +33,12 @@
   no_log: true
 
 # The repositories are the deploy's: their order is in the addons path it wrote.
+# Zillsh's own modules' folder is left out: the login lines put it back.
 - name: Keep the addons path of the last deploy
   ansible.builtin.set_fact:
     odoo_instance_addons_paths: >-
       {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^addons_path = (\S+)$') | first | default(''))
-         .split(',') | select | list }}
+         .split(',') | select | reject('eq', odoo_deps_addons_dir) | list }}
 
 - name: Check the instance's Odoo configuration has an addons path
   ansible.builtin.assert:

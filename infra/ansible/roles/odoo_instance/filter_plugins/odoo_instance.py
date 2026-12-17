@@ -38,11 +38,12 @@ KINDS = ("addons", "enterprise")
 
 # The odoo.conf options Zillsh writes, which the instance's text may not set;
 # nor smtp_* while mail goes to the mail catcher. workers is the exception: the
-# text's value replaces Zillsh's workers = 0.
+# text's value replaces Zillsh's workers = 0; and server_wide_modules, which
+# Zillsh's login lines merge with zillsh_login.
 MANAGED_OPTIONS = frozenset(
     "db_name dbfilter db_host db_port db_user db_password db_sslmode addons_path data_dir http_port"
     " http_interface http_enable gevent_port longpolling_port xmlrpc_port xmlrpc_interface proxy_mode"
-    " list_db admin_passwd logfile syslog pidfile".split()
+    " list_db admin_passwd logfile syslog pidfile zillsh_login_public_key zillsh_instance_id".split()
 )
 OPTION_NAME = re.compile(r"[a-z][a-z0-9_]*")
 CONF_MAX_BYTES = 64 * 1024
