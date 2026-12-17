@@ -28,9 +28,11 @@
   ansible.builtin.apt:
     name: [git, acl, fonts-dejavu-core, fonts-noto-cjk]
 
+# The Nginx plugin proves a domain over HTTP; the Cloudflare plugin through its zone's
+# DNS, which works behind Cloudflare's proxy.
 - name: Install certbot for Let's Encrypt certificates
   ansible.builtin.apt:
-    name: [certbot, python3-certbot-nginx]
+    name: [certbot, python3-certbot-nginx, python3-certbot-dns-cloudflare]
 
 - name: Check which wkhtmltopdf is installed
   ansible.builtin.package_facts:
