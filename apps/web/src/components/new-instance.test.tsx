@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { hostNameOf, NewInstanceForm } from "./new-instance";
+import { domainOf, NewInstanceForm } from "./new-instance";
 
 const { post, router } = vi.hoisted(() => ({ post: vi.fn(), router: { push: vi.fn() } }));
 vi.mock("@/lib/api/client", () => ({ api: { POST: post } }));
@@ -32,23 +32,77 @@ test("three sections, Instance, Production and Database, then Create instance", 
   expect(screen.getByRole("switch", { name: "Production" }).getAttribute("aria-checked")).toBe("false");
   expect(screen.getByRole("checkbox", { name: "Demo data" }).getAttribute("aria-checked")).toBe("false");
   const domainField = screen.getByRole("textbox", { name: "Domain" }).closest("[data-slot=field]")!;
-  expect(domainField.textContent).toContain("Optional. Leave empty for <name>.zill.test.");
+  expect(domainField.textContent).toContain("Filled from the name, as <name>.zill.test. Change it to use another domain.");
+  // Domain shows the host name: no line of its own under Name.
+  expect(screen.queryByText(/Host name/)).toBeNull();
   expect(screen.getAllByRole("button").map((button) => button.textContent).slice(-2)).toEqual([
     "Cancel",
     "Create instance",
   ]);
 });
 
-test("the host name follows the name as it is typed, or the domain", () => {
+test("Domain follows the name as it is typed; once edited it stops; emptied, it follows again", () => {
   renderForm();
-  const host = () => document.querySelector('[aria-live="polite"]')!.textContent;
-  expect(host()).toBe("Host name: <name>.zill.test");
-  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "shop" } });
-  expect(host()).toBe("Host name: shop.zill.test");
-  fireEvent.change(screen.getByRole("textbox", { name: "Domain" }), { target: { value: "Shop.Example.com" } });
-  expect(host()).toBe("Host name: shop.example.com");
+  const name = screen.getByRole("textbox", { name: "Name" });
+  const domain = screen.getByRole("textbox", { name: "Domain" });
+  expect(domain).toHaveProperty("value", "");
+  fireEvent.change(name, { target: { value: "s" } });
+  expect(domain).toHaveProperty("value", "s.zill.test");
+  fireEvent.change(name, { target: { value: "shop" } });
+  expect(domain).toHaveProperty("value", "shop.zill.test");
 
-  expect(hostNameOf("shop", "", null)).toBeNull();
+  // Edited: it keeps what was typed, whatever the name becomes.
+  fireEvent.change(domain, { target: { value: "erp.example.com" } });
+  fireEvent.change(name, { target: { value: "shop-2" } });
+  expect(domain).toHaveProperty("value", "erp.example.com");
+
+  // Emptied: it stays empty while someone types in it, showing what it follows, then follows the name again.
+  fireEvent.change(domain, { target: { value: "" } });
+  expect(domain).toHaveProperty("value", "");
+  expect(domain.getAttribute("placeholder")).toBe("shop-2.zill.test");
+  fireEvent.change(name, { target: { value: "shop-3" } });
+  expect(domain).toHaveProperty("value", "shop-3.zill.test");
+
+  expect(domainOf(" shop ", "zill.test")).toBe("shop.zill.test");
+  expect(domainOf("", "zill.test")).toBe("");
+  expect(domainOf("shop", null)).toBe("");
+});
+
+test("the form counts as changed once a name is typed, and no longer once it is erased", () => {
+  renderForm();
+  const name = screen.getByRole("textbox", { name: "Name" });
+  const create = screen.getByRole("button", { name: "Create instance" });
+  expect(create).toHaveProperty("disabled", true);
+  fireEvent.change(name, { target: { value: "s" } });
+  expect(create).toHaveProperty("disabled", false);
+  expect(screen.getByText("Unsaved changes")).toBeDefined();
+  // Domain followed it back to empty: nothing differs from the start.
+  fireEvent.change(name, { target: { value: "" } });
+  expect(screen.getByRole("textbox", { name: "Domain" })).toHaveProperty("value", "");
+  expect(create).toHaveProperty("disabled", true);
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+});
+
+test("Create instance sends no domain while Domain holds what the name gives, and the one typed otherwise", async () => {
+  post.mockResolvedValue({ error: { statusCode: 400, message: ["stop here"] }, response: { ok: false, status: 400 } });
+  renderForm();
+  const name = screen.getByRole("textbox", { name: "Name" });
+  const domain = screen.getByRole("textbox", { name: "Domain" });
+  const create = screen.getByRole("button", { name: "Create instance" });
+  const sent = () => post.mock.lastCall![1].body.domain;
+
+  fireEvent.change(name, { target: { value: "shop" } });
+  await act(async () => fireEvent.click(create));
+  expect(sent()).toBeUndefined();
+
+  fireEvent.change(domain, { target: { value: " erp.example.com " } });
+  await act(async () => fireEvent.click(create));
+  expect(sent()).toBe("erp.example.com");
+
+  // Typed back to what the name gives: the API's default again, so none is sent.
+  fireEvent.change(domain, { target: { value: "shop.zill.test" } });
+  await act(async () => fireEvent.click(create));
+  expect(sent()).toBeUndefined();
 });
 
 test("Create instance sends the form, then shows the admin login once; Continue opens the instance", async () => {
@@ -87,6 +141,7 @@ test("Create instance sends the form, then shows the admin login once; Continue 
   // Back must show neither the password, shown once, nor a form for shop, which exists.
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(screen.getByRole("textbox", { name: "Name" })).toHaveProperty("value", "");
+  expect(screen.getByRole("textbox", { name: "Domain" })).toHaveProperty("value", "");
   expect(screen.getByRole("combobox", { name: "Country" })).toHaveProperty("value", "");
   expect(screen.getByRole("switch", { name: "Production" }).getAttribute("aria-checked")).toBe("false");
   expect(screen.getByRole("checkbox", { name: "Demo data" }).getAttribute("aria-checked")).toBe("false");
@@ -125,9 +180,12 @@ test("a 400 puts each message under its field; a 409 about the name goes under N
   expect(screen.queryByText(/domain must be/)).toBeNull();
 });
 
-test("without a base domain, the domain is required and the host name waits for it", () => {
+test("without a base domain, Domain is required, its hint asks for one, and the name fills nothing", () => {
   renderForm(null);
-  expect(screen.getByRole("textbox", { name: "Domain" })).toHaveProperty("required", true);
-  expect(screen.getByText(/Required: this team has no base domain/)).toBeDefined();
-  expect(document.querySelector('[aria-live="polite"]')!.textContent).toMatch(/enter a domain below/);
+  const domain = screen.getByRole("textbox", { name: "Domain" });
+  expect(domain).toHaveProperty("required", true);
+  expect(screen.getByText(/^Enter a domain: this team has no base domain\./)).toBeDefined();
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "shop" } });
+  expect(domain).toHaveProperty("value", "");
+  expect(domain.getAttribute("placeholder")).toBe("shop.example.com");
 });

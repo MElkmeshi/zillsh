@@ -168,7 +168,8 @@ export async function createInstance(
   await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
   await newInstanceHydrated(page);
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await expect(page.getByText(`Host name: ${name}.zill.test`).filter({ visible: true })).toBeVisible();
+  // Domain follows the name: the host name the instance gets.
+  await expect(page.getByRole("textbox", { name: "Domain", exact: true })).toHaveValue(`${name}.zill.test`);
   await page.getByRole("combobox", { name: "Server" }).selectOption({ label: server });
   await page.getByRole("combobox", { name: "Odoo version" }).selectOption(version);
   if (demo) await page.getByRole("checkbox", { name: "Demo data" }).click();

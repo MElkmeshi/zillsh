@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type FormEvent } from "react";
+import { startTransition, useEffect, useId, useState, useTransition, type FormEvent } from "react";
 import { AdminPasswordDialog } from "@/components/admin-password-dialog";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
@@ -28,17 +28,19 @@ const fields = ["name", "serverId", "odooVersion", "domain", "production", "lang
 type FieldName = (typeof fields)[number];
 type Errors = { byField: Partial<Record<FieldName, string[]>>; form: string[] };
 
-/** What New instance's host name will be: its domain, or `<name>.<base domain>`. */
-export function hostNameOf(name: string, domain: string, baseDomain: string | null): string | null {
-  if (domain.trim()) return domain.trim().toLowerCase();
-  if (!baseDomain) return null;
-  return `${name.trim() || "<name>"}.${baseDomain}`;
+/** The domain a name gives: `<name>.<base domain>`, or nothing without a name or a base domain. */
+export function domainOf(name: string, baseDomain: string | null): string {
+  return name.trim() && baseDomain ? `${name.trim()}.${baseDomain}` : "";
 }
 
 /**
  * New instance: its name, server, Odoo version and domain, the Production
  * switch, and how Odoo creates the database. After Create instance, the
  * database's admin login, shown once; Continue opens the instance.
+ *
+ * Domain follows the name, as `<name>.<base domain>`, until someone types in
+ * it; emptied, it follows again. While it holds what the name gives, no domain
+ * is sent, and the API gives the instance that host name.
  */
 export function NewInstanceForm({
   teamId,
@@ -76,32 +78,41 @@ function NewInstanceFields({
 }) {
   const router = useRouter();
   const id = useId();
-  const { formRef, dirty: fieldsDirty, reset, markSaved } = useDirtyForm();
-  const [pending, startTransition] = useTransition();
+  const { formRef, dirty: fieldsDirty, reset, markSaved, check } = useDirtyForm();
+  const [pending, startSubmit] = useTransition();
   const [name, setName] = useState("");
   const [domain, setDomain] = useState("");
+  // Whether Domain follows the name: until someone types in it, and again once it is emptied.
+  const [follows, setFollows] = useState(true);
   const [production, setProduction] = useState(false);
   const [demo, setDemo] = useState(false);
   const [errors, setErrors] = useState<Errors>({ byField: {}, form: [] });
   const [created, setCreated] = useState<Created>();
   const dirty = !created && (fieldsDirty || production || demo);
-  const hostName = hostNameOf(name, domain, baseDomain);
+
+  // The name's input event compares the fields before Domain follows it: compare
+  // again once it has, so a name typed and then erased leaves the form unchanged.
+  // In a transition, as useDirtyForm's own listener, for the reason it gives.
+  useEffect(() => startTransition(check), [domain, check]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const typedName = String(form.get("name")).trim();
+    const typedDomain = String(form.get("domain")).trim();
     const body: NewInstance = {
-      name: String(form.get("name")).trim(),
+      name: typedName,
       serverId: String(form.get("serverId")),
       odooVersion: form.get("odooVersion") as OdooVersion,
-      domain: String(form.get("domain")).trim() || undefined,
+      // The domain the name gives is the API's own default: send only another.
+      domain: typedDomain && typedDomain !== domainOf(typedName, baseDomain) ? typedDomain : undefined,
       production,
       language: String(form.get("language")),
       country: String(form.get("country")),
       demo,
     };
     setErrors({ byField: {}, form: [] });
-    startTransition(async () => {
+    startSubmit(async () => {
       try {
         const { data, error, response } = await api.POST("/teams/{teamId}/instances", {
           params: { path: { teamId } },
@@ -146,6 +157,7 @@ function NewInstanceFields({
     setCreated(undefined);
     setName("");
     setDomain("");
+    setFollows(true);
     setProduction(false);
     setDemo(false);
     reset();
@@ -180,21 +192,15 @@ function NewInstanceFields({
               spellCheck={false}
               placeholder="shop"
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (follows) setDomain(domainOf(event.target.value, baseDomain));
+              }}
               aria-invalid={invalid("name")}
-              aria-describedby={describedBy("name", `${id}-name-hint ${id}-host`)}
+              aria-describedby={describedBy("name", `${id}-name-hint`)}
             />
             <FieldDescription id={`${id}-name-hint`}>
               2 to 32 lowercase letters, digits and -, starting with a letter.
-            </FieldDescription>
-            <FieldDescription id={`${id}-host`} aria-live="polite">
-              {hostName ? (
-                <>
-                  Host name: <span className="font-mono text-foreground">{hostName}</span>
-                </>
-              ) : (
-                "Host name: enter a domain below, since this team has no base domain."
-              )}
             </FieldDescription>
             {fieldError("name")}
           </Field>
@@ -244,24 +250,28 @@ function NewInstanceFields({
               maxLength={253}
               autoComplete="off"
               spellCheck={false}
-              placeholder="shop.example.com"
+              // Emptied, it shows what it follows: the name's domain once a name is typed.
+              placeholder={domainOf(name, baseDomain) || "shop.example.com"}
               className="font-mono"
               value={domain}
-              onChange={(event) => setDomain(event.target.value)}
+              onChange={(event) => {
+                setDomain(event.target.value);
+                setFollows(!event.target.value.trim());
+              }}
               aria-invalid={invalid("domain")}
               aria-describedby={describedBy("domain", `${id}-domain-hint`)}
             />
             <FieldDescription id={`${id}-domain-hint`}>
               {baseDomain ? (
                 <>
-                  Optional. Leave empty for{" "}
+                  Filled from the name, as{" "}
                   <span className="font-mono">
                     {"<name>"}.{baseDomain}
                   </span>
-                  .
+                  . Change it to use another domain.
                 </>
               ) : (
-                "Required: this team has no base domain. An owner or admin can set one in Team settings."
+                "Enter a domain: this team has no base domain. An owner or admin can set one in Team settings."
               )}
             </FieldDescription>
             {fieldError("domain")}
