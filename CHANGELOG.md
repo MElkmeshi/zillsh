@@ -6,6 +6,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Added
+
+- **Domains behind Cloudflare's proxy:** a team can add a Cloudflare API token in the new Settings → Integrations (owners and admins). Domains in its zones get their Let's Encrypt certificates through Cloudflare's DNS, which works with the proxy on, and Zillsh renews them itself. The token is stored encrypted and reaches a server only for the length of a run. The Domains tab says "via Cloudflare DNS", and Check DNS recognizes a domain behind the proxy and says what to do.
+
 ## [0.11.1] - 2026-12-17
 
 ### Changed
