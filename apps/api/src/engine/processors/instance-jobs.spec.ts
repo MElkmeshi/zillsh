@@ -706,7 +706,8 @@ describe('instance update and remove jobs', () => {
       // Once only.
       const again = await openAdmin();
       expect(again.status).toBe(403);
-      expect(again.headers['set-cookie']).toBeUndefined();
+      // Odoo gives any request without a cookie an anonymous session: not a login.
+      expect(await sessionInfo(sessionOf(again))).toBeUndefined();
 
       // Two more users, made as admin with the link's session: one with an
       // awkward login and name, and a portal user. The list reads them from the
