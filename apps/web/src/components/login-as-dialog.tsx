@@ -233,7 +233,7 @@ function LoginAsForm({ teamId, instance, onClose }: { teamId: string; instance: 
       </div>
       {listed && "users" in listed && listed.truncated && (
         <p className="text-muted-foreground">
-          It has more than 1,000 active users: the first 1,000 are listed, internal users before portal ones.
+          It has more than 1,000 active users. Only 1,000 are listed; portal users are left out first.
         </p>
       )}
       <p className="flex items-center gap-2 text-muted-foreground">

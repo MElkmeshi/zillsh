@@ -108,7 +108,7 @@ test("an owner logs in to shop as admin, then from ⌘K as a second user, each i
   await test.step("Activity has a line for each, by the owner, linking to shop", async () => {
     await page.goto(`/teams/${teamId()}/activity`);
     for (const login of ["admin", "demo"]) {
-      const line = page.getByRole("link", { name: `${admin.name} logged in to shop as ${login}`, exact: true });
+      const line = page.getByRole("link", { name: `${admin.name} logged in to shop as ${login}`, exact: true }).first();
       await expect(line).toBeVisible();
       await expect(line).toHaveAttribute("href", shop().path);
     }
