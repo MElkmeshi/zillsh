@@ -211,7 +211,7 @@ The pushed tag starts the GitHub Actions workflow [`release-images.yml`](.github
 2. creates a Docker Hub access token that can push to them
 3. adds two secrets to the GitHub repository (Settings, then Secrets and variables, then Actions): `DOCKERHUB_USERNAME`, the Docker Hub account the token belongs to, and `DOCKERHUB_TOKEN`, the token
 
-Releases cut before that, up to v0.10.0, have no images: their installer builds, as it always did.
+Releases up to v0.10.0 have no images: their installer builds, as it always did. So does a later release's while its images are missing.
 
 ## Roadmap
 
