@@ -26,7 +26,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
  * runs the action on its page (`C` for New instance), shown as a hint in menus and
  * the command menu; the key itself is handled by kit/shortcuts.tsx. `reason`
  * says why a disabled action is: under its label in a menu, as the bar button's
- * tooltip ("Start the instance first").
+ * tooltip and description, which stays focusable ("Start the instance first").
  */
 export type Action = {
   label: string;
@@ -37,6 +37,11 @@ export type Action = {
   reason?: string;
   icon?: LucideIcon;
   shortcut?: string;
+  /**
+   * A page header's secondary action that has no room on a phone: below 640px it
+   * is the first item of the header's "⋯" menu instead of a button.
+   */
+  menuOnPhone?: boolean;
 };
 
 /**

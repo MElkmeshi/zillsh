@@ -2,8 +2,9 @@
 
 import { ArrowUpRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useId, useSyncExternalStore, type ReactNode } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
 import { ActionsMenu, type Action, type MenuItem } from "./actions-menu";
@@ -18,7 +19,8 @@ export type RecordProperty = { icon: LucideIcon; label: string; value: ReactNode
 /**
  * Always in this order, at the end of the title's line: the secondary actions, the
  * one primary action, then a "⋯" menu with the rest. Delete and remove go only in
- * the menu, as destructive items, which it puts last.
+ * the menu, as destructive items, which it puts last. On a phone, a secondary
+ * action marked `menuOnPhone` is the menu's first item instead.
  */
 export type PageActions = { primary?: Action; secondary?: Action[]; menu?: MenuItem[] };
 
@@ -56,6 +58,10 @@ export function PageHeader({ breadcrumb, title, pills, description, properties, 
   ]);
   const hasActions = Boolean(actions?.primary || actions?.secondary?.length || actions?.menu?.length);
   const last = breadcrumb.length - 1;
+  // On a phone the actions marked so move into "⋯", first; the command menu keeps them where they were.
+  const phone = usePhone();
+  const secondary = (actions?.secondary ?? []).filter((action) => !(phone && action.menuOnPhone));
+  const menu = [...(phone ? (actions?.secondary ?? []).filter((action) => action.menuOnPhone) : []), ...(actions?.menu ?? [])];
 
   return (
     <div data-page-header className="flex flex-col gap-2 pb-2">
@@ -93,11 +99,14 @@ export function PageHeader({ breadcrumb, title, pills, description, properties, 
         </div>
         {hasActions && (
           <div data-page-actions className="flex shrink-0 items-center gap-2">
-            {actions?.secondary?.map((action) => (
-              <ActionButton key={action.label} action={action} />
-            ))}
-            {actions?.primary && <ActionButton action={actions.primary} primary />}
-            {actions?.menu && <ActionsMenu label="More actions" items={actions.menu} />}
+            {/* One group: moving from one disabled action to the next swaps their reasons at once. */}
+            <TooltipProvider>
+              {secondary.map((action) => (
+                <ActionButton key={action.label} action={action} />
+              ))}
+              {actions?.primary && <ActionButton action={actions.primary} primary />}
+            </TooltipProvider>
+            {menu.length > 0 && <ActionsMenu label="More actions" items={menu} />}
           </div>
         )}
       </div>
@@ -120,8 +129,29 @@ export function PageHeader({ breadcrumb, title, pills, description, properties, 
   );
 }
 
+/** Below Tailwind's `sm`, 640px: a phone. False in the server's HTML and until hydrated. */
+const phoneQuery = "(max-width: 639.98px)";
+
+// Every browser has matchMedia; jsdom, in unit tests, has not, and is no phone.
+const phoneMedia = () => (typeof window.matchMedia === "function" ? window.matchMedia(phoneQuery) : undefined);
+
+function subscribePhone(onChange: () => void) {
+  const query = phoneMedia();
+  query?.addEventListener("change", onChange);
+  return () => query?.removeEventListener("change", onChange);
+}
+
+function usePhone() {
+  return useSyncExternalStore(
+    subscribePhone,
+    () => phoneMedia()?.matches ?? false,
+    () => false,
+  );
+}
+
 function ActionButton({ action, primary = false }: { action: Action; primary?: boolean }) {
   const hydrated = useHydrated();
+  const reasonId = useId();
   const variant = primary ? "default" : "outline";
   const marks = {
     ...(primary ? { "data-primary-action": "" } : {}),
@@ -143,6 +173,39 @@ function ActionButton({ action, primary = false }: { action: Action; primary?: b
       </Link>
     );
   }
+  if (hydrated && action.disabled && action.reason) {
+    // Why it is disabled: it stays focusable (aria-disabled), says why on hover and
+    // on focus, and has the reason as its description for screen readers.
+    return (
+      <>
+        <span id={reasonId} hidden>
+          {action.reason}
+        </span>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant={variant}
+                disabled
+                focusableWhenDisabled
+                aria-describedby={reasonId}
+                // As a disabled button looks: half opacity, and no hover.
+                className={cn(
+                  "aria-disabled:cursor-default aria-disabled:opacity-50",
+                  primary ? "aria-disabled:hover:bg-primary" : "aria-disabled:hover:bg-background",
+                )}
+                {...marks}
+              />
+            }
+          >
+            {action.label}
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{action.reason}</TooltipContent>
+        </Tooltip>
+      </>
+    );
+  }
   return (
     <Button
       type="button"
@@ -150,8 +213,6 @@ function ActionButton({ action, primary = false }: { action: Action; primary?: b
       // Disabled until hydrated, so an early click is not silently lost.
       disabled={!hydrated || action.disabled || !action.onClick}
       onClick={action.onClick}
-      // Why it is disabled, as its tooltip and description.
-      title={action.disabled ? action.reason : undefined}
       {...marks}
     >
       {action.label}

@@ -164,6 +164,8 @@ export function commandGroups({
   const actionEntries: Entry[] = actions.map((action, index) => ({
     id: `action:${index}:${action.label}`,
     label: action.label,
+    // A disabled action says why, as its button and its menu item do.
+    detail: action.disabled ? action.reason : undefined,
     icon: iconOf(action),
     keys: action.shortcut ? [action.shortcut] : undefined,
     disabled: action.disabled,
@@ -206,7 +208,8 @@ export function commandGroups({
     .map((team) => ({ id: `team:${team.id}`, label: team.name, icon: Users, href: `/teams/${team.id}` }));
 
   const groups: Group[] = [
-    { heading: "Actions", entries: actionEntries.filter((entry) => matches(entry, query)) },
+    // By label: a disabled action's reason is not what someone searches for.
+    { heading: "Actions", entries: actionEntries.filter((entry) => matches({ label: entry.label }, query)) },
     { heading: "Go to", entries: goTo.filter((entry) => matches(entry, query)) },
     { heading: "Instances", entries: instances },
     { heading: "Servers", entries: servers },

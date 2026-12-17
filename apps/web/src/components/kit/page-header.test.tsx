@@ -137,7 +137,7 @@ test("an action to another site opens in a new tab, with an arrow out", () => {
   expect(link.querySelector("svg")).not.toBeNull();
 });
 
-test("a disabled action's reason is its button's tooltip, and only while it is disabled", () => {
+test("a disabled action says why: it stays focusable, the reason is its description and shows on focus; only while disabled", async () => {
   render(
     <PageHeader
       breadcrumb={[{ label: "shop" }]}
@@ -150,10 +150,74 @@ test("a disabled action's reason is its button's tooltip, and only while it is d
     />,
   );
   const update = screen.getByRole("button", { name: "Update now" });
-  expect(update).toHaveProperty("disabled", true);
-  expect(update.getAttribute("title")).toBe("Start the instance first");
-  expect(screen.getByRole("button", { name: "Back up" })).toHaveProperty("disabled", false);
-  expect(screen.getByRole("button", { name: "Back up" }).getAttribute("title")).toBeNull();
+  // Focusable, so a keyboard reaches it; disabled for everyone, screen readers included.
+  expect(update).toHaveProperty("disabled", false);
+  expect(update.getAttribute("aria-disabled")).toBe("true");
+  expect(update.tabIndex).toBe(0);
+  expect(update.className).toContain("aria-disabled:opacity-50");
+  const description = document.getElementById(update.getAttribute("aria-describedby")!)!;
+  expect(description.textContent).toBe("Start the instance first");
+  expect(description.hidden).toBe(true);
+  // Its tooltip shows on focus (and hover) with the reason.
+  await act(async () => {
+    update.focus();
+    fireEvent.focus(update);
+  });
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Start the instance first"));
+
+  const backUp = screen.getByRole("button", { name: "Back up" });
+  expect(backUp).toHaveProperty("disabled", false);
+  expect(backUp.getAttribute("aria-disabled")).toBeNull();
+  expect(backUp.getAttribute("aria-describedby")).toBeNull();
+});
+
+test("on a phone, a secondary action marked menuOnPhone is the first item of ⋯; the command menu offers it once", async () => {
+  const phone = { matches: true, addEventListener() {}, removeEventListener() {} };
+  vi.stubGlobal("matchMedia", (query: string) => ({ ...phone, matches: query.includes("max-width") }));
+  function Offered() {
+    return <output aria-label="Offered">{useCurrentPageActions().map((action) => action.label).join(", ")}</output>;
+  }
+  const logIn = vi.fn();
+  render(
+    <CommandsProvider>
+      <PageHeader
+        breadcrumb={[{ label: "shop" }]}
+        actions={{
+          secondary: [
+            { label: "Update now", onClick: () => {} },
+            { label: "Log in as…", onClick: logIn, menuOnPhone: true },
+          ],
+          primary: { label: "Open Odoo", href: "https://shop.example.com" },
+          menu: [{ label: "Restart", onClick: () => {} }],
+        }}
+      />
+      <Offered />
+    </CommandsProvider>,
+  );
+  const actions = header().querySelector("[data-page-actions]") as HTMLElement;
+  expect([...actions.children].map((node) => node.getAttribute("aria-label") ?? node.textContent)).toEqual([
+    "Update now",
+    "Open Odoo",
+    "More actions",
+  ]);
+  expect(screen.getByRole("status", { name: "Offered" }).textContent).toBe("Update now, Log in as…, Open Odoo, Restart");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "More actions" })));
+  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Log in as…", "Restart"]);
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Log in as…" })));
+  expect(logIn).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
+  cleanup();
+
+  // Wider, it is a button beside the others.
+  vi.stubGlobal("matchMedia", () => ({ ...phone, matches: false }));
+  render(
+    <PageHeader
+      breadcrumb={[{ label: "shop" }]}
+      actions={{ secondary: [{ label: "Log in as…", onClick: logIn, menuOnPhone: true }], menu: [{ label: "Restart", onClick: () => {} }] }}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Log in as…" })).toBeDefined();
+  vi.unstubAllGlobals();
 });
 
 test("its actions are the page's actions in the command menu, in the header's order, destructive last", () => {

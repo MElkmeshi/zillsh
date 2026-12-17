@@ -219,6 +219,15 @@ function Offered() {
   );
 }
 
+/**
+ * Whether the header's Update button is disabled, as assistive technology hears it: with
+ * a reason it stays focusable (aria-disabled). Read afresh, as it renders anew.
+ */
+function updateDisabled(header: HTMLElement, hidden = false) {
+  const button = within(header).getByRole("button", { name: "Update to v0.2.0", hidden }) as HTMLButtonElement;
+  return button.disabled || button.getAttribute("aria-disabled") === "true";
+}
+
 function renderPage() {
   render(
     <CommandsProvider>
@@ -276,7 +285,9 @@ test("Update: the request, the banner through the restart's failed calls, then U
   const updating = () => screen.getByRole("region", { name: "Updating to v0.2.0…" });
   expect(updating().textContent).toContain("the dashboard is unavailable for a few minutes");
   const button = within(header).getByRole("button", { name: "Update to v0.2.0" }) as HTMLButtonElement;
-  expect([button.disabled, button.title]).toEqual([true, "Zillsh is updating"]);
+  // Focusable while disabled, its reason its description.
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toBe("Zillsh is updating");
   expect(offered()).toBe("Update to v0.2.0 (disabled)");
 
   // Polled every few seconds: the updater not started yet, then Zillsh restarting.
@@ -288,7 +299,7 @@ test("Update: the request, the banner through the restart's failed calls, then U
   await act(() => vi.advanceTimersByTimeAsync(3000));
   expect(get).toHaveBeenCalledTimes(4);
   expect(updating()).toBeDefined();
-  expect(button.disabled).toBe(true);
+  expect(updateDisabled(header)).toBe(true);
 
   // Back, on the new release, which hasn't checked for a newer one yet.
   get.mockResolvedValue(
@@ -318,8 +329,7 @@ test("an update running when the page opens is followed; failed, the updater's m
   get.mockResolvedValue(answer({ ...available, status: status("running") }));
   const { header } = renderPage();
   expect(await screen.findByRole("region", { name: "Updating to v0.2.0…" })).toBeDefined();
-  const button = within(header).getByRole("button", { name: "Update to v0.2.0" }) as HTMLButtonElement;
-  expect(button.disabled).toBe(true);
+  expect(updateDisabled(header)).toBe(true);
 
   const message =
     "The update to v0.2.0 failed before anything changed: v0.1.0 still runs. The details are in /var/log/zillsh-update.log.";
@@ -328,7 +338,7 @@ test("an update running when the page opens is followed; failed, the updater's m
   const failed = screen.getByRole("region", { name: "The update to v0.2.0 failed" });
   expect(failed.textContent).toContain(message);
   expect(screen.queryByRole("region", { name: /^Updat(ing|ed)/ })).toBeNull();
-  expect(button.disabled).toBe(false);
+  expect(updateDisabled(header)).toBe(false);
   await act(() => vi.advanceTimersByTimeAsync(30_000));
   expect(get).toHaveBeenCalledTimes(2);
 });
@@ -348,9 +358,7 @@ test("a refused request shows the API's message in the dialog, and nothing start
   );
   expect(screen.queryByRole("region", { name: /^Updating/ })).toBeNull();
   // Under the open dialog, the page header is hidden from the accessibility tree.
-  expect((within(header).getByRole("button", { name: "Update to v0.2.0", hidden: true }) as HTMLButtonElement).disabled).toBe(
-    false,
-  );
+  expect(updateDisabled(header, true)).toBe(false);
 });
 
 test.each([

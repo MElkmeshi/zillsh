@@ -140,6 +140,22 @@ test("the groups, in the spec's order: Actions, Go to, Instances, Servers, Teams
   ]);
 });
 
+test("a disabled action says why after its label, as its button does; the reason is not searched", () => {
+  const actions: MenuItem[] = [
+    { label: "Log in as…", onClick: () => {}, disabled: true, reason: "Start the instance first" },
+    { label: "Start", onClick: () => {} },
+    { label: "Back up now", onClick: () => {}, reason: "Not shown while enabled" },
+  ];
+  const [group] = commandGroups({ query: "", actions, teamId: "t1", role: "owner", teams });
+  expect(group.entries.map((entry) => [entry.label, entry.disabled, entry.detail])).toEqual([
+    ["Log in as…", true, "Start the instance first"],
+    ["Start", undefined, undefined],
+    ["Back up now", undefined, undefined],
+  ]);
+  const started = commandGroups({ query: "start", actions, teamId: "t1", role: "owner", teams });
+  expect(started[0].entries.map((entry) => entry.label)).toEqual(["Start"]);
+});
+
 test("Go to: the team's pages with their G shortcuts, Integrations, New instance and Add server for owners and admins only", () => {
   const labels = (role: MenuTeam["role"]) => goToEntries("t1", role).map((entry) => entry.label);
   const before = ["Overview", "Instances", "Servers", "Activity", "Settings", "Members", "Backup storages"];
