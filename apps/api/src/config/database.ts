@@ -22,6 +22,7 @@ import { DomainAlerts1797106988950 } from '../migrations/1797106988950-DomainAle
 import { InstanceSizes1797113200612 } from '../migrations/1797113200612-InstanceSizes.js';
 import { BackupStorages1797252602580 } from '../migrations/1797252602580-BackupStorages.js';
 import { Integrations1797519737908 } from '../migrations/1797519737908-Integrations.js';
+import { LoginLinks1797529920237 } from '../migrations/1797529920237-LoginLinks.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
@@ -34,6 +35,7 @@ import {
 } from '../modules/monitoring/entities.js';
 import { Backup, BackupStorage } from '../modules/backups/entities.js';
 import { TeamIntegration } from '../modules/integrations/entities.js';
+import { LoginKey } from '../modules/login-links/login-key.entity.js';
 import {
   Domain,
   Instance,
@@ -74,6 +76,7 @@ const entities = [
   Activity,
   SetupToken,
   ThisServerKey,
+  LoginKey,
 ];
 const migrations = [
   Accounts1796674874242,
@@ -99,6 +102,7 @@ const migrations = [
   InstanceSizes1797113200612,
   BackupStorages1797252602580,
   Integrations1797519737908,
+  LoginLinks1797529920237,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).

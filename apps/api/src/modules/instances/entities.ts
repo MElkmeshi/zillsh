@@ -126,6 +126,16 @@ export class Instance {
   managedConf: string | null;
 
   /**
+   * Whether its odoo.conf has the login lines and Odoo answered with them
+   * (M22): the login_ready of the last deploy or configure that wrote it.
+   * False for a new instance until its first deploy, and after a failed
+   * deploy or removal; a failed configure leaves it, as the playbook puts
+   * the previous odoo.conf back.
+   */
+  @Column({ name: 'login_ready', default: false })
+  loginReady: boolean;
+
+  /**
    * The latest instance_remove run, so a restart that interrupts it can set
    * the instance back to `failed` (stale-runs). No foreign key, like runs'
    * other readers.
