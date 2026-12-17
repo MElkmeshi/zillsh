@@ -77,6 +77,39 @@ describe('StaleRuns', () => {
     expect(await status('instances', next)).toBe('removing');
   });
 
+  it('takes login links away from an instance whose update or removal a restart cut off', async () => {
+    const ready = async (instanceId: string) =>
+      (
+        await sql('SELECT login_ready FROM instances WHERE id = $1', [
+          instanceId,
+        ])
+      )[0].login_ready as boolean;
+    const removal = await run('instance_remove', 'running');
+    const removed = await instance('cutrem', 'removing', removal);
+    const updated = await instance('cutupd', 'updating');
+    const update = await run('instance_deploy', 'running');
+    await sql(
+      `INSERT INTO updates (instance_id, run_id, trigger, upgrade, database)
+       VALUES ($1, $2, 'manual', '"none"', 'keep')`,
+      [updated, update],
+    );
+    // A restart cut off: the playbook put nothing back, but it never takes the lines away.
+    const kept = await instance('cutrst', 'running');
+    await sql(`UPDATE instances SET restart_run_id = $2 WHERE id = $1`, [
+      kept,
+      await run('instance_configure', 'running'),
+    ]);
+    await sql(`UPDATE instances SET login_ready = true WHERE id = ANY($1)`, [
+      [removed, updated, kept],
+    ]);
+
+    await new StaleRuns(ctx.dataSource).sweep();
+
+    expect(await ready(removed)).toBe(false);
+    expect(await ready(updated)).toBe(false);
+    expect(await ready(kept)).toBe(true);
+  });
+
   it('fails a server only when its bootstrap was cut off, so its metrics keep being read', async () => {
     const serverStatus = async () =>
       (await sql('SELECT status FROM servers WHERE id = $1', [serverId]))[0]

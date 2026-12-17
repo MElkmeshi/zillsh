@@ -16,6 +16,7 @@ export const ACTIVITY_KINDS = [
   'instance.stop_failed',
   'instance.started',
   'instance.start_failed',
+  'instance.logged_in',
   'instance.removal_queued',
   'instance.removed',
   'instance.removal_failed',

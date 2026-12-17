@@ -5,7 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
 import { createHmac } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { request as httpRequest } from 'node:http';
+import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import {
@@ -48,32 +48,57 @@ type RunRow = {
 };
 type Repository = { id: string; deployKey: string; webhookSecret: string };
 
-/** POSTs JSON through the test server's Nginx by host name. */
-const postViaNginx = (hostname: string, path: string, body: object) =>
-  new Promise<{ status: number; body: string }>((resolve, reject) => {
-    const data = JSON.stringify(body);
-    const req = httpRequest(
-      {
-        host: 'testserver',
-        path,
-        method: 'POST',
-        headers: {
-          Host: hostname,
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(data),
+/**
+ * Sends a request through the test server's Nginx by host name, with a
+ * session cookie if given: JSON when there is a body.
+ */
+const viaNginxAs = (
+  hostname: string,
+  path: string,
+  { body, cookie }: { body?: object; cookie?: string } = {},
+) =>
+  new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>(
+    (resolve, reject) => {
+      const data = body === undefined ? undefined : JSON.stringify(body);
+      const req = httpRequest(
+        {
+          host: 'testserver',
+          path,
+          method: data === undefined ? 'GET' : 'POST',
+          headers: {
+            Host: hostname,
+            ...(cookie ? { Cookie: cookie } : {}),
+            ...(data === undefined
+              ? {}
+              : {
+                  'Content-Type': 'application/json',
+                  'Content-Length': Buffer.byteLength(data),
+                }),
+          },
         },
-      },
-      (res) => {
-        let text = '';
-        res.on('data', (chunk: Buffer) => (text += chunk.toString()));
-        res.on('end', () =>
-          resolve({ status: res.statusCode ?? 0, body: text }),
-        );
-      },
-    );
-    req.on('error', reject);
-    req.end(data);
-  });
+        (res) => {
+          let text = '';
+          res.on('data', (chunk: Buffer) => (text += chunk.toString()));
+          res.on('end', () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              headers: res.headers,
+              body: text,
+            }),
+          );
+        },
+      );
+      req.on('error', reject);
+      req.end(data);
+    },
+  );
+/** POSTs JSON through the test server's Nginx by host name. */
+const postViaNginx = (
+  hostname: string,
+  path: string,
+  body: object,
+  cookie?: string,
+) => viaNginxAs(hostname, path, { body, cookie });
 
 describe('instance update and remove jobs', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
@@ -605,6 +630,163 @@ describe('instance update and remove jobs', () => {
         SOON,
       );
 
+      // M22: every deploy gave the instance Zillsh's login key, so a login
+      // link logs in as any of its users, once.
+      const loginReady = async (instanceId: string) =>
+        (
+          await db.query('SELECT login_ready FROM instances WHERE id = $1', [
+            instanceId,
+          ])
+        )[0].login_ready as boolean;
+      expect(await loginReady(instance.id)).toBe(true);
+      expect(
+        (
+          await request(ctx.http)
+            .get(team(`/instances/${instance.id}`))
+            .set('Cookie', owner)
+            .expect(200)
+        ).body.loginLinks,
+      ).toEqual({ available: true, code: null, reason: null });
+      const odooUsers = async () =>
+        (
+          await request(ctx.http)
+            .get(team(`/instances/${instance.id}/odoo-users`))
+            .set('Cookie', owner)
+            .expect(200)
+        ).body as {
+          users: { login: string; name: string; kind: string }[];
+          truncated: boolean;
+        };
+      // A new database without demo data: admin, and the users it never lists.
+      expect(await odooUsers()).toEqual({
+        users: [{ login: 'admin', name: 'Administrator', kind: 'internal' }],
+        truncated: false,
+      });
+      const tokens: string[] = [];
+      /** A new login link for `login`, and a function that opens it through Nginx. */
+      const loginLink = async (login: string) => {
+        const { url } = (
+          await request(ctx.http)
+            .post(team(`/instances/${instance.id}/login-links`))
+            .set('Cookie', owner)
+            .send({ login })
+            .expect(200)
+        ).body as { url: string };
+        const parsed = new URL(url);
+        expect(parsed.origin).toBe(`http://${instance.hostname}`);
+        tokens.push(parsed.searchParams.get('token')!);
+        return () =>
+          viaNginxAs(parsed.host, `${parsed.pathname}${parsed.search}`);
+      };
+      const sessionOf = (res: { headers: IncomingHttpHeaders }) =>
+        `session_id=${/session_id=([^;]+)/.exec(String(res.headers['set-cookie']))?.[1]}`;
+      const sessionInfo = async (cookie: string) =>
+        (
+          JSON.parse(
+            (
+              await postViaNginx(
+                instance.hostname,
+                '/web/session/get_session_info',
+                { jsonrpc: '2.0', method: 'call', params: {} },
+                cookie,
+              )
+            ).body,
+          ) as { result?: { uid: number; username: string } }
+        ).result;
+      const openAdmin = await loginLink('admin');
+      const asAdmin = await openAdmin();
+      expect(asAdmin.status, asAdmin.body).toBe(303);
+      expect(asAdmin.headers.location).toMatch(/\/web$/);
+      expect(asAdmin.headers['cache-control']).toBe('no-store');
+      const adminSession = sessionOf(asAdmin);
+      expect(await sessionInfo(adminSession)).toMatchObject({
+        uid: 2,
+        username: 'admin',
+      });
+      // Once only.
+      const again = await openAdmin();
+      expect(again.status).toBe(403);
+      // Odoo gives any request without a cookie an anonymous session: not a login.
+      expect(await sessionInfo(sessionOf(again))).toBeUndefined();
+
+      // Two more users, made as admin with the link's session: one with an
+      // awkward login and name, and a portal user. The list reads them from the
+      // database; the link logs in as the awkward one.
+      const callKw = async (model: string, method: string, args: unknown[]) => {
+        const answer = JSON.parse(
+          (
+            await postViaNginx(
+              instance.hostname,
+              `/web/dataset/call_kw/${model}/${method}`,
+              {
+                jsonrpc: '2.0',
+                method: 'call',
+                params: { model, method, args, kwargs: {} },
+              },
+              adminSession,
+            )
+          ).body,
+        ) as { result?: unknown; error?: unknown };
+        expect(answer.error).toBeUndefined();
+        return answer.result;
+      };
+      const portalGroup = Number(
+        await sql(
+          instance.id,
+          "SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'group_portal'",
+        ),
+      );
+      const awkward = `o'brien "qa"+1@example.test`;
+      await callKw('res.users', 'create', [
+        { name: `Zoë O'Brien, "QA"`, login: awkward },
+      ]);
+      await callKw('res.users', 'create', [
+        {
+          name: 'Paula Portal',
+          login: 'paula@example.test',
+          groups_id: [[6, 0, [portalGroup]]],
+        },
+      ]);
+      expect(await odooUsers()).toEqual({
+        users: [
+          { login: 'admin', name: 'Administrator', kind: 'internal' },
+          { login: 'paula@example.test', name: 'Paula Portal', kind: 'portal' },
+          { login: awkward, name: `Zoë O'Brien, "QA"`, kind: 'internal' },
+        ],
+        truncated: false,
+      });
+      const asAwkward = await (await loginLink(awkward))();
+      expect(asAwkward.status, asAwkward.body).toBe(303);
+      expect(await sessionInfo(sessionOf(asAwkward))).toMatchObject({
+        username: awkward,
+      });
+      expect(
+        (
+          await db.query(
+            `SELECT message, actor_id FROM activities WHERE instance_id = $1 AND kind = 'instance.logged_in' ORDER BY id`,
+            [instance.id],
+          )
+        ).map((a: { message: string }) => a.message),
+      ).toEqual([
+        'Owner logged in to sample-addons as admin',
+        `Owner logged in to sample-addons as ${awkward}`,
+      ]);
+
+      // The site with the login location passes nginx -t, and no log on the
+      // server holds a token: Odoo's journal shows the query hidden.
+      const site = await onServer(
+        `sudo -n nginx -t 2>&1 && sudo -n grep -c 'error_log /dev/null emerg' /etc/nginx/sites-enabled/zill-${instance.id}.conf`,
+      );
+      expect(site.exitCode, site.stdout).toBe(0);
+      const logs = await onServer(
+        `sudo -n journalctl -u zill-odoo@${instance.id} --no-pager -o cat; sudo -n sh -c 'cat /var/log/nginx/*.log'`,
+      );
+      expect(logs.exitCode, logs.stderr).toBe(0);
+      expect(logs.stdout).toContain('/zillsh/login?[hidden]');
+      for (const token of tokens)
+        for (const part of token.split('.'))
+          expect(logs.stdout).not.toContain(part);
+
       // A copy into a second, non-production instance: neutralized, its mail caught.
       const staging = await newInstance('staging');
       await finished(staging.update, 15);
@@ -622,6 +804,8 @@ describe('instance update and remove jobs', () => {
         copy_from_id: instance.id,
       });
       const copied = staging.instance.id;
+      // A copy is a deploy: its odoo.conf has the login lines.
+      expect(await loginReady(copied)).toBe(true);
       expect(await param(copied, 'zill.survivor')).toBe('yes');
       expect(await param(copied, 'database.is_neutralized')).toMatch(/^true$/i);
       // The source is only read: not neutralized, and its own secret kept.
@@ -656,6 +840,7 @@ describe('instance update and remove jobs', () => {
       expect(failed.log).toMatch(/Permission denied \(publickey\)/);
       expect(failed.log).not.toMatch(/PRIVATE KEY|b3BlbnNzaC1rZXk/);
       expect((await instanceRow(broken.instance.id)).status).toBe('failed');
+      expect(await loginReady(broken.instance.id)).toBe(false);
       expect(
         await db.query('SELECT admin_password FROM updates WHERE id = $1', [
           broken.update.id,
@@ -724,6 +909,7 @@ describe('instance update and remove jobs', () => {
       const streamed = JSON.stringify(events);
       expect(streamed).not.toMatch(/TASK \[|PLAY RECAP|PRIVATE KEY/);
       expect(streamed).not.toContain(shop.adminPassword);
+      for (const token of tokens) expect(streamed).not.toContain(token);
       for (const id of removed) expect(await traceOf(id)).toBe('');
     },
     60 * MINUTE,

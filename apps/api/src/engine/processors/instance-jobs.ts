@@ -32,6 +32,8 @@ import {
   DomainChallenges,
   type RunChallenges,
 } from '../../modules/integrations/challenges.js';
+import { LoginKeys } from '../../modules/login-links/login-keys.js';
+import { loginReadyAfter } from '../../modules/login-links/rules.js';
 import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
@@ -76,6 +78,7 @@ export class InstanceUpdate {
     private readonly alerts: AlertsService,
     private readonly activity: ActivityService,
     private readonly challenges: DomainChallenges,
+    private readonly loginKeys: LoginKeys,
   ) {}
 
   async run(job: InstanceUpdateJob): Promise<void> {
@@ -253,6 +256,8 @@ export class InstanceUpdate {
           zill_mail_catcher: !instance.production,
           // The applied files; smtp_* lines only once mail is sent (production).
           ...runTexts(settings, this.secrets, !instance.production),
+          // Zillsh's login key: odoo.conf gets the login lines (M22).
+          zill_login_public_key: await this.loginKeys.publicKey(),
         };
       },
       {
@@ -267,9 +272,14 @@ export class InstanceUpdate {
     await this.runs.finish(runId, outcome);
 
     if (!outcome.ok) {
+      // A deploy doesn't roll back: links wait for the next run that succeeds.
       await this.dataSource.query(
-        `UPDATE instances SET status = $2 WHERE id = $1 AND status <> 'removing'`,
-        [instance.id, instance.currentUpdateId ? 'running' : 'failed'],
+        `UPDATE instances SET status = $2, login_ready = $3 WHERE id = $1 AND status <> 'removing'`,
+        [
+          instance.id,
+          instance.currentUpdateId ? 'running' : 'failed',
+          loginReadyAfter('instance_deploy', outcome),
+        ],
       );
       await changed();
       await this.alerts.runFailed(runId);
@@ -332,10 +342,15 @@ export class InstanceUpdate {
         skippedUpgrades: texts(result.skipped_upgrades),
       });
       await manager.query(
-        `UPDATE instances SET current_update_id = $2, managed_conf = $3,
+        `UPDATE instances SET current_update_id = $2, managed_conf = $3, login_ready = $4,
            status = CASE WHEN status = 'removing' THEN status ELSE 'running' END
          WHERE id = $1`,
-        [instance.id, update.id, text(result.odoo_conf_managed)],
+        [
+          instance.id,
+          update.id,
+          text(result.odoo_conf_managed),
+          loginReadyAfter('instance_deploy', outcome),
+        ],
       );
       await recordCertificates(manager, instance.id, result.domains, {
         challenges,
@@ -451,7 +466,11 @@ export class InstanceRemove {
     const kept = keptParts(outcome.result);
     if (!outcome.ok) {
       // Partly removed, maybe: removing it again finishes the job.
-      await db.update(Instance, instance.id, { status: 'failed' });
+      // Its odoo.conf or site may be gone: no login links until a deploy.
+      await db.update(Instance, instance.id, {
+        status: 'failed',
+        loginReady: false,
+      });
       await this.activity.changed(teamId, {
         kind: 'instance',
         id: instance.id,

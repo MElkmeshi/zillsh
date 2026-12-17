@@ -1347,6 +1347,7 @@
                 "instance.stop_failed",
                 "instance.started",
                 "instance.start_failed",
+                "instance.logged_in",
                 "instance.removal_queued",
                 "instance.removed",
                 "instance.removal_failed",
@@ -5222,6 +5223,145 @@
         ]
       }
     },
+    "/teams/{teamId}/instances/{instanceId}/odoo-users": {
+      "get": {
+        "operationId": "LoginLinksController_users",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The database's active users, read now over SSH as the instance's own user, also while it is stopped. Owners and admins, production included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OdooUsersDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
+          },
+          "409": {
+            "description": "code removing: it is being removed. no_database: no update has created its database yet. Without a code: its server has no trusted host key yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The users couldn't be read: the server didn't answer within 15 seconds, couldn't be reached, or psql failed"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/login-links": {
+      "post": {
+        "operationId": "LoginLinksController_link",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLoginLinkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A signed one-time link that logs you in to Odoo as that user, valid 60 seconds. The login is checked against the active users now. Activity records instance.logged_in: \"<your name> logged in to <instance> as <login>\". Owners and admins, production included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginLinkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No active user of the instance has that login (the public and system users included), or it is too long for a link"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
+          },
+          "409": {
+            "description": "code removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready (\"Available after the instance's next deploy or restart\"). In that order, as the instance's loginLinks says. Without a code: its server has no trusted host key yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The users couldn't be read: the server didn't answer within 15 seconds, couldn't be reached, or psql failed"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
     "/teams/{teamId}/instances/{instanceId}/log": {
       "get": {
         "operationId": "DevtoolsController_log",
@@ -6698,6 +6838,7 @@
               "instance.stop_failed",
               "instance.started",
               "instance.start_failed",
+              "instance.logged_in",
               "instance.removal_queued",
               "instance.removed",
               "instance.removal_failed",
@@ -8097,6 +8238,38 @@
           "odooVersion"
         ]
       },
+      "LoginLinksStateDto": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether a login link can be made now. Whatever the role: only owners and admins may make one"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "removing",
+              "no_database",
+              "stopped",
+              "busy",
+              "not_ready"
+            ],
+            "nullable": true,
+            "description": "Why not, as POST …/login-links answers 409; null when available. removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready (odoo.conf hasn't the login lines yet: after the instance's next deploy or restart)"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "example": "Available after the instance's next deploy or restart",
+            "description": "The sentence to show; null when available"
+          }
+        },
+        "required": [
+          "available",
+          "code",
+          "reason"
+        ]
+      },
       "UpdateRepositoryDto": {
         "type": "object",
         "properties": {
@@ -8419,6 +8592,14 @@
             "nullable": true,
             "description": "Zillsh's lines of odoo.conf, the database manager password masked, as the last successful run reported them"
           },
+          "loginLinks": {
+            "description": "Whether \"Log in as…\" can make a login link now, and if not, why (T-107)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoginLinksStateDto"
+              }
+            ]
+          },
           "currentUpdate": {
             "nullable": true,
             "description": "The latest successful update",
@@ -8465,6 +8646,7 @@
           "database",
           "backupStorageId",
           "managedConf",
+          "loginLinks",
           "currentUpdate",
           "latestUpdate"
         ]
@@ -8604,9 +8786,10 @@
               "busy",
               "removing",
               "server_not_ready",
-              "stopped"
+              "stopped",
+              "not_ready"
             ],
-            "description": "conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed. stopped: the instance is stopped, start it first"
+            "description": "conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed. stopped: the instance is stopped, start it first. not_ready: a login link before odoo.conf has the login lines, until the next deploy or restart"
           }
         },
         "required": [
@@ -9876,6 +10059,86 @@
         },
         "required": [
           "updateId"
+        ]
+      },
+      "OdooUserDto": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string",
+            "example": "admin",
+            "description": "Exactly as the database holds it: any text, to show as text and send back as it is"
+          },
+          "name": {
+            "type": "string",
+            "example": "Mitchell Admin",
+            "description": "The partner's name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "portal"
+            ],
+            "description": "internal: an Odoo user (base.group_user). portal: any other active user that is not public, portal users in practice"
+          }
+        },
+        "required": [
+          "login",
+          "name",
+          "kind"
+        ]
+      },
+      "OdooUsersDto": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "description": "The database's active users, without the public and system users: admin first (else the user created as admin), then by name. The first is the default",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OdooUserDto"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the database has more than 1000 such users: the first 1000 are listed, admin and internal users before portal ones"
+          }
+        },
+        "required": [
+          "users",
+          "truncated"
+        ]
+      },
+      "NewLoginLinkDto": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "One of the logins GET …/odoo-users lists, exactly"
+          }
+        },
+        "required": [
+          "login"
+        ]
+      },
+      "LoginLinkDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://shop.acme.test/zillsh/login?token=eyJpIjoiazN4OW0ycGEiLCJk….H8awSuYk…",
+            "description": "Open it in a new tab at once: it logs in once, within 60 seconds. On the instance's main domain, https once its certificate is issued. A secret until used: never log it or keep it"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
         ]
       },
       "LogDto": {

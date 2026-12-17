@@ -40,6 +40,10 @@ const TABLE = {
     [true, true, false],
     [true, true, false],
   ],
+  login: [
+    [true, true, false],
+    [true, true, false],
+  ],
   unmasked: [
     [true, true, false],
     [true, true, false],

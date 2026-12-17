@@ -120,7 +120,10 @@ describe('settings files', () => {
     });
 
     it('refuses every option Zillsh manages, and smtp_* only while mail is caught', () => {
-      expect(MANAGED_OPTIONS).toHaveLength(22);
+      expect(MANAGED_OPTIONS).toHaveLength(24);
+      // The login lines (M22), as the role refuses them.
+      expect(MANAGED_OPTIONS).toContain('zillsh_login_public_key');
+      expect(MANAGED_OPTIONS).toContain('zillsh_instance_id');
       for (const key of MANAGED_OPTIONS)
         expect(odooConfProblems(`${key} = x`)).toEqual([
           { line: 1, key, message: `${key} is managed by Zillsh` },

@@ -6,6 +6,7 @@ import { Backup, BackupStorage } from '../../modules/backups/entities.js';
 import { CertificateProbe } from '../../modules/instances/certificate-probe.js';
 import { DnsResolver } from '../../modules/instances/domain-check.js';
 import { IntegrationsModule } from '../../modules/integrations/integrations.module.js';
+import { LoginKeys } from '../../modules/login-links/login-keys.js';
 import { MonitoringModule } from '../../modules/monitoring/monitoring.module.js';
 import { SecretsModule } from '../../modules/secrets/secrets.module.js';
 import {
@@ -71,6 +72,8 @@ import { StaleRuns } from './stale-runs.js';
     // The api's daily expiry probe, which InstanceDomains runs.
     CertificateProbe,
     DnsResolver,
+    // Zillsh's login key: its public half goes to every deploy and configure.
+    LoginKeys,
     InstanceBackup,
     InstanceRestore,
     BackupSchedule,
