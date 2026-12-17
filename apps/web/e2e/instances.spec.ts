@@ -281,6 +281,8 @@ test("New instance keeps every letter of a name typed a key at a time", async ({
   const name = page.getByRole("textbox", { name: "Name", exact: true });
   await name.pressSequentially("draft");
   await expect(name).toHaveValue("draft");
+  // Domain follows it, every key of it.
+  await expect(page.getByRole("textbox", { name: "Domain", exact: true })).toHaveValue("draft.zill.test");
   await expect(page.getByRole("button", { name: "Create instance" })).toBeEnabled();
   // Creates nothing, so it can run again on the same stack.
   await page.getByRole("button", { name: "Cancel" }).click();

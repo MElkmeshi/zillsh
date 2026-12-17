@@ -84,6 +84,31 @@ test("ConfirmDialog shows its choices between the description and the typed name
   expect(choice.compareDocumentPosition(typed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+test("ConfirmDialog keeps its width with a long label, which wraps inside its button", () => {
+  const label = "Remove shop, keep its database and filestore, delete its backups";
+  render(<ConfirmDialog title="Remove shop?" description="Its site is deleted." confirmLabel={label} destructive wide onConfirm={() => {}} open />);
+  const dialog = screen.getByRole("alertdialog", { name: "Remove shop?" });
+  const classes = dialog.className.split(" ");
+  // One column, never wider than the dialog; 512px from 640px, with no width of the
+  // dialog's own left to outrank it (a data-size one did, and kept it at 384px).
+  expect(classes).toEqual(expect.arrayContaining(["grid", "grid-cols-1", "max-w-xs", "sm:max-w-lg"]));
+  expect(classes.filter((name) => name.includes("max-w") && !["max-w-xs", "sm:max-w-lg"].includes(name))).toEqual([
+    "data-[size=sm]:sm:max-w-xs",
+  ]);
+  // The footer's buttons wrap their label and grow taller instead of wider.
+  const confirm = screen.getByRole("button", { name: label });
+  expect(confirm.getAttribute("data-slot")).toBe("button");
+  const footer = confirm.closest("[data-slot=alert-dialog-footer]")!;
+  expect(footer.className.split(" ")).toEqual(
+    expect.arrayContaining([
+      "*:data-[slot=button]:whitespace-normal",
+      "*:data-[slot=button]:h-auto",
+      "*:data-[slot=button]:min-h-9",
+      "*:data-[slot=button]:shrink",
+    ]),
+  );
+});
+
 test("ConfirmDialog opens without a trigger when controlled, as from a menu item", async () => {
   const onOpenChange = vi.fn();
   render(

@@ -173,10 +173,10 @@ test("removing shop-test is only in the ⋯ menu and the danger zone, opens the 
     await breadcrumb.getByRole("link", { name: "Instances" }).click();
     await page.getByRole("link", { name: "New instance" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
-    // Until the form is hydrated, React puts back the empty name: type until the host name follows.
+    // Until the form is hydrated, React puts back the empty name: type until Domain follows it.
     await expect(async () => {
       await page.getByRole("textbox", { name: "Name", exact: true }).fill("draft-copy");
-      await expect(page.getByText("Host name: draft-copy.zill.test").filter({ visible: true })).toBeVisible({
+      await expect(page.getByRole("textbox", { name: "Domain", exact: true })).toHaveValue("draft-copy.zill.test", {
         timeout: 1_000,
       });
     }).toPass({ timeout: 60_000 });
@@ -203,7 +203,7 @@ test("removing shop-test is only in the ⋯ menu and the danger zone, opens the 
     await page.getByRole("link", { name: "New instance" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("");
-    await expect(page.getByText("Host name: <name>.zill.test").filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Domain", exact: true })).toHaveValue("");
   });
 });
 

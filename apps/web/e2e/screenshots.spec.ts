@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { instanceStatus, mockUpdate, odooError, sharedInstance, updateAvailable, updaterStatus, type UpdateAnswer } from "./helpers";
+import {
+  instanceStatus,
+  longestRemoval,
+  mockUpdate,
+  newInstanceHydrated,
+  odooError,
+  sharedInstance,
+  updateAvailable,
+  updaterStatus,
+  type UpdateAnswer,
+} from "./helpers";
 import { fileNameOf, firstRowLink, openPage, pagesToWalk, teamPath } from "./pages";
 import { admin, firstTeam, teamPathOf } from "./test-user";
 
@@ -425,4 +435,51 @@ test("a new team's two steps: Let's Encrypt chosen, then a link and a destinatio
 
   const team = teamPathOf(page.url());
   expect((await page.request.delete(`/api${team}`)).status()).toBe(204);
+});
+
+// T-120's: New instance with a name typed and Domain filled from it, at 1440; shop's
+// Overview under the 58px top bar, at 1440 and 768; and shop's removal dialog with its
+// longest label, at 1440 and 390. Nothing is created or removed. Run on its own:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-120 e2e npx playwright test --project screenshots --no-deps -g "Domain filled"
+test("New instance's Domain filled from its name, the 58px top bar, and the removal dialog's longest label", async ({
+  page,
+}) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  test.setTimeout(10 * 60_000);
+  page.on("dialog", (dialog) => void dialog.accept()); // leaving New instance with a name typed asks first
+  const shop = sharedInstance("shop");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await test.step("New instance, a name typed and Domain filled, at 1440", async () => {
+    await openPage(page, `/teams/${shop.path.split("/")[2]}/instances/new`);
+    await newInstanceHydrated(page);
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill("crm");
+    await expect(page.getByRole("textbox", { name: "Domain", exact: true })).toHaveValue("crm.zill.test");
+    await shootBoth(page, "new-instance-domain", 1440);
+  });
+
+  for (const width of [1440, 768]) {
+    await test.step(`shop's Overview under the top bar, at ${width}`, async () => {
+      await page.setViewportSize({ width, height: 900 });
+      await openPage(page, shop.path);
+      await expect(page.getByRole("banner", { name: "Top bar" }).getByRole("button", { name: /^Notifications/ })).toBeVisible();
+      await shootBoth(page, "top-bar", width);
+    });
+  }
+
+  await test.step("the removal dialog's longest label, at 1440, then at 390", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPage(page, shop.path);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Remove instance…" }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Remove shop?" });
+    await longestRemoval(dialog, "shop");
+    await shootBoth(page, "remove-dialog-longest", 1440);
+    await page.setViewportSize({ width: 390, height: 900 });
+    await shootBoth(page, "remove-dialog-longest", 390);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+  });
 });

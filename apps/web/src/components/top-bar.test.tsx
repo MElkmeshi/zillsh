@@ -58,13 +58,16 @@ async function renderShell(at: { teamId?: string } = { teamId: "t1" }) {
 
 const classes = (element: Element) => element.className.split(" ");
 
-test("beside the sidebar, above the page: a 44px sticky band on Paper with a Line under it, the page's one banner", async () => {
+test("beside the sidebar, above the page: a 58px sticky band on Paper with a Line under it, the page's one banner", async () => {
   const topBar = await renderShell();
   expect(topBar.tagName).toBe("HEADER");
   expect(screen.getAllByRole("banner")).toEqual([topBar]);
   expect(classes(topBar)).toEqual(
-    expect.arrayContaining(["sticky", "top-0", "h-11", "border-b", "bg-background", "px-(--inset)"]),
+    expect.arrayContaining(["sticky", "top-0", "h-14.5", "border-b", "bg-background", "px-(--inset)"]),
   );
+  // As tall as the sidebar's team switcher row, so their Lines meet.
+  const row = document.querySelector("[data-sidebar-top]")!;
+  expect(classes(row)).toEqual(expect.arrayContaining(["h-14.5", "border-b"]));
   expect(topBar.className).not.toContain("shadow");
 
   // The content area's first child, before the page; the sidebar is beside it, not in it.
@@ -84,7 +87,7 @@ test("beside the sidebar, above the page: a 44px sticky band on Paper with a Lin
   expect(within(header as HTMLElement).queryByRole("button", { name: "Open navigation" })).toBeNull();
 });
 
-test("in the middle, the search field opens the command menu; below 768px it is a 28px icon button", async () => {
+test("in the middle, the 36px search field opens the command menu; below 768px it is a 28px icon button", async () => {
   const topBar = await renderShell();
   const search = within(topBar).getByRole("button", { name: "Search or jump to…" });
   expect(search.textContent).toBe("Search or jump to…⌘K");
@@ -93,12 +96,12 @@ test("in the middle, the search field opens the command menu; below 768px it is 
   expect(search.hasAttribute("disabled")).toBe(false);
 
   // The middle of three columns whose sides are equal: centered in the content
-  // area, 28px tall and up to 480px wide; just its icon below 768px.
+  // area, 36px tall, the kit's control height, and up to 480px wide; just its 28px icon below 768px.
   expect(topBar.children[1]).toBe(search);
   expect(classes(topBar)).toEqual(
     expect.arrayContaining(["grid", "grid-cols-[1fr_auto_1fr]", "md:grid-cols-[minmax(7.5rem,1fr)_minmax(0,30rem)_minmax(7.5rem,1fr)]"]),
   );
-  expect(classes(search)).toEqual(expect.arrayContaining(["h-7", "md:w-full", "max-md:w-7"]));
+  expect(classes(search)).toEqual(expect.arrayContaining(["md:h-9", "md:w-full", "h-7", "max-md:w-7"]));
   expect(classes(within(search).getByText("Search or jump to…"))).toContain("max-md:sr-only");
   expect(classes(within(search).getByText("⌘K"))).toContain("max-md:hidden");
 
