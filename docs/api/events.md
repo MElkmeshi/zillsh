@@ -68,6 +68,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `instance.restarted`, `instance.restart_failed` | engine: the restart's `instance_configure` run (the actor who clicked Restart) | instance, server |
 | `instance.stopped`, `instance.stop_failed` | engine: the `instance_stop` run (the actor who clicked Stop). "Stop of shop succeeded", "Stop of shop failed" | instance, server |
 | `instance.started`, `instance.start_failed` | engine: the `instance_start` run (the actor who clicked Start). "Start of shop succeeded", "Start of shop failed" | instance, server |
+| `instance.logged_in` | api: an owner or admin got a login link (actor). "Ada logged in to shop as admin", the login with its control characters as spaces; never the link | instance, server |
 | `instance.removal_queued` | api | instance, server |
 | `instance.removed`, `instance.removal_failed` | engine. `instance.removed` names what the removal kept and deleted: "shop removed; database kept as zill_k3x9m2pa_removed_20261213, owned by postgres; filestore kept in /opt/zill/removed/k3x9m2pa-20261213/filestore, owned by root; its 3 backup(s) deleted". A final backup that failed: `instance.removal_failed` "Removal of shop stopped: its final backup failed. It stays as it was" | instance, server |
 | `repository.attached`, `repository.detached` | api (actor) | instance, server |
@@ -87,7 +88,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `member.joined` | api: an invite accepted (the actor is the new member) | none |
 | `member.removed` | api: removed, or left (the actor is who removed them) | none |
 
-**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `update.succeeded`, `update.failed`, `instance.created`, `instance.restarted`, `instance.restart_failed`, `instance.stopped`, `instance.stop_failed`, `instance.started`, `instance.start_failed`, `settings.applied`, `settings.failed`, `domains.applied`, `domains.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds, `update.skipped`, and the echoes of a click (`instance.production_changed`, `repository.attached`, `repository.detached`, `server.edited`), update the page and toast nothing.
+**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `update.succeeded`, `update.failed`, `instance.created`, `instance.restarted`, `instance.restart_failed`, `instance.stopped`, `instance.stop_failed`, `instance.started`, `instance.start_failed`, `settings.applied`, `settings.failed`, `domains.applied`, `domains.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds, `update.skipped`, and the echoes of a click (`instance.production_changed`, `instance.logged_in`, `repository.attached`, `repository.detached`, `server.edited`), update the page and toast nothing.
 
 ### Changed
 
