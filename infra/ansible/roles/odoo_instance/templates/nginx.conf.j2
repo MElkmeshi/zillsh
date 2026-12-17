@@ -34,7 +34,7 @@
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Real-IP $remote_addr;
     }
-{% if odoo_instance_login %}
+{% if odoo_instance_login_lines %}
 
     # Zillsh's login links: the token in their query stays out of the access log.
     location = /zillsh/login {
@@ -52,7 +52,7 @@
     location / {
         return 301 {{ target }}$request_uri;
     }
-{% if odoo_instance_login %}
+{% if odoo_instance_login_lines %}
 
     # Zillsh's login links: the token in their query stays out of the access log.
     location = /zillsh/login {
@@ -74,7 +74,7 @@
     location / {
         return 503;
     }
-{% if odoo_instance_login %}
+{% if odoo_instance_login_lines %}
 
     # Zillsh's login links: the token in their query stays out of the access log. Nginx
     # logs a request where it ends, so the page comes from a location that logs nothing.

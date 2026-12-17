@@ -32,6 +32,6 @@
     odoo_instance_prefork: >-
       {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^workers = (\S+)$')
           | first | default('0') | int) > 0 }}
-    odoo_instance_login: >-
+    odoo_instance_login_lines: >-
       {{ odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^zillsh_login_public_key = ')
          | length > 0 }}

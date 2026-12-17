@@ -81,7 +81,7 @@ odoo_instance_conf_workers: >-
      | map('trim') | first | default('0') }}
 odoo_instance_conf_own_lines: >-
   {{ odoo_instance_conf_lines
-     | reject('match', '^(workers' ~ ('|server_wide_modules' if odoo_instance_login else '') ~ ')[ \t]*=') | list }}
+     | reject('match', '^(workers' ~ ('|server_wide_modules' if odoo_instance_login_lines else '') ~ ')[ \t]*=') | list }}
 odoo_instance_requirement_lines: "{{ zill_requirements | odoo_instance_requirement_lines }}"
 
 # With workers above 0, Odoo runs prefork and serves websockets on the gevent port.
@@ -103,7 +103,7 @@ odoo_instance_cloudflare_domains: >-
 # instance_configure write odoo.conf's login lines, below, and the site keeps the links'
 # tokens out of Nginx's access log. instance_domains, instance_stop and instance_start
 # don't get the key: they read whether odoo.conf has the lines (deployed.yml).
-odoo_instance_login: "{{ zill_login_public_key | default(none) is not none }}"
+odoo_instance_login_lines: "{{ zill_login_public_key | default(none) is not none }}"
 # Odoo's own server_wide_modules of each version, for an instance whose text sets none.
 odoo_instance_server_wide_defaults:
   "16.0": base,web
@@ -138,11 +138,11 @@ odoo_instance_conf_managed_lines: >-
       'http_port = ' ~ zill_http_port,
       'gevent_port = ' ~ zill_gevent_port,
       'data_dir = ' ~ odoo_instance_home ~ '/data',
-      'addons_path = ' ~ (([odoo_deps_addons_dir] if odoo_instance_login else []) + odoo_instance_addons_paths) | join(',')]
+      'addons_path = ' ~ (([odoo_deps_addons_dir] if odoo_instance_login_lines else []) + odoo_instance_addons_paths) | join(',')]
      + (["; Login links from Zillsh: zillsh_login checks them with Zillsh's public key.",
          'server_wide_modules = ' ~ odoo_instance_conf_server_wide,
          'zillsh_login_public_key = ' ~ zill_login_public_key,
-         'zillsh_instance_id = ' ~ zill_instance_id] if odoo_instance_login else [])
+         'zillsh_instance_id = ' ~ zill_instance_id] if odoo_instance_login_lines else [])
      + (["; Mail goes to the server's Mailpit, tagged with the SMTP user (open decision 11).",
          'smtp_server = 127.0.0.1',
          'smtp_port = 1025',

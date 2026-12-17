@@ -121,7 +121,7 @@
                 else 'http://') ~ zill_hostname }}
           odoo_conf_managed: "{{ odoo_instance_conf_managed_report }}"
           # odoo.conf has the login lines, and Odoo answered with them.
-          login_ready: "{{ odoo_instance_login }}"
+          login_ready: "{{ odoo_instance_login_lines }}"
           domains: "{{ odoo_instance_domain_results }}"
       delegate_to: localhost
       become: false
