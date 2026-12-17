@@ -92,7 +92,7 @@ export async function recordCertificates(
         `UPDATE instance_domains
          SET certificate = $3, certificate_expires_at = $4, certificate_error = $5,
              certificate_challenge = CASE
-               WHEN $3 <> 'issued' THEN NULL
+               WHEN $3::varchar <> 'issued' THEN NULL
                WHEN certificate <> 'issued' OR certificate_challenge IS NULL
                  OR ($7 AND $5::text IS NULL) THEN $6
                ELSE certificate_challenge END
