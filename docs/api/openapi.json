@@ -2332,6 +2332,184 @@
         ]
       }
     },
+    "/teams/{teamId}/integrations": {
+      "get": {
+        "operationId": "IntegrationsController_list",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "By kind; empty without any. Never the tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IntegrationDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/teams/{teamId}/integrations/cloudflare": {
+      "put": {
+        "operationId": "IntegrationsController_setCloudflare",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloudflareTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Adds or replaces the team's Cloudflare token, once Cloudflare accepts it (tokens/verify) and lists its zones. Stored encrypted. From the next domains run or update, the team's domains in those zones get their certificates through Cloudflare's DNS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "token is not printable characters without spaces, or longer than 255"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "422": {
+            "description": "The test failed, nothing was stored: \"Cloudflare refused the token\", \"Cloudflare didn't answer\", \"Cloudflare answered with HTTP 503\", \"Cloudflare is limiting requests: try again in a few minutes\" or \"Cloudflare's answer wasn't understood\""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "integrations"
+        ]
+      },
+      "delete": {
+        "operationId": "IntegrationsController_removeCloudflare",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed. The team's domains go back to the HTTP check at their next run. Their certificates stay until they expire or are renewed: the daily check still renews those proven through Cloudflare, over HTTP"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or the team has no Cloudflare token"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/teams/{teamId}/integrations/cloudflare/test": {
+      "post": {
+        "operationId": "IntegrationsController_testCloudflare",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Calls tokens/verify, then lists the zones, and records both: testError null and the zones when it passed, else why and no zones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or the team has no Cloudflare token"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
     "/teams/{teamId}/servers": {
       "get": {
         "operationId": "ServersController_list",
@@ -7277,6 +7455,63 @@
           "publicKey"
         ]
       },
+      "IntegrationDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cloudflare"
+            ]
+          },
+          "testedAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When the last test ran: when the token was added or replaced, then at each Test"
+          },
+          "testError": {
+            "type": "string",
+            "nullable": true,
+            "example": "Cloudflare refused the token",
+            "description": "Why the last test failed, in plain words; null when it passed. Never Cloudflare's own text or the token"
+          },
+          "zones": {
+            "example": [
+              "acme.com"
+            ],
+            "description": "Cloudflare: the zones the last test found, lower-case and sorted; empty when it failed. Each domains run and update lists them again, and proves a domain that is a zone, or ends in .<zone>, through Cloudflare's DNS",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "addedAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When this token was added or replaced"
+          }
+        },
+        "required": [
+          "kind",
+          "testedAt",
+          "testError",
+          "zones",
+          "addedAt"
+        ]
+      },
+      "CloudflareTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "A Cloudflare API token with \"Zone → DNS → Edit\" on the zones of the team's domains. Tested before it is stored, and never shown again",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
       "ServerSummaryDto": {
         "type": "object",
         "properties": {
@@ -9369,12 +9604,13 @@
             "type": "string",
             "enum": [
               "points_here",
+              "behind_cloudflare",
               "elsewhere",
               "not_found",
               "private",
               "error"
             ],
-            "description": "points_here: the domain answers with this instance's id. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message"
+            "description": "points_here: the domain answers with this instance's id (proxied says whether through Cloudflare's proxy). behind_cloudflare: every address is Cloudflare's and the check didn't reach this instance; see hint. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message"
           },
           "addresses": {
             "example": [
@@ -9391,12 +9627,24 @@
             "nullable": true,
             "example": "Another site answers at this domain (HTTP 404).",
             "description": "One plain sentence: what answered instead, or what went wrong. Null for points_here and not_found"
+          },
+          "proxied": {
+            "type": "boolean",
+            "description": "Every address DNS gave is in Cloudflare's published ranges: the domain is behind Cloudflare's proxy. True for behind_cloudflare, and possible with points_here"
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true,
+            "example": "Set this record to \"DNS only\" in Cloudflare until its certificate is issued, or add a Cloudflare token that can edit its zone in Settings → Integrations.",
+            "description": "With behind_cloudflare, what to do, one sentence: when a zone the team's Cloudflare token showed at its last test holds the domain, that its certificate comes through Cloudflare's DNS at the next domains run; otherwise, to set the record to \"DNS only\" until the certificate is issued, or add a token. Null otherwise"
           }
         },
         "required": [
           "result",
           "addresses",
-          "message"
+          "message",
+          "proxied",
+          "hint"
         ]
       },
       "DomainDto": {
@@ -9443,6 +9691,15 @@
             "example": "DNS problem: NXDOMAIN looking up A for shop.acme.test - check that a DNS record exists for this domain",
             "description": "certbot's error, as text. With failed: why there is no certificate. With issued: a renewal failed, and the previous certificate stays"
           },
+          "certificateChallenge": {
+            "type": "string",
+            "enum": [
+              "http",
+              "cloudflare"
+            ],
+            "nullable": true,
+            "description": "How the certificate was proven when certbot last got or renewed it: http (Let's Encrypt's HTTP check) or cloudflare (through Cloudflare's DNS, with the team's token). Null without a certificate. A cloudflare one is renewed by Zillsh itself, 30 days before it expires"
+          },
           "check": {
             "nullable": true,
             "description": "The last Check DNS; null before the first",
@@ -9472,6 +9729,7 @@
           "certificate",
           "certificateExpiresAt",
           "certificateError",
+          "certificateChallenge",
           "check",
           "checkedAt",
           "createdAt"
