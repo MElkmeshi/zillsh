@@ -75,7 +75,7 @@ dc down                                     # stop everything; the test server i
 dc down -v                                  # also delete the database, queue, SSH keys and test server
 ```
 
-The `dev` service starts Postgres and Redis on its own. Start `testserver` yourself when a task needs it.
+The `dev` and `api` services start Postgres, Redis and `fakeapis` on their own. Start `testserver` yourself when a task needs it.
 
 **Inside containers:**
 
@@ -94,6 +94,7 @@ The `dev` service starts Postgres and Redis on its own. Start `testserver` yours
 | S3 store for backups (dev only) | service `s3` at `http://s3:7070`, bucket `zill-backups`, region `us-east-1`, keys `zill-dev` / `zill-dev-secret-key`: `ZILL_DEV_S3_*` in `dev`, `api` and `e2e` |
 | pnpm's package store | `.pnpm-store/` in your checkout (git-ignored), so `dc down -v` never touches another checkout |
 | The test server's downloads (dev only) | service `mirror`, started with `testserver`: Ubuntu's packages (apt's proxy `mirror:3142`), PyPI (`http://mirror/pypi/simple/`), GitHub's release files (`http://mirror/github/…`) and Odoo's code (`git://mirror/odoo.git`). `ZILL_ODOO_SOURCE_URL` and `ZILL_RELEASE_MIRROR` in `dev` and `api` point the playbooks at it |
+| Fake provider APIs (dev only) | service `fakeapis`, started with `dev` and `api` (or `dc up -d fakeapis`), fixed answers from `infra/docker/fakeapis/`. Cloudflare's API at `ZILL_CLOUDFLARE_API_URL` (`http://fakeapis/cloudflare/client/v4`; unset in production, which uses `https://api.cloudflare.com/client/v4`), token `ZILL_DEV_CLOUDFLARE_TOKEN` (`zill-dev-cloudflare-token`), one zone `ZILL_DEV_CLOUDFLARE_ZONE` (`cf.zill.test`): all three in `dev`, `api` and `e2e`. M23 adds Hetzner's and DigitalOcean's |
 
 **The mirror's cache** is a host folder, `~/.cache/zillsh-dev` unless `ZILL_DEV_CACHE` in `.env` says otherwise. Every checkout shares it and `dc down -v` keeps it, so only the first run of a download goes to the internet. It keeps Odoo 17.0, the version the tests deploy; to deploy another on the test server, list it in `ZILL_DEV_ODOO_VERSIONS` (see `.env.example`). `dc logs mirror` shows each request, with `HIT` or `MISS`. To empty the cache, after `dc down`, use a container, since its files may be root's:
 
