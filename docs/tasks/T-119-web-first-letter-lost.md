@@ -2,7 +2,7 @@
 id: T-119
 title: New instance keeps the first letter of its name
 area: web
-status: todo
+status: in_progress
 depends_on: []
 ---
 
