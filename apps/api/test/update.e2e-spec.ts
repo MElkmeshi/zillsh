@@ -259,13 +259,16 @@ describe('GET and POST /about/update', { timeout: 60_000 }, () => {
   });
 
   it("reports the updater's status.json as it is, to whom sees the release, and refuses while it runs", async () => {
-    // The updater takes the request, then says it runs.
+    // The updater takes the request, then says it runs. It started a minute
+    // ago: a fixed date would pass UPDATE_STALE_MS (3 h) and stop refusing.
     await rm(join(dir, 'request.json'));
+    const updaterTime = (ms: number) =>
+      new Date(Date.now() + ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
     const status = {
       state: 'running',
       version: newest,
       from: `v${running}`,
-      startedAt: '2026-12-14T17:52:21Z',
+      startedAt: updaterTime(-60_000),
       finishedAt: null,
       message: `Updating from v${running} to ${newest}.`,
     };
@@ -283,7 +286,7 @@ describe('GET and POST /about/update', { timeout: 60_000 }, () => {
     const failed = {
       ...status,
       state: 'failed',
-      finishedAt: '2026-12-14T17:53:00Z',
+      finishedAt: updaterTime(0),
       message: `The update to ${newest} failed before anything changed: v${running} still runs. The details are in /var/log/zillsh-install.log.`,
     };
     await updaterStatus(failed);
