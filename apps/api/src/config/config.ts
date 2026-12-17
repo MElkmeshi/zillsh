@@ -41,7 +41,18 @@ export interface ApiConfig {
   repoUrl?: string;
   /** False when ZILL_UPDATE_CHECK is off: no daily check for a newer release. */
   updateCheck: boolean;
+  /**
+   * Cloudflare's API (ZILL_CLOUDFLARE_API_URL, decision 0012 M21), without a
+   * trailing slash. Unset: Cloudflare's own. Development points it at the
+   * fakeapis service.
+   */
+  cloudflareApiUrl: string;
 }
+
+/** Cloudflare's API, when ZILL_CLOUDFLARE_API_URL is unset. */
+export const CLOUDFLARE_API_URL = 'https://api.cloudflare.com/client/v4';
+/** An http(s) URL without a user name, password, query or fragment. */
+const API_URL = /^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/;
 
 export const INSTALL_MODES = ['docker', 'native', 'development'] as const;
 export type InstallMode = (typeof INSTALL_MODES)[number];
@@ -109,6 +120,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   if (updateCheck !== 'on' && updateCheck !== 'off')
     errors.push('ZILL_UPDATE_CHECK must be on or off');
 
+  // Empty is unset. Never echoed, as every URL here.
+  const cloudflareApiUrl = (
+    env.ZILL_CLOUDFLARE_API_URL || CLOUDFLARE_API_URL
+  ).replace(/\/+$/, '');
+  if (!API_URL.test(cloudflareApiUrl))
+    errors.push(
+      'ZILL_CLOUDFLARE_API_URL must be an http:// or https:// URL without a user name, password, query or fragment',
+    );
+
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
   return {
@@ -126,5 +146,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     updateDir,
     repoUrl,
     updateCheck: updateCheck === 'on',
+    cloudflareApiUrl,
   };
 }

@@ -5,6 +5,7 @@ import { BackupsModule } from '../../modules/backups/backups.module.js';
 import { Backup, BackupStorage } from '../../modules/backups/entities.js';
 import { CertificateProbe } from '../../modules/instances/certificate-probe.js';
 import { DnsResolver } from '../../modules/instances/domain-check.js';
+import { IntegrationsModule } from '../../modules/integrations/integrations.module.js';
 import { MonitoringModule } from '../../modules/monitoring/monitoring.module.js';
 import { SecretsModule } from '../../modules/secrets/secrets.module.js';
 import {
@@ -55,6 +56,8 @@ import { StaleRuns } from './stale-runs.js';
     MonitoringModule,
     BackupsModule,
     ActivityModule,
+    // The zones of a team's Cloudflare token, at each domains run and update.
+    IntegrationsModule,
   ],
   providers: [
     EngineProcessor,

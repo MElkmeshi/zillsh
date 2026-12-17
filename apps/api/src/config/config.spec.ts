@@ -21,10 +21,33 @@ describe('loadConfig', () => {
       activityRecheckMs: 60_000,
       mode: 'development',
       updateCheck: true,
+      cloudflareApiUrl: 'https://api.cloudflare.com/client/v4',
     });
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).production).toBe(
       true,
     );
+  });
+
+  it("reads ZILL_CLOUDFLARE_API_URL, Cloudflare's own when unset, and never echoes it", () => {
+    const fake = 'http://fakeapis/cloudflare/client/v4';
+    expect(
+      loadConfig({ ...base, ZILL_CLOUDFLARE_API_URL: `${fake}/` })
+        .cloudflareApiUrl,
+    ).toBe(fake);
+    expect(
+      loadConfig({ ...base, ZILL_CLOUDFLARE_API_URL: '' }).cloudflareApiUrl,
+    ).toBe('https://api.cloudflare.com/client/v4');
+    for (const bad of [
+      'ftp://fakeapis/v4',
+      'http://user:pass@fakeapis/v4',
+      'http://fakeapis/v4?x=1',
+    ]) {
+      const load = () => loadConfig({ ...base, ZILL_CLOUDFLARE_API_URL: bad });
+      expect(load).toThrow(
+        'ZILL_CLOUDFLARE_API_URL must be an http:// or https:// URL without a user name, password, query or fragment',
+      );
+      expect(load).not.toThrow(bad);
+    }
   });
 
   it('gives cookies the Secure flag only when ZILL_PUBLIC_URL is https', () => {

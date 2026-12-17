@@ -34,6 +34,11 @@ const password = 'a long enough password';
 const MAIN = 'domains.zill.test';
 const ALLOWED = 'www.domains.test';
 const REFUSED = 'shop.domains.test';
+// T-104: the dev Cloudflare token and its zone, from the fakeapis service.
+const TOKEN = process.env.ZILL_DEV_CLOUDFLARE_TOKEN as string;
+const ZONE = process.env.ZILL_DEV_CLOUDFLARE_ZONE as string;
+const PROXIED = `www.${ZONE}`;
+const DAY = 24 * 60 * MINUTE;
 
 /** The fake certbot of infra/ansible/tests, on the test server. */
 const fakeCertbot = (...args: string[]) =>
@@ -48,6 +53,7 @@ interface Domain {
   certificate: string;
   certificateExpiresAt: string | null;
   certificateError: string | null;
+  certificateChallenge: string | null;
 }
 
 describe('instance domains on a server', () => {
@@ -59,6 +65,8 @@ describe('instance domains on a server', () => {
   let teamId: string;
   let serverId: string;
   let serverAddress: string;
+  /** The instance the first test creates. */
+  let id: string;
 
   const team = (path: string) => `/teams/${teamId}${path}`;
   const status = async (runId: string) =>
@@ -162,7 +170,7 @@ describe('instance domains on a server', () => {
         target.hostKey,
       ],
     );
-    fakeCertbot('install', MAIN, ALLOWED);
+    fakeCertbot('install', MAIN, ALLOWED, PROXIED);
   }, 2 * MINUTE);
 
   afterAll(async () => {
@@ -197,7 +205,7 @@ describe('instance domains on a server', () => {
         instance: { id: string; hostname: string };
         update: { runId: string };
       };
-      const { id } = created.instance;
+      ({ id } = created.instance);
       expect(created.instance.hostname).toBe(MAIN);
       await finished(created.update.runId, 25);
       let { domains } = await domainsOf(id);
@@ -262,6 +270,8 @@ describe('instance domains on a server', () => {
         result: 'points_here',
         addresses: [serverAddress],
         message: null,
+        proxied: false,
+        hint: null,
       });
 
       // The probe reads each issued certificate from the domain itself.
@@ -300,7 +310,78 @@ describe('instance domains on a server', () => {
       ).toBeGreaterThan(
         new Date(allowedBefore.certificateExpiresAt as string).getTime(),
       );
+      expect(named(domains, ALLOWED).certificateChallenge).toBe('http');
     },
     45 * MINUTE,
+  );
+
+  it(
+    "proves a domain in the token's zone through Cloudflare's DNS, and renews it daily, without the token showing",
+    async () => {
+      // The team's token, tested against the fake Cloudflare API.
+      const added = await request(ctx.http)
+        .put(team('/integrations/cloudflare'))
+        .set('Cookie', owner)
+        .send({ token: TOKEN })
+        .expect(200);
+      expect(added.body).toMatchObject({ testError: null, zones: [ZONE] });
+
+      // The domains run lists the zones, and certbot proves it by DNS.
+      const res = await request(ctx.http)
+        .post(team(`/instances/${id}/domains`))
+        .set('Cookie', owner)
+        .send({ name: PROXIED })
+        .expect(201);
+      const run = await finished(res.body.runId, 5);
+      expect(run.log).toContain(
+        `Zillsh: proven through Cloudflare's DNS: ${PROXIED}.`,
+      );
+      expect(fakeCertbot('log').split('\n')).toContain(
+        `issued ${PROXIED} by dns-cloudflare`,
+      );
+      let { domains } = await domainsOf(id);
+      expect(named(domains, PROXIED)).toMatchObject({
+        certificate: 'issued',
+        certificateChallenge: 'cloudflare',
+        certificateError: null,
+      });
+      // The others keep how they were proven.
+      expect(named(domains, MAIN).certificateChallenge).toBe('http');
+
+      // Fewer than 30 days left: the daily check renews it through Cloudflare.
+      await db.query(
+        `UPDATE instance_domains SET certificate_expires_at = $2 WHERE instance_id = $1 AND name = $3`,
+        [id, new Date(Date.now() + 10 * DAY), PROXIED],
+      );
+      expect(await workers.get(CertificateProbe).queueRenewals()).toBe(1);
+      const [{ domains_run_id: renewal }] = await db.query(
+        'SELECT domains_run_id FROM instances WHERE id = $1',
+        [id],
+      );
+      await finished(renewal, 5);
+      expect(fakeCertbot('log').split('\n')).toContain(
+        `renewed ${PROXIED} by dns-cloudflare`,
+      );
+      ({ domains } = await domainsOf(id));
+      expect(named(domains, PROXIED)).toMatchObject({
+        certificate: 'issued',
+        certificateChallenge: 'cloudflare',
+        certificateError: null,
+      });
+      expect(
+        new Date(
+          named(domains, PROXIED).certificateExpiresAt as string,
+        ).getTime() - Date.now(),
+      ).toBeGreaterThan(85 * DAY);
+
+      // The token is in no run's stored output, log or result.
+      expect(
+        await db.query(
+          `SELECT id FROM runs WHERE log LIKE $1 OR result::text LIKE $1`,
+          [`%${TOKEN}%`],
+        ),
+      ).toEqual([]);
+    },
+    10 * MINUTE,
   );
 });

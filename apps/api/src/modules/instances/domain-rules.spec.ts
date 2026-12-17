@@ -1,6 +1,7 @@
 import { expiringSoon, shouldWarn } from './certificate-probe.js';
 import {
   addProblem,
+  domainNames,
   domainsVars,
   inDomainOrder,
   ownDomain,
@@ -87,6 +88,26 @@ describe('domain rules', () => {
       zill_hostname: 'shop.zill.test',
       zill_domains: [{ name: 'shop.zill.test', redirect: false }],
     });
+    expect(domainNames('shop.zill.test', [])).toEqual(['shop.zill.test']);
+  });
+
+  it("gives each domain its challenge when the run has them, http when it doesn't say", () => {
+    const domains = [
+      { name: 'shop.zill.test', main: true, redirect: false },
+      { name: 'www.cf.zill.test', main: false, redirect: true },
+    ];
+    expect(
+      domainsVars('shop.zill.test', domains, {
+        'www.cf.zill.test': 'cloudflare',
+      }).zill_domains,
+    ).toEqual([
+      { name: 'shop.zill.test', redirect: false, challenge: 'http' },
+      { name: 'www.cf.zill.test', redirect: true, challenge: 'cloudflare' },
+    ]);
+    expect(domainNames('shop.zill.test', domains)).toEqual([
+      'shop.zill.test',
+      'www.cf.zill.test',
+    ]);
   });
 
   it("reads a result's domains defensively", () => {

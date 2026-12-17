@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ActivityService } from '../../modules/activity/activity.service.js';
 import { converge } from '../../modules/instances/convergence.js';
-import { domainsVars } from '../../modules/instances/domain-rules.js';
+import {
+  domainNames,
+  domainsVars,
+} from '../../modules/instances/domain-rules.js';
 import {
   domainsOf,
   recordCertificates,
@@ -25,6 +28,10 @@ import {
   updateSubject,
 } from '../../modules/instances/views.js';
 import { Backup } from '../../modules/backups/entities.js';
+import {
+  DomainChallenges,
+  type RunChallenges,
+} from '../../modules/integrations/challenges.js';
 import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
@@ -68,6 +75,7 @@ export class InstanceUpdate {
     private readonly secrets: SecretBox,
     private readonly alerts: AlertsService,
     private readonly activity: ActivityService,
+    private readonly challenges: DomainChallenges,
   ) {}
 
   async run(job: InstanceUpdateJob): Promise<void> {
@@ -191,51 +199,62 @@ export class InstanceUpdate {
     await changed();
     await record('update.started', `${subject} started`);
 
+    let challenges: RunChallenges['challenges'] = {};
     const outcome = await this.runs.execute(
       runId,
       server,
       'instance_deploy',
-      () => ({
-        zill_instance_id: instance.id,
-        zill_odoo_version: instance.odooVersion,
-        zill_http_port: instance.httpPort,
-        zill_gevent_port: instance.geventPort,
-        zill_repositories: plan.map(({ repository, commit }) => ({
-          id: repository.id,
-          url: repository.url,
-          branch: repository.branch,
-          commit,
-          // Public HTTPS repositories need no key.
-          deploy_key: isHttpsUrl(repository.url)
-            ? ''
-            : this.secrets.decrypt(repository.deployPrivateKey),
-          kind: repository.kind,
-        })),
-        // Every domain: without zill_domains a deploy deletes the others' certificates.
-        ...domainsVars(instance.hostname, domains),
-        zill_tls: team.tls,
-        zill_tls_email: team.tlsEmail ?? '',
-        zill_database: update.database,
-        ...(update.database === 'copy'
-          ? { zill_copy_from: update.copyFromId }
-          : {}),
-        ...(update.database === 'create'
-          ? {
-              zill_language: instance.language,
-              zill_country: instance.country,
-              zill_demo: instance.demo,
-              // Kept encrypted on the update until this run ends; only ever in vars.json.
-              zill_admin_password: this.secrets.decrypt(
-                storedPassword as string,
-              ),
-            }
-          : {}),
-        zill_upgrade: update.upgrade,
-        // Production sends real mail; every other instance's is caught.
-        zill_mail_catcher: !instance.production,
-        // The applied files; smtp_* lines only once mail is sent (production).
-        ...runTexts(settings, this.secrets, !instance.production),
-      }),
+      async (log) => {
+        // The zones now (decision 0012, M21); the token only in vars.json.
+        const proof = await this.challenges.forRun(
+          team,
+          domainNames(instance.hostname, domains),
+          log,
+        );
+        challenges = proof.challenges;
+        return {
+          zill_instance_id: instance.id,
+          zill_odoo_version: instance.odooVersion,
+          zill_http_port: instance.httpPort,
+          zill_gevent_port: instance.geventPort,
+          zill_repositories: plan.map(({ repository, commit }) => ({
+            id: repository.id,
+            url: repository.url,
+            branch: repository.branch,
+            commit,
+            // Public HTTPS repositories need no key.
+            deploy_key: isHttpsUrl(repository.url)
+              ? ''
+              : this.secrets.decrypt(repository.deployPrivateKey),
+            kind: repository.kind,
+          })),
+          // Every domain: without zill_domains a deploy deletes the others' certificates.
+          ...domainsVars(instance.hostname, domains, challenges),
+          ...(proof.token ? { zill_cloudflare_token: proof.token } : {}),
+          zill_tls: team.tls,
+          zill_tls_email: team.tlsEmail ?? '',
+          zill_database: update.database,
+          ...(update.database === 'copy'
+            ? { zill_copy_from: update.copyFromId }
+            : {}),
+          ...(update.database === 'create'
+            ? {
+                zill_language: instance.language,
+                zill_country: instance.country,
+                zill_demo: instance.demo,
+                // Kept encrypted on the update until this run ends; only ever in vars.json.
+                zill_admin_password: this.secrets.decrypt(
+                  storedPassword as string,
+                ),
+              }
+            : {}),
+          zill_upgrade: update.upgrade,
+          // Production sends real mail; every other instance's is caught.
+          zill_mail_catcher: !instance.production,
+          // The applied files; smtp_* lines only once mail is sent (production).
+          ...runTexts(settings, this.secrets, !instance.production),
+        };
+      },
       {
         onStep: () =>
           void this.activity.changed(team.id, {
@@ -318,7 +337,9 @@ export class InstanceUpdate {
          WHERE id = $1`,
         [instance.id, update.id, text(result.odoo_conf_managed)],
       );
-      await recordCertificates(manager, instance.id, result.domains);
+      await recordCertificates(manager, instance.id, result.domains, {
+        challenges,
+      });
     });
     await changed();
     await this.activity.changed(team.id, { kind: 'domains', id: instance.id });

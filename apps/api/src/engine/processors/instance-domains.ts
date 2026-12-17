@@ -4,13 +4,20 @@ import type { Queue } from 'bullmq';
 import { DataSource } from 'typeorm';
 import { ActivityService } from '../../modules/activity/activity.service.js';
 import { CertificateProbe } from '../../modules/instances/certificate-probe.js';
-import { domainsVars } from '../../modules/instances/domain-rules.js';
+import {
+  domainNames,
+  domainsVars,
+} from '../../modules/instances/domain-rules.js';
 import {
   domainsOf,
   recordCertificates,
 } from '../../modules/instances/domains-store.js';
 import { Instance } from '../../modules/instances/entities.js';
 import { instanceLink } from '../../modules/instances/views.js';
+import {
+  DomainChallenges,
+  type RunChallenges,
+} from '../../modules/integrations/challenges.js';
 import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { Server } from '../../modules/servers/entities.js';
 import { Team } from '../../modules/teams/entities.js';
@@ -35,6 +42,7 @@ export class InstanceDomains implements OnModuleInit {
     private readonly alerts: AlertsService,
     private readonly activity: ActivityService,
     private readonly certificates: CertificateProbe,
+    private readonly challenges: DomainChallenges,
     @InjectQueue(ENGINE_QUEUE) private readonly queue: Queue,
   ) {}
 
@@ -46,9 +54,14 @@ export class InstanceDomains implements OnModuleInit {
     );
   }
 
-  /** CERTIFICATES_PROBE: the daily expiry probe. */
+  /**
+   * CERTIFICATES_PROBE: the daily expiry probe, then the renewals of the
+   * certificates proven through Cloudflare's DNS, which certbot's timer
+   * never renews (T-104).
+   */
   async probe(): Promise<void> {
     await this.certificates.probeAll();
+    await this.certificates.queueRenewals();
   }
 
   async run({ instanceId, runId, renew }: InstanceDomainsJob): Promise<void> {
@@ -86,25 +99,40 @@ export class InstanceDomains implements OnModuleInit {
 
     // The domains as they are now: changes wait for this run to end (409).
     const domains = await domainsOf(db, instance.id);
+    const renewed = domains
+      .filter((d) => (renew ?? []).includes(d.id))
+      .map((d) => d.name);
+    let challenges: RunChallenges['challenges'] = {};
     const outcome = await this.runs.execute(
       runId,
       server,
       'instance_domains',
-      () => ({
-        zill_instance_id: instance.id,
-        zill_http_port: instance.httpPort,
-        zill_gevent_port: instance.geventPort,
-        ...domainsVars(instance.hostname, domains),
-        zill_renew: domains
-          .filter((d) => (renew ?? []).includes(d.id))
-          .map((d) => d.name),
-        zill_tls: team.tls,
-        zill_tls_email: team.tlsEmail ?? '',
-      }),
+      async (log) => {
+        // The zones now (decision 0012, M21); the token only in vars.json.
+        const proof = await this.challenges.forRun(
+          team,
+          domainNames(instance.hostname, domains),
+          log,
+        );
+        challenges = proof.challenges;
+        return {
+          zill_instance_id: instance.id,
+          zill_http_port: instance.httpPort,
+          zill_gevent_port: instance.geventPort,
+          ...domainsVars(instance.hostname, domains, challenges),
+          zill_renew: renewed,
+          zill_tls: team.tls,
+          zill_tls_email: team.tlsEmail ?? '',
+          ...(proof.token ? { zill_cloudflare_token: proof.token } : {}),
+        };
+      },
     );
     await this.runs.finish(runId, outcome);
     const failures = outcome.ok
-      ? await recordCertificates(db, instance.id, outcome.result?.domains)
+      ? await recordCertificates(db, instance.id, outcome.result?.domains, {
+          challenges,
+          renewed,
+        })
       : 0;
 
     const { teamId } = instance;

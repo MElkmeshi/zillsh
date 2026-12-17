@@ -6,14 +6,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer as createTlsServer } from 'node:tls';
 import {
+  allCloudflare,
+  CLOUDFLARE_IPV4,
+  CLOUDFLARE_IPV6,
+  isCloudflareAddress,
+} from './cloudflare-ranges.js';
+import {
+  behindProxy,
   CHECK_PATH,
   checkDomain,
+  PROXY_HINTS,
   readCertificateExpiry,
 } from './domain-check.js';
+import type { DomainCheck } from './entities.js';
 
 const ID = 'k3x9m2pa';
 const NAME = 'www.acme.test';
 const local = async () => ['127.0.0.1'];
+/** Not behind Cloudflare's proxy. */
+const PLAIN = { proxied: false, hint: null };
 
 function listen(server: Server | ReturnType<typeof createTlsServer>) {
   return new Promise<number>((resolve) =>
@@ -59,6 +70,7 @@ describe('Check DNS', () => {
       return [200, `${ID}\n`];
     };
     expect(await check()).toEqual({
+      ...PLAIN,
       result: 'points_here',
       addresses: ['127.0.0.1'],
       message: null,
@@ -69,6 +81,7 @@ describe('Check DNS', () => {
   it('is elsewhere when another site or instance answers, and follows no redirect', async () => {
     answer = () => [404, 'Not found'];
     expect(await check()).toEqual({
+      ...PLAIN,
       result: 'elsewhere',
       addresses: ['127.0.0.1'],
       message: 'Another site answers at this domain (HTTP 404).',
@@ -89,6 +102,7 @@ describe('Check DNS', () => {
       code: 'ENOTFOUND',
     });
     expect(await check({ resolve: () => Promise.reject(nxdomain) })).toEqual({
+      ...PLAIN,
       result: 'not_found',
       addresses: [],
       message: null,
@@ -105,6 +119,7 @@ describe('Check DNS', () => {
       return [200, ID];
     };
     expect(await check({ production: true })).toEqual({
+      ...PLAIN,
       result: 'private',
       addresses: [],
       message: "It points at a private address, which Zillsh doesn't check.",
@@ -124,6 +139,7 @@ describe('Check DNS', () => {
     const free = await listen(closed);
     await new Promise((resolve) => closed.close(resolve));
     expect(await check({ port: free })).toEqual({
+      ...PLAIN,
       result: 'error',
       addresses: ['127.0.0.1'],
       message: `127.0.0.1 refused the connection on port ${free}.`,
@@ -131,6 +147,7 @@ describe('Check DNS', () => {
 
     answer = () => null;
     expect(await check({ timeoutMs: 300 })).toEqual({
+      ...PLAIN,
       result: 'error',
       addresses: ['127.0.0.1'],
       message: `No answer on port ${port} in 0.3 seconds.`,
@@ -140,6 +157,7 @@ describe('Check DNS', () => {
       code: 'ESERVFAIL',
     });
     expect(await check({ resolve: () => Promise.reject(servfail) })).toEqual({
+      ...PLAIN,
       result: 'error',
       addresses: [],
       message: "DNS didn't answer for this domain. Try again later.",
@@ -149,10 +167,123 @@ describe('Check DNS', () => {
   it('connects to an IPv4 address first', async () => {
     answer = () => [200, ID];
     expect(await check({ resolve: async () => ['::1', '127.0.0.1'] })).toEqual({
+      ...PLAIN,
       result: 'points_here',
       addresses: ['::1', '127.0.0.1'],
       message: null,
     });
+  });
+});
+
+describe("Cloudflare's ranges", () => {
+  it('knows the pinned IPv4 ranges, edges included', () => {
+    expect(CLOUDFLARE_IPV4).toHaveLength(15);
+    for (const ip of [
+      '104.16.0.0',
+      '104.23.255.255',
+      '172.67.12.34',
+      '173.245.48.1',
+      '131.0.75.255',
+      '198.41.255.1',
+    ])
+      expect(isCloudflareAddress(ip), ip).toBe(true);
+    for (const ip of [
+      '104.15.255.255',
+      '104.28.0.0',
+      '173.245.64.0',
+      '131.0.76.0',
+      '203.0.113.5',
+      '127.0.0.1',
+      '1.1.1.1',
+    ])
+      expect(isCloudflareAddress(ip), ip).toBe(false);
+  });
+
+  it('knows the pinned IPv6 ranges, and an IPv4 one inside IPv6', () => {
+    expect(CLOUDFLARE_IPV6).toHaveLength(7);
+    for (const ip of [
+      '2606:4700::6810:84e5',
+      '2606:4700:ffff::1',
+      '2400:cb00:2049::1',
+      '2a06:98c7:ffff::1',
+      '2c0f:f248::1',
+      '::ffff:104.16.132.229',
+    ])
+      expect(isCloudflareAddress(ip), ip).toBe(true);
+    for (const ip of [
+      '2606:4701::1',
+      '2a06:98c8::1',
+      '2001:db8::1',
+      '::1',
+      '::ffff:127.0.0.1',
+      'not an address',
+    ])
+      expect(isCloudflareAddress(ip), ip).toBe(false);
+  });
+
+  it('counts a domain as proxied only when every address is Cloudflare’s', () => {
+    expect(allCloudflare(['104.16.132.229', '2606:4700::6810:84e5'])).toBe(
+      true,
+    );
+    expect(allCloudflare(['104.16.132.229', '203.0.113.5'])).toBe(false);
+    expect(allCloudflare([])).toBe(false);
+  });
+});
+
+describe('Check DNS behind Cloudflare’s proxy', () => {
+  const PROXY = ['104.16.132.229', '2606:4700::6810:84e5'];
+  const raw = (
+    result: DomainCheck['result'],
+    addresses: string[],
+    message: string | null = null,
+  ): DomainCheck => ({ result, addresses, message });
+
+  it('is behind_cloudflare when the check fails at Cloudflare’s addresses, with a hint for each case', () => {
+    const elsewhere = raw(
+      'elsewhere',
+      PROXY,
+      'Another site answers at this domain (HTTP 526).',
+    );
+    expect(behindProxy(elsewhere, false)).toEqual({
+      result: 'behind_cloudflare',
+      addresses: PROXY,
+      message: 'Another site answers at this domain (HTTP 526).',
+      proxied: true,
+      hint: 'Set this record to "DNS only" in Cloudflare until its certificate is issued, or add a Cloudflare token that can edit its zone in Settings → Integrations.',
+    });
+    expect(behindProxy(elsewhere, true)).toMatchObject({
+      result: 'behind_cloudflare',
+      proxied: true,
+      hint: "The team's Cloudflare token can edit this domain's zone: its certificate comes through Cloudflare's DNS at the next domains run.",
+    });
+    const timedOut = raw('error', PROXY, 'No answer on port 80 in 10 seconds.');
+    expect(behindProxy(timedOut, false)).toMatchObject({
+      result: 'behind_cloudflare',
+      message: 'No answer on port 80 in 10 seconds.',
+      hint: PROXY_HINTS.uncovered,
+    });
+  });
+
+  it('stays points_here when the check reaches the instance, with proxied', () => {
+    expect(behindProxy(raw('points_here', PROXY), false)).toEqual({
+      result: 'points_here',
+      addresses: PROXY,
+      message: null,
+      proxied: true,
+      hint: null,
+    });
+  });
+
+  it('changes nothing when any address is not Cloudflare’s', () => {
+    const mixed = raw('elsewhere', ['104.16.132.229', '203.0.113.5'], 'x');
+    expect(behindProxy(mixed, true)).toEqual({ ...mixed, ...PLAIN });
+    for (const check of [
+      raw('not_found', []),
+      raw('private', []),
+      raw('error', [], "DNS didn't answer for this domain. Try again later."),
+      raw('points_here', ['203.0.113.5']),
+    ])
+      expect(behindProxy(check, true)).toEqual({ ...check, ...PLAIN });
   });
 });
 
