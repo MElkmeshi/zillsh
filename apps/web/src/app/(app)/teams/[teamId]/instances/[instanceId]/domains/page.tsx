@@ -7,7 +7,7 @@ import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
 import { getInstance, getRunFailure } from "@/lib/instance";
 import { requestTime } from "@/lib/request-time";
-import { canManageInstances } from "@/lib/roles";
+import { canManageInstances, canManageIntegrations } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Instance domains" };
 
@@ -51,6 +51,7 @@ async function Domains({ params }: Props) {
       failedStep={failure?.step ?? null}
       letsEncrypt={team.tls === "letsencrypt"}
       canChange={canManageInstances(team.role)}
+      canSeeIntegrations={canManageIntegrations(team.role)}
       now={now}
     />
   );

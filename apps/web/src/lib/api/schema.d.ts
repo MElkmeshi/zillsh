@@ -500,6 +500,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/integrations/cloudflare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IntegrationsController_setCloudflare"];
+        post?: never;
+        delete: operations["IntegrationsController_removeCloudflare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/integrations/cloudflare/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IntegrationsController_testCloudflare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/servers": {
         parameters: {
             query?: never;
@@ -1716,6 +1764,36 @@ export interface components {
              */
             publicKey: string;
         };
+        IntegrationDto: {
+            /** @enum {string} */
+            kind: "cloudflare";
+            /**
+             * Format: date-time
+             * @description When the last test ran: when the token was added or replaced, then at each Test
+             */
+            testedAt: string;
+            /**
+             * @description Why the last test failed, in plain words; null when it passed. Never Cloudflare's own text or the token
+             * @example Cloudflare refused the token
+             */
+            testError: string | null;
+            /**
+             * @description Cloudflare: the zones the last test found, lower-case and sorted; empty when it failed. Each domains run and update lists them again, and proves a domain that is a zone, or ends in .<zone>, through Cloudflare's DNS
+             * @example [
+             *       "acme.com"
+             *     ]
+             */
+            zones: string[];
+            /**
+             * Format: date-time
+             * @description When this token was added or replaced
+             */
+            addedAt: string;
+        };
+        CloudflareTokenDto: {
+            /** @description A Cloudflare API token with "Zone → DNS → Edit" on the zones of the team's domains. Tested before it is stored, and never shown again */
+            token: string;
+        };
         ServerSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -2561,10 +2639,10 @@ export interface components {
         };
         DomainCheckDto: {
             /**
-             * @description points_here: the domain answers with this instance's id. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message
+             * @description points_here: the domain answers with this instance's id (proxied says whether through Cloudflare's proxy). behind_cloudflare: every address is Cloudflare's and the check didn't reach this instance; see hint. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message
              * @enum {string}
              */
-            result: "points_here" | "elsewhere" | "not_found" | "private" | "error";
+            result: "points_here" | "behind_cloudflare" | "elsewhere" | "not_found" | "private" | "error";
             /**
              * @description The addresses DNS gave. Empty for not_found and private, and when DNS did not answer
              * @example [
@@ -2577,6 +2655,13 @@ export interface components {
              * @example Another site answers at this domain (HTTP 404).
              */
             message: string | null;
+            /** @description Every address DNS gave is in Cloudflare's published ranges: the domain is behind Cloudflare's proxy. True for behind_cloudflare, and possible with points_here */
+            proxied: boolean;
+            /**
+             * @description With behind_cloudflare, what to do, one sentence: when a zone the team's Cloudflare token showed at its last test holds the domain, that its certificate comes through Cloudflare's DNS at the next domains run; otherwise, to set the record to "DNS only" until the certificate is issued, or add a token. Null otherwise
+             * @example Set this record to "DNS only" in Cloudflare until its certificate is issued, or add a Cloudflare token that can edit its zone in Settings → Integrations.
+             */
+            hint: string | null;
         };
         DomainDto: {
             /** Format: uuid */
@@ -2604,6 +2689,11 @@ export interface components {
              * @example DNS problem: NXDOMAIN looking up A for shop.acme.test - check that a DNS record exists for this domain
              */
             certificateError: string | null;
+            /**
+             * @description How the certificate was proven when certbot last got or renewed it: http (Let's Encrypt's HTTP check) or cloudflare (through Cloudflare's DNS, with the team's token). Null without a certificate. A cloudflare one is renewed by Zillsh itself, 30 days before it expires
+             * @enum {string|null}
+             */
+            certificateChallenge: "http" | "cloudflare" | null;
             /** @description The last Check DNS; null before the first */
             check: components["schemas"]["DomainCheckDto"] | null;
             /** Format: date-time */
@@ -4513,6 +4603,166 @@ export interface operations {
                 };
             };
             /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntegrationsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By kind; empty without any. Never the tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationDto"][];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntegrationsController_setCloudflare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloudflareTokenDto"];
+            };
+        };
+        responses: {
+            /** @description Adds or replaces the team's Cloudflare token, once Cloudflare accepts it (tokens/verify) and lists its zones. Stored encrypted. From the next domains run or update, the team's domains in those zones get their certificates through Cloudflare's DNS */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationDto"];
+                };
+            };
+            /** @description token is not printable characters without spaces, or longer than 255 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The test failed, nothing was stored: "Cloudflare refused the token", "Cloudflare didn't answer", "Cloudflare answered with HTTP 503", "Cloudflare is limiting requests: try again in a few minutes" or "Cloudflare's answer wasn't understood" */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntegrationsController_removeCloudflare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. The team's domains go back to the HTTP check at their next run. Their certificates stay until they expire or are renewed: the daily check still renews those proven through Cloudflare, over HTTP */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or the team has no Cloudflare token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntegrationsController_testCloudflare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calls tokens/verify, then lists the zones, and records both: testError null and the zones when it passed, else why and no zones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or the team has no Cloudflare token */
             404: {
                 headers: {
                     [name: string]: unknown;

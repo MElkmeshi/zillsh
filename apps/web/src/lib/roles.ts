@@ -82,6 +82,15 @@ export function canManageDestinations(me: Role): boolean {
   return me === "owner";
 }
 
+/**
+ * Whether `me` may see the team's integrations (its Cloudflare token's last test
+ * and zones) and add, replace, test and remove a token (T-104). The API refuses
+ * developers even the list, so they see neither the tab nor the page.
+ */
+export function canManageIntegrations(me: Role): boolean {
+  return me !== "developer";
+}
+
 /** "an admin", "a developer": for sentences like "You are invited as an admin". */
 export function withArticle(role: Role): string {
   return `${role === "owner" || role === "admin" ? "an" : "a"} ${role}`;

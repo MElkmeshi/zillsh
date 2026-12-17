@@ -36,6 +36,7 @@ const expected: Record<string, { tone: string; shape: string }> = {
   "not found in dns": { tone: "critical", shape: "failed" },
   "private address": { tone: "warning", shape: "attention" },
   "check failed": { tone: "warning", shape: "attention" },
+  "behind cloudflare's proxy": { tone: "warning", shape: "attention" },
   checking: { tone: "neutral", shape: "busy" },
   "setting up": { tone: "warning", shape: "busy" },
   untested: { tone: "warning", shape: "attention" },
