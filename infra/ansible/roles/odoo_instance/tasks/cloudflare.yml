@@ -16,6 +16,17 @@
 - name: Use the Cloudflare token for certbot
   when: zill_cloudflare_token | default('', true) | length > 0
   block:
+    # The bootstrap installs it (odoo_deps); a server bootstrapped before T-102 gets it
+    # here. Lists less than an hour old are used as they are, as the bootstrap does, and
+    # an installed plugin is no change. A failure doesn't fail the run: certbot then
+    # fails each of these domains with its own error.
+    - name: Install certbot's Cloudflare DNS plugin if the server lacks it
+      ansible.builtin.apt:
+        name: python3-certbot-dns-cloudflare
+        state: present
+        cache_valid_time: 3600
+      failed_when: false
+
     # A run that is killed cannot remove its token; no run lasts a day.
     - name: Remove Cloudflare tokens that killed runs left behind
       ansible.builtin.command:
