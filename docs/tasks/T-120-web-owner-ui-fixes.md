@@ -2,7 +2,7 @@
 id: T-120
 title: New instance's domain filled from its name, a taller top bar, and the remove dialog's overflow
 area: web
-status: todo
+status: in_progress
 depends_on: []
 ---
 
