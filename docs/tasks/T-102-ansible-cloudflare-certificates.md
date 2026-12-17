@@ -70,10 +70,11 @@ M21's playbook part ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md
 - **`challenge` per domain:** checked in `domain_problems` (`filter_plugins/odoo_instance.py`). The default `odoo_instance_cloudflare_domains` lists the `cloudflare` ones.
 - **`zill_cloudflare_token`:** checked in `check_domains.yml` by the new filter `cloudflare_token_problems`, whose message never holds the token.
 - **`tasks/domains.yml`** splits the certificates to get and to renew by challenge:
-  - The `http` ones go exactly as before.
+  - The `http` ones get their certificates as before. Their renewals changed after the review: below.
   - The HTTP site is written and loaded before certbot only when an `http` domain needs certbot.
   - The `cloudflare` ones go to the new `tasks/cloudflare.yml`.
 - **`tasks/cloudflare.yml`,** only with a token:
+  - installs `python3-certbot-dns-cloudflare` if the server lacks it (added after the review: below);
   - removes `/run/zill-cloudflare.*` folders older than a day, as backups do with rclone's;
   - creates `/run/zill-cloudflare.<random>` with `tempfile` (root's, 0700);
   - writes `cloudflare.ini` (root's, 0600) from `templates/cloudflare.ini.j2`, with `no_log`;
@@ -81,7 +82,7 @@ M21's playbook part ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md
   - removes the folder in `always`.
   - The folder, the file and their removal report no change: they are gone when the run ends, so the contract's `changed=0` still holds, even with a `cloudflare` domain that keeps failing.
 - **Results:** `domain_results` takes the Cloudflare attempts and, as a new argument, the `cloudflare` domains that a run without a token would have asked for or renewed.
-- **The fake certbot:** the DNS path, its checks, a log, `fake-certbot.sh log`, and `certonly --force-renewal`, which renews as certbot does.
+- **The fake certbot:** the DNS path, its checks, a log, `fake-certbot.sh log`, `certonly --force-renewal`, which renews as certbot does, and, after the review, certbot's renewal settings.
 - **Docs:**
   - `playbook-contract.md`: the variables, `challenge`, `zill_renew`, and a section "Through Cloudflare's DNS" at the end of Domains
   - `server-layout.md`: the plugin, the certificates' renewal, and the token's file
@@ -102,7 +103,8 @@ M21's playbook part ([decision 0012](../decisions/0012-owner-batch-2026-12-14.md
 - **Renewing:** put the name in `zill_renew`, as for `http`.
   - A `cloudflare` domain runs `certbot certonly --dns-cloudflare --dns-cloudflare-credentials /run/zill-cloudflare.<random>/cloudflare.ini --no-autorenew --non-interactive --agree-tos --email=<zill_tls_email> --cert-name=<d> -d <d> --force-renewal`; a first certificate is the same command without `--force-renewal`.
   - Because of `--no-autorenew`, certbot's timer never renews these certificates: only the engine's renewal runs do.
-  - A certificate first issued over HTTP moves to DNS at its first `cloudflare` renewal.
+  - An `http` domain in `zill_renew` runs its first certificate's command too, `certbot certonly --nginx --non-interactive --agree-tos --email=<zill_tls_email> --cert-name=<d> --domains=<d> --deploy-hook=systemctl reload nginx`, with `--force-renewal`.
+  - **A renewal moves a certificate to the challenge the engine passes.** One first issued over HTTP moves to DNS at its first `cloudflare` renewal. One first issued through DNS moves back to HTTP at its first `http` renewal: its renewal settings return to the Nginx plugin and lose `autorenew = False`, so certbot's timer renews it again. So after "Remove token", the engine sends the team's domains back as `http`, and renews each DNS certificate once through `zill_renew`.
 
 **The result** keeps its shape. `domains` holds one `{name, certificate, expires_at, error}` per domain, in `zill_domains` order, for `cloudflare` domains as for `http` ones. There is no `challenge` field in it: the engine knows what it passed.
 
@@ -126,22 +128,25 @@ No Cloudflare API token was given, and a certificate through Cloudflare's DNS ne
 ### Decisions (the smallest option, where the task left it open)
 
 1. **The token's name** is `zill_cloudflare_token`, for the `zill_` rule.
-2. **A renewal is `certonly … --force-renewal`, not `certbot renew`,** so the command line's authenticator and this run's credentials path apply. `renew` would reuse the stored authenticator and the stored path of a folder that no longer exists, and it can't move an HTTP certificate to DNS. The `http` renewal is unchanged.
+2. **A renewal is `certonly … --force-renewal`, not `certbot renew`,** so the command line's authenticator and this run's credentials path apply. `renew` would reuse the stored authenticator and the stored path of a folder that no longer exists, and it can't move an HTTP certificate to DNS. After the review, the `http` renewal is the same: its first certificate's command with `--force-renewal`.
 3. **The token's file** is `/run/zill-cloudflare.<random>/cloudflare.ini`, made with `tempfile` as rclone's is, with the same cleanup after a killed run (more than a day old). It is in memory, and per run, so two runs on one server don't share it.
 4. **No `--deploy-hook` on the DNS path:** the run's own handler reloads Nginx, and certbot never renews these certificates by itself.
-5. **The plugin comes with the bootstrap only.** A server bootstrapped before T-102 has no plugin until "Bootstrap again". Until then its `cloudflare` domains fail with certbot's own error, which the playbook doesn't rewrite. That error should be "The requested dns-cloudflare plugin does not appear to be installed", but this wasn't checked: the test server always had the plugin.
+5. **The plugin comes with the bootstrap, and with the run that needs it** (after the review). A server bootstrapped before T-102 gets it from its first run with a token and a `cloudflare` domain to certify, before certbot.
+   - apt refreshes its lists only when they are more than an hour old, as the bootstrap's `common` role does, and reports no change when the plugin is there.
+   - If apt fails (`failed_when: false`), the run goes on, and certbot fails those domains with its own error, as any certbot failure does. A deploy then never fails because of a plugin.
 6. **`server-tools.yml` is unchanged:** the plugin is part of Certbot (Apache-2.0), as the Nginx plugin is, and the About page's spec expects eight tools.
 7. **`CERTBOT_NOISE` skips "Encountered exception during recovery".** Real certbot prints it before the error itself when a DNS plugin's cleanup also fails. This was never seen here: no real Cloudflare was used.
 8. **The fake also checks owners, and the folder's 0700.** The task asked only for the file's 0600 and the token line; the extra checks prove the playbook's "root-only file in a 0700 folder" with every DNS certificate.
 
-### Follow-ups (proposed)
+### Follow-ups
 
-1. **A domain that goes back from `cloudflare` to `http`,** when a team removes its token or the zone leaves it, keeps a certificate whose renewal settings say `dns-cloudflare` and `autorenew = False`.
-   - Its `http` renewal (`certbot renew --force-renewal`) would then reuse the stored authenticator and a credentials path that no longer exists, so it fails.
-   - The fake doesn't model this.
-   - Fix, ansible: renew `http` domains with `certbot certonly --nginx … --force-renewal` too, the same command as their first certificate.
-2. **The real Cloudflare path never ran:** there was no real account, as the rules require. Watch the first real issue and renewal.
-3. **Existing servers need "Bootstrap again"** for the plugin. T-104 or T-105 could say so beside the plugin's error.
+1. **Done in T-102, after the review: a domain that goes back from `cloudflare` to `http`.**
+   - **The problem:** when a team removes its token, or the zone leaves it, the domain's certificate keeps renewal settings that say `dns-cloudflare` and `autorenew = False`. Its `http` renewal (`certbot renew --force-renewal`) would reuse the stored authenticator and a credentials path that no longer exists, so it failed.
+   - **The fix:** an `http` renewal is now `certbot certonly --nginx … --force-renewal`.
+   - **The fake** now models the renewal settings.
+   - **The evidence** is under "Review fixes", below.
+2. **Still open: the real Cloudflare path never ran.** There was no real account, as the rules require. Watch the first real issue and renewal.
+3. **Done in T-102, after the review: existing servers get the plugin at the run that needs it,** with no "Bootstrap again".
 
 ### Criteria
 
@@ -205,3 +210,74 @@ All on this Mac's Docker Desktop (arm64), Compose project `t-102`, times in UTC 
      no file                   → "File not found: /root/t102/none.ini", exit 1
      ```
 3. **The engine's deploy spec,** once, on a fresh 24.04 test server (`dc rm -sf testserver`, `dc up -d --wait testserver`, after `pnpm install --frozen-lockfile`). Command: `dc run --rm -T dev sh -c 'cd apps/api && pnpm exec vitest run src/engine/processors/instance-domains.spec.ts'`, under `caffeinate -i`, 14:08:57 to 14:13:30. Exit 0, **Test Files 1 passed (1), Tests 1 passed (1)**, 271.61 s, first try. **Pass.** The engine passes no `challenge`, so every domain was `http`.
+
+### Review fixes (2026-12-17, after the coordinator's review)
+
+Two of the follow-ups were fixed in T-102. They are in commits `47fe93c`, `7c49981`, `8ea4c3d` and `464646d`.
+
+1. **An `http` renewal is the first certificate's command with `--force-renewal`:** `certbot certonly --nginx --non-interactive --agree-tos --email=… --cert-name=<d> --domains=<d> --deploy-hook=systemctl reload nginx --force-renewal`, in place of `certbot renew`.
+2. **`cloudflare.yml` installs `python3-certbot-dns-cloudflare` before certbot,** when a token is given and a `cloudflare` domain needs a certificate or a renewal: `state: present`, `cache_valid_time: 3600`, `failed_when: false`. The bootstrap still installs it.
+3. **The fake certbot keeps certbot's renewal settings** in each `/etc/letsencrypt/renewal/<name>.conf` under `[renewalparams]`, though only some of them:
+   - the authenticator;
+   - `installer = nginx` and `renew_hook` for Nginx;
+   - `dns_cloudflare_credentials` for DNS;
+   - `autorenew = False` with `--no-autorenew`.
+
+   `certonly` rewrites them from its command line, and `renew` reuses them. The real certbot also keeps `server`, `key_type`, `account` and others, which no playbook depends on.
+
+**The real certbot's behaviour, from its own code,** certbot 2.9.0 on the test server:
+
+- **What a renewal does to the file:** `main.certonly` → `renewal.renew_cert` → `RenewableCert.save_successor` → `storage.update_configuration` → `write_renewal_config(…, relevant_values(config))`. That updates `[renewalparams]` with the values the command line set, then deletes every key not among them (storage.py, line 152: `for k in config["renewalparams"]: if k not in relevant_data: del …`). `relevant_values` keeps only options in `renewal.CONFIG_ITEMS` (which holds `autorenew` and `authenticator`) or a plugin's namespace, and only those `set_by_user`.
+- **So an HTTP `certonly` drops `autorenew = False`:** it doesn't set `autorenew`, so `autorenew = False` goes, and so does `dns_cloudflare_credentials`. `record_chosen_plugins` sets `authenticator` and `installer` to `nginx` at run time, which counts as set by the user.
+- **Run against certbot's real code:** a script outside the repository, piped into the test server's `python3`. It ran certbot's argument parser, `choose_configurator_plugins` and `update_configuration` on the playbook's two command lines, without the ACME exchange, in a temporary config folder. Trimmed of the folder lines:
+
+  ```
+  === after the first certificate through Cloudflare's DNS
+  [renewalparams]
+  autorenew = False
+  authenticator = dns-cloudflare
+  dns_cloudflare_credentials = /run/zill-cloudflare.abc/cloudflare.ini
+  server = https://acme-v02.api.letsencrypt.org/directory
+  key_type = ecdsa
+  --> autorenewal_is_enabled: False
+  === after the HTTP renewal (certonly --nginx ... --force-renewal)
+  [renewalparams]
+  authenticator = nginx
+  server = https://acme-v02.api.letsencrypt.org/directory
+  key_type = ecdsa
+  renew_hook = systemctl reload nginx
+  installer = nginx
+  --> autorenewal_is_enabled: True
+  ```
+
+**The checks,** project `t-102`, a fresh 24.04 test server, bootstrapped 14:18:58 to 14:20:06 (`ok=67 changed=37`):
+
+1. **`ansible-lint`:** "Passed: 0 failure(s), 0 warning(s) in 85 files processed of 96 encountered. Last profile that met the validation criteria was 'production'." `sh -n` of the fake also passed. **Pass.**
+2. **By hand, with the fake certbot,** `install main-t102.zill.test www.cf.zill.test`. **Pass, all three.**
+   - **The setup:** `apt-get remove -y python3-certbot-dns-cloudflare` left no package (`dpkg-query`: "no packages found"), and `certbot plugins` listed only `nginx`, `standalone` and `webroot`. `t102dom1` was then deployed, 14:23:43 to 14:26:45, exit 0, `main-t102` `issued`.
+   - **A server without the plugin gets it, and a repeat run is `changed=0`.** `instance_domains` with `www.cf.zill.test` (`cloudflare`, allowed), `shop.cf.zill.test` (`cloudflare`, not allowed) and the token ran twice:
+     - **14:26:54:** exit 0, `ok=29 changed=5`. "Install certbot's Cloudflare DNS plugin if the server lacks it" was `changed`, before certbot. `dpkg-query` then gave `python3-certbot-dns-cloudflare 2.0.0-1 install ok installed`. `www.cf` was `issued`, by `dns-cloudflare` in the log.
+     - **14:27:04:** exit 0, `ok=27 changed=0`. The plugin task was `ok`, and certbot tried `shop.cf` again: `failed`, with the TXT error.
+     - No `/run/zill-cloudflare.*` was left after either run.
+   - **A `cloudflare` certificate renewed as `http`:**
+     - **Before,** after the DNS certificate (expiring `2027-03-17T14:27:01Z`), its renewal file held:
+
+       ```
+       [renewalparams]
+       authenticator = dns-cloudflare
+       dns_cloudflare_credentials = /run/zill-cloudflare.b6whmlxe/cloudflare.ini
+       autorenew = False
+       ```
+
+     - **The old command fails on it.** `certbot renew --non-interactive --cert-name=www.cf.zill.test --force-renewal`, by hand, gave `File not found: /run/zill-cloudflare.b6whmlxe/cloudflare.ini`, exit 1. That's the bug: the fake now models certbot's `renew`.
+     - **The fix:** `instance_domains` with `www.cf.zill.test` as `http` and `zill_renew: ["www.cf.zill.test"]`, no token, `-v`, 14:27:19: exit 0, `ok=30 changed=5`. The command was `["certbot", "certonly", "--nginx", "--non-interactive", "--agree-tos", "--email=ops@t102.test", "--cert-name=www.cf.zill.test", "--domains=www.cf.zill.test", "--deploy-hook=systemctl reload nginx", "--force-renewal"]`, and certbot said "Renewing an existing certificate for www.cf.zill.test". The expiry moved to `2027-03-17T14:27:22Z`, error `null`, and the log gained `renewed www.cf.zill.test by http`.
+     - **After,** the renewal file holds no `autorenew` line (`grep -c autorenew` gives 0):
+
+       ```
+       [renewalparams]
+       authenticator = nginx
+       installer = nginx
+       renew_hook = systemctl reload nginx
+       ```
+   - **The token in each run's output:** 0 lines in each of the three runs.
+3. **The deploy spec,** `instance-domains.spec.ts`, once more, on a fresh 24.04 test server (`dc rm -sf testserver`, `dc up -d --wait testserver`): 14:27:41 to 14:32:07, exit 0, **Test Files 1 passed (1), Tests 1 passed (1)**, 264.92 s, first try. **Pass.** Its "Renew certificate" step renews an `http` domain, so it ran the new `certonly --nginx … --force-renewal` through the engine, with a later expiry as before.
