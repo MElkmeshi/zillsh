@@ -120,6 +120,13 @@
           + [lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits'])]) | first }}
   no_log: true
 
+# Before odoo.conf names their folder: a server bootstrapped before a module existed
+# gets it here.
+- name: Put Zillsh's own Odoo modules on the server
+  ansible.builtin.import_role:
+    name: odoo_deps
+    tasks_from: addons
+
 # Values may hold credentials, such as a production instance's SMTP password.
 - name: Write the instance's Odoo configuration
   ansible.builtin.template:

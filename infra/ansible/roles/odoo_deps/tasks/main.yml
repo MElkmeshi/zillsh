@@ -101,3 +101,7 @@
     group: root
     mode: "0644"
   notify: Reload systemd
+
+# zillsh_login, for Zillsh's login links.
+- name: Put Zillsh's own Odoo modules on the server
+  ansible.builtin.import_tasks: addons.yml

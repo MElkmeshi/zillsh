@@ -19,3 +19,13 @@ odoo_deps_github: "{{ zill_release_mirror | default('https://github.com', true) 
 
 # Memory limit of every instance's unit (open decision 19).
 odoo_deps_memory_max: 2G
+
+# Zillsh's own Odoo modules (tasks/addons.yml), from this role's files/: root's,
+# readable by every instance, writable by none. An instance's addons path holds the
+# folder only with login links (odoo_instance, zill_login_public_key).
+odoo_deps_addons_dir: /opt/zill/addons
+odoo_deps_addons_files:
+  - zillsh_login/__init__.py
+  - zillsh_login/__manifest__.py
+  - zillsh_login/controllers.py
+  - zillsh_login/login_token.py

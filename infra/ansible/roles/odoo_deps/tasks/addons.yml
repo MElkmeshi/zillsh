@@ -1,0 +1,28 @@
+# Zillsh's own Odoo modules, in odoo_deps_addons_dir: for the bootstrap (main.yml), and
+# for instance_deploy and instance_configure (odoo_instance's settings.yml), so a server
+# bootstrapped before a module existed has it before an odoo.conf names it.
+#
+# Root's and read-only to everyone else, so no instance can change what another runs.
+# Odoo, run as an instance's user, can't write __pycache__ here: Python then compiles
+# the module in memory at each start. The files are listed one by one, so nothing else
+# in files/ (a test run's __pycache__, say) ever reaches a server.
+
+- name: Create the folders of Zillsh's own Odoo modules
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: >-
+    {{ [odoo_deps_addons_dir]
+       + odoo_deps_addons_files | map('dirname') | unique | map('regex_replace', '^', odoo_deps_addons_dir ~ '/') | list }}
+
+- name: Copy Zillsh's own Odoo modules
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ odoo_deps_addons_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ odoo_deps_addons_files }}"
