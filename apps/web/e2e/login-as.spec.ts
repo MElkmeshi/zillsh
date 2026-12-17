@@ -175,7 +175,17 @@ test("while an instance can't make a link, Log in as… is disabled and says why
   await expect(button).toHaveAccessibleDescription(loginLinks.reason);
   const tooltip = page.locator('[data-slot="tooltip-content"][data-open]');
 
-  // The keyboard reaches it, and its reason shows.
+  // The mouse shows its reason, and a click does nothing. (Mouse first: after
+  // Escape closes it, a hover on the same button opens it again only once the
+  // pointer has left.)
+  await button.hover();
+  await expect(tooltip).toHaveText(loginLinks.reason);
+  await button.click({ force: true });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.mouse.move(5, 890);
+  await expect(tooltip).toHaveCount(0);
+
+  // So does the keyboard.
   await actions(page).getByRole("button", { name: "Update now" }).focus();
   await page.keyboard.press("Tab");
   await expect(button).toBeFocused();
@@ -184,10 +194,4 @@ test("while an instance can't make a link, Log in as… is disabled and says why
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(tooltip).toHaveCount(0);
-
-  // So does the mouse.
-  await button.hover();
-  await expect(tooltip).toHaveText(loginLinks.reason);
-  await button.click({ force: true });
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
