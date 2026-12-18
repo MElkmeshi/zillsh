@@ -172,7 +172,7 @@ describe('destinations', () => {
 
   it('moves an existing team webhook into the list, with its secret, and it still delivers', async () => {
     const migrations = ctx.dataSource.migrations.map((m) => m.name);
-    expect(migrations.slice(-7)).toEqual([
+    expect(migrations.slice(-8)).toEqual([
       'Destinations1796970712176',
       'Domains1797096299326',
       'DomainAlerts1797106988950',
@@ -180,9 +180,10 @@ describe('destinations', () => {
       'BackupStorages1797252602580',
       'Integrations1797519737908',
       'LoginLinks1797529920237',
+      'CloudProviders1797612000000',
     ]);
     // Back to before M14: a team with a webhook, as T-038 stored it.
-    for (let i = 0; i < 7; i++) await ctx.dataSource.undoLastMigration();
+    for (let i = 0; i < 8; i++) await ctx.dataSource.undoLastMigration();
     const secret = 'a'.repeat(64);
     const stored = ctx.app.get(SecretBox).encrypt(secret);
     const url = `${base}/legacy/MIGRATED-PATH-1234`;
@@ -257,16 +258,17 @@ describe('destinations', () => {
   });
 
   it('gives every destination stored before M17 its two new kinds, each once, and takes them off going down', async () => {
-    // T-089's InstanceSizes, T-093's BackupStorages, T-104's Integrations and T-107's LoginLinks come after it: each undo below takes all five.
-    expect(ctx.dataSource.migrations.slice(-5).map((m) => m.name)).toEqual([
+    // T-089's InstanceSizes, T-093's BackupStorages, T-104's Integrations, T-107's LoginLinks and T-110's CloudProviders come after it: each undo below takes all six.
+    expect(ctx.dataSource.migrations.slice(-6).map((m) => m.name)).toEqual([
       'DomainAlerts1797106988950',
       'InstanceSizes1797113200612',
       'BackupStorages1797252602580',
       'Integrations1797519737908',
       'LoginLinks1797529920237',
+      'CloudProviders1797612000000',
     ]);
     const undoDomainAlerts = async () => {
-      for (let i = 0; i < 5; i++) await ctx.dataSource.undoLastMigration();
+      for (let i = 0; i < 6; i++) await ctx.dataSource.undoLastMigration();
     };
     const events = async () =>
       Object.fromEntries((await list()).map((d) => [d.name, d.events]));
