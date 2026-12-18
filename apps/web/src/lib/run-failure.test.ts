@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { runFailure } from "./run-failure";
+import { creationError, runFailure } from "./run-failure";
 
 test("the failed task's name and the first line of its message", () => {
   const log = [
@@ -66,4 +66,18 @@ test("Zillsh's own lines, then the log itself", () => {
     error: "The task failed: see the log.",
   });
   expect(runFailure("")).toEqual({ step: null, error: "The run failed: see its log." });
+});
+
+test("a failed creation at a provider: its last Zillsh line, without the prefix, from a capital", () => {
+  const log = [
+    "Zillsh: creating server web-2 at Hetzner: cax21 in hel1, Ubuntu 24.04.",
+    "Zillsh: creating the firewall web-2, which lets in only SSH (22), HTTP (80) and HTTPS (443).",
+    "Zillsh: Hetzner created the firewall 2000001.",
+    "Zillsh: creating the machine, with Zillsh's key for root and the host key Zillsh made.",
+    "Zillsh: creating the machine failed: Hetzner has no cax21 left in hel1 for now: try another size or region",
+    "",
+  ].join("\n");
+  expect(creationError(log)).toBe(
+    "Creating the machine failed: Hetzner has no cax21 left in hel1 for now: try another size or region",
+  );
 });

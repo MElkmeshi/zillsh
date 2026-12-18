@@ -1,6 +1,6 @@
 "use client";
 
-import { House, Pencil, Play, Terminal, Trash2, User } from "lucide-react";
+import { Cloud, Cpu, House, MapPin, Pencil, Play, Terminal, Trash2, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DeleteServerDialog } from "@/components/delete-server-dialog";
@@ -22,7 +22,8 @@ import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { runFailure } from "@/lib/run-failure";
+import { PROVIDER_NAMES } from "@/lib/providers";
+import { creationError, runFailure } from "@/lib/run-failure";
 
 type Server = components["schemas"]["ServerDto"];
 
@@ -44,6 +45,11 @@ const factLabels = [
  * New, without a trusted key, so the steps of a new server follow below. When
  * its last bootstrap failed, a banner at the top says where and why, with Retry
  * (Bootstrap again) for them.
+ *
+ * A server Zillsh created at a provider (M23) shows the provider, region and
+ * size, and its `server_create` run until the bootstrap that follows it. Until
+ * that creation succeeds it can't be edited, and Retry creates again, from
+ * where it stopped. Zillsh put its key there itself: there's no command to run.
  */
 export function ServerView({
   team,
@@ -72,7 +78,13 @@ export function ServerView({
   const polled = useRef({ runId: initialRun?.id, logLength: initialRun?.logLength ?? 0 });
   const serverId = initialServer.id;
   const active =
-    server.status === "bootstrapping" || run?.status === "queued" || run?.status === "running";
+    server.status === "creating" ||
+    server.status === "bootstrapping" ||
+    run?.status === "queued" ||
+    run?.status === "running";
+  const provider = server.provider ? PROVIDER_NAMES[server.provider] : null;
+  // Its creation hasn't succeeded yet: the bootstrap, its next run, is queued only then.
+  const creation = provider !== null && run?.playbook === "server_create";
 
   useEffect(() => {
     if (!active) return;
@@ -114,7 +126,8 @@ export function ServerView({
     polled.current = { runId: newRun.id, logLength: newRun.logLength };
     setNotice(undefined);
     setRun(newRun);
-    setServer((current) => ({ ...current, status: "bootstrapping" }));
+    // Retry on a created server whose creation failed creates again (T-110).
+    setServer((current) => ({ ...current, status: newRun.playbook === "server_create" ? "creating" : "bootstrapping" }));
   }
 
   function edited(saved: Server) {
@@ -142,26 +155,37 @@ export function ServerView({
   // Bootstrapping again needs the host key trusted; adding it is the connection steps below.
   const deleteItem = { label: "Delete server…", icon: Trash2, destructive: true, onClick: () => setDeleting(true) };
   const edit = { label: "Edit", icon: Pencil, onClick: () => setEditing(true) };
+  // The API refuses to edit a created server until its creation succeeds.
+  const secondary = creation ? [] : [edit];
   const actions = !canManage
     ? undefined
     : server.hostKeyFingerprint
       ? {
-          secondary: [edit],
+          secondary,
           primary: {
-            label: bootstrap.pending ? "Starting…" : "Bootstrap again",
+            label: bootstrap.pending ? "Starting…" : creation ? "Retry creation" : "Bootstrap again",
             icon: Play,
             onClick: bootstrapAgain,
             disabled: active || bootstrap.pending,
           },
           menu: [deleteItem],
         }
-      : { secondary: [edit], menu: [deleteItem] };
+      : { secondary, menu: [deleteItem] };
 
-  // The last bootstrap failed, and the server still trusts a key, so it can run again.
-  const failure =
-    run?.playbook === "server_bootstrap" && run.status === "failed" && server.hostKeyFingerprint && !active
-      ? runFailure(run.log)
-      : null;
+  // The last bootstrap, or creation, failed, and the server still trusts a key, so it can run again.
+  const failed = run?.status === "failed" && server.hostKeyFingerprint && !active;
+  const failure = failed && run.playbook === "server_bootstrap" ? runFailure(run.log) : null;
+  const creationFailure = failed && creation ? creationError(run.log) : null;
+
+  const ssh = {
+    icon: Terminal,
+    label: "SSH",
+    value: (
+      <span className="font-mono text-mono">
+        {server.user}@{server.host}:{server.port}
+      </span>
+    ),
+  };
 
   return (
     <RecordPage
@@ -174,19 +198,30 @@ export function ServerView({
               { icon: House, label: "Where", value: "This server (where Zillsh runs)" },
               { icon: User, label: "User", value: server.user },
             ]
-          : [
-              {
-                icon: Terminal,
-                label: "SSH",
-                value: (
-                  <span className="font-mono text-mono">
-                    {server.user}@{server.host}:{server.port}
-                  </span>
-                ),
-              },
-            ],
+          : provider
+            ? [
+                { icon: Cloud, label: "Provider", value: provider },
+                { icon: MapPin, label: "Region", value: server.region },
+                { icon: Cpu, label: "Size", value: server.size },
+                // Its address comes once its machine runs.
+                ...(server.host ? [ssh] : []),
+              ]
+            : [ssh],
       }}
     >
+      {creationFailure && (
+        <FailureBanner
+          title={`Creating ${server.name} at ${provider} failed`}
+          error={creationFailure}
+          action={
+            canManage && (
+              <Button type="button" variant="outline" disabled={!hydrated || bootstrap.pending} onClick={bootstrapAgain}>
+                {bootstrap.pending ? "Retrying…" : "Retry"}
+              </Button>
+            )
+          }
+        />
+      )}
       {failure && (
         <FailureBanner
           title="The last bootstrap failed"
@@ -252,6 +287,14 @@ export function ServerView({
               Zillsh&apos;s installer installed this key on the machine Zillsh runs on.
             </p>
           </>
+        ) : provider ? (
+          <>
+            <CopyField label="Zillsh's public key" value={server.publicKey} />
+            <p className="text-xs text-muted-foreground">
+              Zillsh made this key and the host key for this server, and gave both to its machine at {provider} when it
+              created it.
+            </p>
+          </>
         ) : (
           <InstallKey server={server} />
         )}
@@ -272,7 +315,9 @@ export function ServerView({
           items={[
             {
               title: "Delete server",
-              description: `Zillsh forgets ${server.name} and its key. Nothing on the server itself changes.`,
+              description: provider
+                ? `Zillsh forgets ${server.name} and its key. Its machine at ${provider} stays unless you delete it too.`
+                : `Zillsh forgets ${server.name} and its key. Nothing on the server itself changes.`,
               action: <DeleteServerDialog teamId={teamId} server={server} trigger="Delete server…" />,
             },
           ]}

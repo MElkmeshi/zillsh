@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/command";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { PROVIDER_NAMES } from "@/lib/providers";
 import { canManageInstances, canManageIntegrations, canManageServers, type Role } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -196,7 +197,8 @@ export function commandGroups({
     (results?.servers ?? []).map((server) => ({
       id: `server:${server.id}`,
       label: server.name,
-      detail: `${server.user}@${server.host}`,
+      // A server Zillsh is creating has no address yet: its provider says where it will be.
+      detail: server.host ? `${server.user}@${server.host}` : server.provider ? PROVIDER_NAMES[server.provider] : undefined,
       keywords: server.host,
       icon: Server,
       status: statusWords.server[server.status],

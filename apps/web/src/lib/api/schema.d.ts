@@ -548,6 +548,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/integrations/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["IntegrationsController_setProvider"];
+        post?: never;
+        delete: operations["IntegrationsController_removeProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/integrations/{provider}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IntegrationsController_testProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/integrations/{provider}/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationsController_regions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/integrations/{provider}/regions/{region}/sizes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntegrationsController_sizes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/servers": {
         parameters: {
             query?: never;
@@ -558,6 +622,22 @@ export interface paths {
         get: operations["ServersController_list"];
         put?: never;
         post: operations["ServersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/servers/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServersController_createAtProvider"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1517,7 +1597,7 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.create_queued" | "server.create_failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             /** @description Short, built from names every member sees */
             message: string;
             /** @description A dashboard path */
@@ -1798,19 +1878,19 @@ export interface components {
         };
         IntegrationDto: {
             /** @enum {string} */
-            kind: "cloudflare";
+            kind: "cloudflare" | "hetzner" | "digitalocean";
             /**
              * Format: date-time
              * @description When the last test ran: when the token was added or replaced, then at each Test
              */
             testedAt: string;
             /**
-             * @description Why the last test failed, in plain words; null when it passed. Never Cloudflare's own text or the token
+             * @description Why the last test failed, in plain words; null when it passed. Never the provider's own text or the token
              * @example Cloudflare refused the token
              */
             testError: string | null;
             /**
-             * @description Cloudflare: the zones the last test found, lower-case and sorted; empty when it failed. Each domains run and update lists them again, and proves a domain that is a zone, or ends in .<zone>, through Cloudflare's DNS
+             * @description Cloudflare: the zones the last test found, lower-case and sorted; empty when it failed, and always for Hetzner and DigitalOcean. Each domains run and update lists them again, and proves a domain that is a zone, or ends in .<zone>, through Cloudflare's DNS
              * @example [
              *       "acme.com"
              *     ]
@@ -1826,6 +1906,42 @@ export interface components {
             /** @description A Cloudflare API token with "Zone → DNS → Edit" on the zones of the team's domains. Tested before it is stored, and never shown again */
             token: string;
         };
+        ProviderTokenDto: {
+            /** @description An API token of the provider, with read and write access: Hetzner Cloud's project token, or DigitalOcean's personal access token. Tested before it is stored, and never shown again */
+            token: string;
+        };
+        RegionDto: {
+            /**
+             * @description The provider's id for it, given as `region` to create a server
+             * @example fsn1
+             */
+            name: string;
+            /**
+             * @description For people: Hetzner's city and country, DigitalOcean's name
+             * @example Falkenstein, DE
+             */
+            label: string;
+        };
+        SizeDto: {
+            /**
+             * @description The provider's id for it, given as `size` to create a server
+             * @example cpx22
+             */
+            name: string;
+            /** @example 2 */
+            cpus: number;
+            /** @example 4096 */
+            memoryMb: number;
+            /** @example 80 */
+            diskGb: number;
+            /**
+             * @description A month's price in this region: Hetzner's before VAT, in euros; DigitalOcean's in dollars. Null when the provider gives none
+             * @example 7.99
+             */
+            monthlyPrice: number | null;
+            /** @example EUR */
+            currency: string | null;
+        };
         ServerSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -1833,8 +1949,25 @@ export interface components {
             host: string;
             port: number;
             user: string;
-            /** @enum {string} */
-            status: "new" | "bootstrapping" | "ready" | "unreachable" | "failed";
+            /**
+             * @description `creating`: Zillsh is creating its machine at its provider, before its bootstrap
+             * @enum {string}
+             */
+            status: "new" | "creating" | "bootstrapping" | "ready" | "unreachable" | "failed";
+            /**
+             * @description The provider Zillsh created it at; null for a server added by its address. Until its machine has an address, `host` is empty
+             * @enum {string|null}
+             */
+            provider: "hetzner" | "digitalocean" | null;
+            /**
+             * @description The provider's id for its machine (Hetzner's server, DigitalOcean's Droplet), once created
+             * @example 60000001
+             */
+            providerId: string | null;
+            /** @example fsn1 */
+            region: string | null;
+            /** @example cpx22 */
+            size: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -1887,8 +2020,25 @@ export interface components {
             host: string;
             port: number;
             user: string;
-            /** @enum {string} */
-            status: "new" | "bootstrapping" | "ready" | "unreachable" | "failed";
+            /**
+             * @description `creating`: Zillsh is creating its machine at its provider, before its bootstrap
+             * @enum {string}
+             */
+            status: "new" | "creating" | "bootstrapping" | "ready" | "unreachable" | "failed";
+            /**
+             * @description The provider Zillsh created it at; null for a server added by its address. Until its machine has an address, `host` is empty
+             * @enum {string|null}
+             */
+            provider: "hetzner" | "digitalocean" | null;
+            /**
+             * @description The provider's id for its machine (Hetzner's server, DigitalOcean's Droplet), once created
+             * @example 60000001
+             */
+            providerId: string | null;
+            /** @example fsn1 */
+            region: string | null;
+            /** @example cpx22 */
+            size: string | null;
             /** Format: date-time */
             createdAt: string;
             /** @description Zillsh's public key for this server: one authorized_keys line */
@@ -1899,6 +2049,25 @@ export interface components {
             hostKeyFingerprint: string | null;
             facts: components["schemas"]["FactsDto"] | null;
             latestRun: components["schemas"]["RunSummaryDto"] | null;
+        };
+        CreateServerDto: {
+            /** @enum {string} */
+            provider: "hetzner" | "digitalocean";
+            /**
+             * @description The server's name in Zillsh, and its machine's and firewall's at the provider: a host name, letters, digits and hyphens, not starting or ending with one
+             * @example web-1
+             */
+            name: string;
+            /**
+             * @description A region of GET /teams/{teamId}/integrations/{provider}/regions
+             * @example fsn1
+             */
+            region: string;
+            /**
+             * @description A size of GET /teams/{teamId}/integrations/{provider}/regions/{region}/sizes: on sale there, with at least 2 GB of memory
+             * @example cpx22
+             */
+            size: string;
         };
         EditServerDto: {
             name?: string;
@@ -1937,6 +2106,32 @@ export interface components {
             log: string;
             /** @description The whole log's length, the next logOffset */
             logLength: number;
+        };
+        RemoveServerDto: {
+            /**
+             * @description A server Zillsh created at a provider: also delete its machine, then its firewall, there. 400 for any other server. Whatever the provider answers, the server is removed from Zillsh
+             * @default false
+             */
+            deleteMachine: boolean;
+        };
+        RemovedServerDto: {
+            /** @description True when the provider deleted the machine, or had it no more, or none was ever created */
+            machineDeleted: boolean;
+            /**
+             * @description The provider's id for the machine; null when none was created
+             * @example 60000001
+             */
+            machineId: string | null;
+            /**
+             * @description The provider's id for the firewall; null when none was created
+             * @example 2000001
+             */
+            firewallId: string | null;
+            /**
+             * @description Null when the machine and its firewall are gone. Otherwise what the provider failed to delete, with its ids: delete it in the provider’s console
+             * @example Hetzner didn't delete the machine 60000001 (Hetzner refused the token). Delete it, and its firewall 2000001, in Hetzner's console.
+             */
+            error: string | null;
         };
         ThisServerDto: {
             /** @description True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet */
@@ -4036,7 +4231,7 @@ export interface operations {
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
                 /** @description One kind (`update.failed`) or a group, the part before the dot (`update`) */
-                kind?: "update" | "instance" | "repository" | "settings" | "domains" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+                kind?: "update" | "instance" | "repository" | "settings" | "domains" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.create_queued" | "server.create_failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
@@ -4855,6 +5050,229 @@ export interface operations {
             };
         };
     };
+    IntegrationsController_setProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "hetzner" | "digitalocean";
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderTokenDto"];
+            };
+        };
+        responses: {
+            /** @description Adds or replaces the team's token for the provider, once the provider accepts it (Hetzner: GET /locations; DigitalOcean: GET /account). Stored encrypted. The team can then create servers there */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationDto"];
+                };
+            };
+            /** @description provider is not hetzner or digitalocean, or token is not printable characters without spaces, or longer than 255 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The test failed, nothing was stored: "Hetzner refused the token", "DigitalOcean didn't answer", "Hetzner answered with HTTP 503", "DigitalOcean is limiting requests: try again in a few minutes" or "Hetzner's answer wasn't understood" */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntegrationsController_removeProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "hetzner" | "digitalocean";
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or the team has no token for that provider */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Servers created through it still exist: "Remove the 2 servers created through Hetzner first" */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntegrationsController_testProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "hetzner" | "digitalocean";
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asks the provider to check the token again, and records the result: testError null when it passed, else why */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or the team has no token for that provider */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntegrationsController_regions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "hetzner" | "digitalocean";
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider's regions machines can be created in, asked of it now, in its order. DigitalOcean's closed regions are left out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegionDto"][];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or the team has no token for that provider */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The provider failed: why, in plain words */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntegrationsController_sizes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "hetzner" | "digitalocean";
+                region: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sizes on sale in the region with at least 2 GB of memory, cheapest first, asked of the provider now. Sold out, closed and deprecated sizes are left out. Each runs Ubuntu 24.04 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SizeDto"][];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or the team has no token for that provider, or the provider has no such region */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The provider failed: why, in plain words */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ServersController_list: {
         parameters: {
             query?: {
@@ -4862,7 +5280,7 @@ export interface operations {
                 offset?: number;
                 /** @description Case-insensitive search for this text; what it searches is in the response description */
                 q?: string;
-                status?: "new" | "bootstrapping" | "ready" | "unreachable" | "failed";
+                status?: "new" | "creating" | "bootstrapping" | "ready" | "unreachable" | "failed";
             };
             header?: never;
             path: {
@@ -4931,6 +5349,73 @@ export interface operations {
             };
         };
     };
+    ServersController_createAtProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateServerDto"];
+            };
+        };
+        responses: {
+            /** @description Creating a server at a provider (M23): the server, `creating`, with its server_create run queued as latestRun. Zillsh made its key pair and its host key, trusted from the start. The run creates the firewall (in: 22, 80, 443) and the machine (Ubuntu 24.04), waits until it runs with a public IPv4 address, recorded as host, and until SSH answers as root with that host key, then queues the bootstrap. If it fails, the server is `failed`, and POST …/bootstrap retries it from where it stopped, never creating a second machine */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerDto"];
+                };
+            };
+            /** @description provider is not hetzner or digitalocean, name is not a host name, region or size are not a provider id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The team has no token for the provider ("Connect Hetzner first, in Settings → Integrations"), or has a server of that name, ignoring case */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The provider has no such region, or no such size there with at least 2 GB of memory ("DigitalOcean has no size s-1vcpu-1gb with at least 2 GB of memory in fra1"), or it failed: why, in plain words */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The job could not be queued */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ServersController_get: {
         parameters: {
             query?: never;
@@ -4970,9 +5455,30 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RemoveServerDto"];
+            };
+        };
         responses: {
+            /** @description Removed, with deleteMachine: what became of the machine and its firewall at the provider. The server is removed from Zillsh whatever the provider answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedServerDto"];
+                };
+            };
+            /** @description Removed, without deleteMachine */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description deleteMachine for a server Zillsh did not create at a provider */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5113,7 +5619,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The queued run */
+            /** @description The queued run. For a server Zillsh created at a provider whose creation has not succeeded yet, retries the creation instead: a server_create run, from where the last one stopped (the server is `creating` again) */
             202: {
                 headers: {
                     [name: string]: unknown;
