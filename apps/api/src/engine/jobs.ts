@@ -12,6 +12,23 @@ export interface ServerBootstrapJob {
 }
 
 /**
+ * Create a server's machine at its provider (M23), then queue its bootstrap:
+ * the firewall and the machine (each provider id recorded the moment its
+ * create call answers), the wait until it runs with a public IPv4, recorded
+ * as the server's host, and the wait until SSH answers with the host key
+ * Zillsh made. Each step goes on from what is recorded, so running it again
+ * after a failure never creates a second machine or firewall. The token and
+ * the #cloud-config never leave the job: the payload holds ids only.
+ */
+export const SERVER_CREATE = 'server.create';
+
+export interface ServerCreateJob {
+  serverId: string;
+  /** The queued Run (`server_create`) that records the steps. */
+  runId: string;
+}
+
+/**
  * Run an update of an instance with the instance_deploy playbook: bring it to
  * its attached repositories, with the database mode and upgrade the update
  * holds (M12). Replaces T-019's instance.deploy.

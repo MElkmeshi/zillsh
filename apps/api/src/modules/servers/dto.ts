@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -12,10 +13,15 @@ import {
 } from 'class-validator';
 import { PageQuery } from '../../common/pagination.js';
 import { HOST, SSH_USER } from '../../engine/ssh/rules.js';
+import {
+  PROVIDER_KINDS,
+  type ProviderKind,
+} from '../integrations/cloud-provider.js';
 import type { RunStatus, ServerStatus } from './entities.js';
 
 const SERVER_STATUSES: ServerStatus[] = [
   'new',
+  'creating',
   'bootstrapping',
   'ready',
   'unreachable',
@@ -57,6 +63,97 @@ export class NewServerDto {
  * or user clears the trusted host key and makes the server `new` again.
  */
 export class EditServerDto extends PartialType(NewServerDto) {}
+
+/** A provider's id for a region or size: `fsn1`, `s-2vcpu-4gb`. */
+const PROVIDER_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** The machine's and its firewall's name at the provider, and its host name. */
+export const MACHINE_NAME = /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
+
+/** A server Zillsh creates at a provider (M23). */
+export class CreateServerDto {
+  @ApiProperty({ enum: PROVIDER_KINDS })
+  @IsIn(PROVIDER_KINDS)
+  provider: ProviderKind;
+
+  @ApiProperty({
+    example: 'web-1',
+    maxLength: 63,
+    description:
+      "The server's name in Zillsh, and its machine's and firewall's at the provider: a host name, letters, digits and hyphens, not starting or ending with one",
+  })
+  @IsString()
+  @Matches(MACHINE_NAME, {
+    message:
+      'name must be a host name: letters, digits and hyphens, at most 63, not starting or ending with a hyphen',
+  })
+  name: string;
+
+  @ApiProperty({
+    example: 'fsn1',
+    description:
+      'A region of GET /teams/{teamId}/integrations/{provider}/regions',
+  })
+  @IsString()
+  @Matches(PROVIDER_ID, { message: 'region must be a region of the provider' })
+  region: string;
+
+  @ApiProperty({
+    example: 'cpx22',
+    description:
+      'A size of GET /teams/{teamId}/integrations/{provider}/regions/{region}/sizes: on sale there, with at least 2 GB of memory',
+  })
+  @IsString()
+  @Matches(PROVIDER_ID, { message: 'size must be a size of the provider' })
+  size: string;
+}
+
+export class RemoveServerDto {
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'A server Zillsh created at a provider: also delete its machine, then its firewall, there. 400 for any other server. Whatever the provider answers, the server is removed from Zillsh',
+  })
+  @IsOptional()
+  @IsBoolean()
+  deleteMachine?: boolean;
+}
+
+/** What became of the machine, when its deletion was asked. */
+export class RemovedServerDto {
+  @ApiProperty({
+    description:
+      'True when the provider deleted the machine, or had it no more, or none was ever created',
+  })
+  machineDeleted: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '60000001',
+    description:
+      "The provider's id for the machine; null when none was created",
+  })
+  machineId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '2000001',
+    description:
+      "The provider's id for the firewall; null when none was created",
+  })
+  firewallId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      "Hetzner didn't delete the machine 60000001 (Hetzner refused the token). Delete it, and its firewall 2000001, in Hetzner's console.",
+    description:
+      'Null when the machine and its firewall are gone. Otherwise what the provider failed to delete, with its ids: delete it in the provider’s console',
+  })
+  error: string | null;
+}
 
 export class BootstrapDto {
   @ApiPropertyOptional({
@@ -135,8 +232,35 @@ export class ServerSummaryDto {
   @ApiProperty()
   user: string;
 
-  @ApiProperty({ enum: SERVER_STATUSES })
+  @ApiProperty({
+    enum: SERVER_STATUSES,
+    description:
+      '`creating`: Zillsh is creating its machine at its provider, before its bootstrap',
+  })
   status: ServerStatus;
+
+  @ApiProperty({
+    enum: PROVIDER_KINDS,
+    nullable: true,
+    description:
+      'The provider Zillsh created it at; null for a server added by its address. Until its machine has an address, `host` is empty',
+  })
+  provider: ProviderKind | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '60000001',
+    description:
+      "The provider's id for its machine (Hetzner's server, DigitalOcean's Droplet), once created",
+  })
+  providerId: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'fsn1' })
+  region: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'cpx22' })
+  size: string | null;
 
   @ApiProperty()
   createdAt: Date;
