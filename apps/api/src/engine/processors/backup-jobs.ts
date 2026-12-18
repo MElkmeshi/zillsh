@@ -9,7 +9,7 @@ import {
   type BackupStatus,
   BackupStorage,
 } from '../../modules/backups/entities.js';
-import { BackupStores } from '../../modules/backups/stores.js';
+import { BackupStores, LOOPBACK } from '../../modules/backups/stores.js';
 import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { Instance } from '../../modules/instances/entities.js';
 import { instanceLink } from '../../modules/instances/views.js';
@@ -79,7 +79,7 @@ export class InstanceBackup {
       async () => ({
         zill_instance_id: instance.id,
         zill_backup_key: backup.key,
-        ...(await this.stores.playbookVars(storage)),
+        ...(await this.stores.playbookVars(storage, server)),
       }),
     );
     if (!outcome.ok && storage.kind === 'server_folder')
@@ -140,7 +140,7 @@ export class InstanceBackup {
       'UPDATE runs SET log = log || $2 WHERE id = $1',
       [
         runId,
-        `Zillsh: this backup goes over SFTP to the folder on server ${folder.name}, at ${folder.host} port ${folder.port}. ` +
+        `Zillsh: this backup goes over SFTP to the folder on server ${folder.name}, at ${folder.id === from.id ? LOOPBACK : folder.host} port ${folder.port}. ` +
           `Server ${from.name} must reach it there: a firewall on ${folder.name} that admits only Zillsh's control plane to its SSH port blocks these backups.\n`,
       ],
     );
@@ -276,7 +276,7 @@ export class InstanceRestore {
       async () => ({
         zill_instance_id: instance.id,
         zill_backup_key: backup.key,
-        ...(await this.stores.playbookVars(backup.storage)),
+        ...(await this.stores.playbookVars(backup.storage, server)),
       }),
     );
     await this.runs.finish(runId, outcome);
