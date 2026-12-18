@@ -30,7 +30,9 @@ import {
   NOTIFICATION_DELIVER,
   type NotificationDeliverJob,
   SERVER_BOOTSTRAP,
+  SERVER_CREATE,
   type ServerBootstrapJob,
+  type ServerCreateJob,
   SIZES_COLLECT,
 } from '../jobs.js';
 import { ActivityService } from '../../modules/activity/activity.service.js';
@@ -48,6 +50,7 @@ import { InstanceDomains } from './instance-domains.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
 import { InstanceStopStart } from './instance-stop-start.js';
 import { ServerBootstrap } from './server-bootstrap.js';
+import { ServerCreate } from './server-create.js';
 
 const RETRY_BUSY_MS = 5_000;
 
@@ -76,6 +79,7 @@ export class EngineProcessor extends WorkerHost {
     private readonly stopStart: InstanceStopStart,
     private readonly sizes: SizesCollector,
     private readonly backupFolder: BackupFolder,
+    private readonly serverCreate: ServerCreate,
   ) {
     super();
   }
@@ -112,6 +116,8 @@ export class EngineProcessor extends WorkerHost {
     switch (job.name) {
       case SERVER_BOOTSTRAP:
         return this.serverBootstrap.run(job.data as ServerBootstrapJob);
+      case SERVER_CREATE:
+        return this.serverCreate.run(job.data as ServerCreateJob);
       case INSTANCE_UPDATE:
         return this.instanceUpdate.run(job.data as InstanceUpdateJob);
       case INSTANCE_REMOVE:

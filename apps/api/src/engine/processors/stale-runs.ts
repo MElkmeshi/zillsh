@@ -9,9 +9,10 @@ const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
 
 /**
  * When the engine starts, runs a previous process left `running` can never
- * finish: mark them failed. A server whose bootstrap was interrupted is
- * `failed`; one whose instance run was interrupted stays as it is, since its
- * other instances still run and its metrics are still read (T-071: marking it
+ * finish: mark them failed. A server whose bootstrap, or creation at its
+ * provider (M23), was interrupted is `failed`; one whose instance run was
+ * interrupted stays as it is, since its other instances still run and its
+ * metrics are still read (T-071: marking it
  * failed stopped the readings, so every instance on it showed "–" memory).
  * An instance an interrupted update was creating is `failed`; one it was
  * updating is `running` again.
@@ -50,7 +51,9 @@ export class StaleRuns implements OnApplicationBootstrap {
           `UPDATE servers SET status = 'failed' WHERE id = ANY($1)`,
           [
             rows
-              .filter((row) => row.playbook === 'server_bootstrap')
+              .filter((row) =>
+                ['server_bootstrap', 'server_create'].includes(row.playbook),
+              )
               .map((row) => row.server_id),
           ],
         );
