@@ -18,7 +18,7 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore:
-        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|integrations|instance-tools|login-as|overview|layout|about|screenshots|command-menu)\.spec\.ts/,
+        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|integrations|instance-tools|login-as|overview|layout|about|screenshots|command-menu|cloud-servers)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -138,6 +138,17 @@ export default defineConfig({
       },
       dependencies: ["tools"],
     },
+    // After "login-as": connects Ops to T-109's fake Hetzner and DigitalOcean, creates a server
+    // at Hetzner from Add server, which the fake makes as the cloudserver container, follows its
+    // creation and bootstrap to Ready, deletes it with its machine, and removes both tokens
+    // (e2e/cloud-servers.spec.ts). Its bootstrap runs on cloudserver, which must be running and
+    // fresh, never on the test server. It leaves Ops as it was, but for Activity.
+    {
+      name: "cloud",
+      testMatch: /cloud-servers\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["login-as"],
+    },
     // Last of all: walks every page, on the servers, instance, updates, backups,
     // settings versions, domains and activity the projects before it leave; and reads
     // the team's Overview, its dashboard, on the same (e2e/overview.spec.ts); and the About
@@ -146,7 +157,7 @@ export default defineConfig({
       name: "layout",
       testMatch: /(layout|overview|about)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["login-as"],
+      dependencies: ["cloud"],
     },
     // Screenshots of every page for a design review, only when ZILL_E2E_SCREENSHOTS names
     // their folder (e2e/screenshots.spec.ts). After "layout", on the same data.

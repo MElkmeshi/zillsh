@@ -369,3 +369,30 @@ export function odoo(hostname: string, instanceId: string, password: string) {
     param: (key: string) => execute("ir.config_parameter", "get_param", [key]),
   };
 }
+
+/**
+ * Add server's "Create on <provider>" form (T-111), opened from the team's Servers list
+ * and filled in: the name, a region and a size, by their ids. It leaves Create server
+ * for the caller to press.
+ */
+export async function fillCreateServer(
+  page: Page,
+  team: string,
+  { provider, name, region, size }: { provider: string; name: string; region: string; size: string },
+) {
+  await page.goto(`${team}/servers`);
+  await expect(page.getByRole("heading", { level: 1, name: "Servers" })).toBeVisible();
+  await page.getByRole("link", { name: "Add server" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Add server" })).toBeVisible();
+  // A click before the page hydrates chooses nothing: choose until it shows.
+  const choice = page.getByRole("radiogroup", { name: "Where" }).getByRole("radio", { name: new RegExp(`^Create on ${provider}`) });
+  await expect(async () => {
+    await choice.click();
+    await expect(choice).toBeChecked({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  // Each list comes from the provider through the API: selectOption waits for the option.
+  await page.getByRole("combobox", { name: "Region" }).selectOption(region);
+  await page.getByRole("combobox", { name: "Size" }).selectOption(size);
+  await expect(page.getByRole("textbox", { name: "Image" })).toHaveValue("Ubuntu 24.04");
+}

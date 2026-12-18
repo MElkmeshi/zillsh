@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import {
+  fillCreateServer,
   instanceStatus,
   longestRemoval,
   mockUpdate,
@@ -24,14 +25,21 @@ import { admin, firstTeam, teamPathOf } from "./test-user";
 
 const folder = process.env.ZILL_E2E_SCREENSHOTS;
 
-/** Shoots the page in light and dark at `width`, into test-results/<folder>/<name>-<width>-<scheme>.png. */
-async function shootBoth(page: Page, name: string, width: number) {
+/**
+ * Shoots the page in light and dark at `width`, into test-results/<folder>/<name>-<width>-<scheme>.png;
+ * the whole page, beyond the window's height, when `fullPage`.
+ */
+async function shootBoth(page: Page, name: string, width: number, fullPage = false) {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${scheme}\\b`));
     await page.mouse.move(width - 1, 899);
     await page.waitForTimeout(250);
-    await page.screenshot({ path: `test-results/${folder}/${name}-${width}-${scheme}.png`, animations: "disabled" });
+    await page.screenshot({
+      path: `test-results/${folder}/${name}-${width}-${scheme}.png`,
+      animations: "disabled",
+      fullPage,
+    });
   }
 }
 
@@ -628,4 +636,77 @@ test("Log in as… on shop's header, and its dialog: read, reading, failed and a
     await expect(page.locator('[data-slot="tooltip-content"][data-open]')).toBeVisible();
     await shootBoth(page, "login-as-disabled", 1440);
   });
+});
+
+// T-111's: Ops's Settings → Integrations with Hetzner and DigitalOcean connected; Add
+// server's Where, then its Create on Hetzner form filled in; a server created there while it
+// is set up and once Ready; and its removal dialog, with "Also delete the machine at
+// Hetzner". Light and dark at 1440. It connects both dev tokens, creates the server at the
+// fake Hetzner, on cloudserver, then deletes it with its machine and removes both tokens, as
+// e2e/cloud-servers.spec.ts leaves Ops. Run on its own, with cloudserver running:
+//
+//   dc run --rm -e ZILL_E2E_SCREENSHOTS=T-111 e2e npx playwright test --project screenshots --no-deps -g "Hetzner"
+test("Integrations with Hetzner and DigitalOcean, Add server's Create form, a created server and its removal", async ({
+  page,
+}) => {
+  test.skip(!folder, "Set ZILL_E2E_SCREENSHOTS to the folder to save them in");
+  test.setTimeout(15 * 60_000);
+  page.on("dialog", (dialog) => void dialog.accept()); // leaving a form with changes asks first
+  const team = await teamPath(page, firstTeam);
+  const integrations = `/api${team}/integrations`;
+  for (const [provider, token] of [
+    ["hetzner", process.env.ZILL_DEV_HETZNER_TOKEN],
+    ["digitalocean", process.env.ZILL_DEV_DIGITALOCEAN_TOKEN],
+  ]) {
+    expect((await page.request.put(`${integrations}/${provider}`, { data: { token } })).status()).toBe(200);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+  const name = "web-cloud";
+
+  await test.step("Integrations with both providers", async () => {
+    await openPage(page, `${team}/settings/integrations`);
+    for (const title of ["Hetzner Cloud", "DigitalOcean"]) {
+      await expect(page.getByRole("region", { name: title })).toContainText("Passed");
+    }
+    await shootBoth(page, "cloud-integrations", 1440, true);
+  });
+
+  await test.step("Add server's Where", async () => {
+    await openPage(page, `${team}/servers/new`);
+    await expect(page.getByRole("radiogroup", { name: "Where" }).getByRole("radio")).toHaveCount(3);
+    await shootBoth(page, "cloud-add-server-where", 1440);
+  });
+
+  await test.step("Create on Hetzner, filled in", async () => {
+    await fillCreateServer(page, team, { provider: "Hetzner", name, region: "fsn1", size: "cpx22" });
+    await expect(page.getByRole("button", { name: "Create server" })).toBeEnabled();
+    await shootBoth(page, "cloud-add-server-create", 1440, true);
+  });
+
+  await test.step("the created server, while it is set up, then Ready", async () => {
+    await page.getByRole("button", { name: "Create server" }).click();
+    await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+    await expect(page.getByLabel("Run log").filter({ visible: true })).toContainText("Zillsh:");
+    await shootBoth(page, "cloud-server-setting-up", 1440);
+    await expect(page.getByText("Ready", { exact: true }).filter({ visible: true })).toBeVisible({ timeout: 10 * 60_000 });
+    await page.reload(); // its runs list, both runs in it
+    await expect(page.getByRole("region", { name: "Runs" }).getByRole("row").filter({ hasText: "server_create" })).toBeVisible();
+    await shootBoth(page, "cloud-server", 1440, true);
+  });
+
+  await test.step("its removal dialog, then deleted with its machine", async () => {
+    await page.locator("[data-page-actions]").filter({ visible: true }).getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete server…" }).click();
+    const dialog = page.getByRole("alertdialog", { name: `Delete ${name}?` });
+    await expect(dialog.getByRole("checkbox", { name: "Also delete the machine at Hetzner" })).toBeVisible();
+    await shootBoth(page, "cloud-remove-dialog", 1440);
+    await dialog.getByRole("checkbox", { name: "Also delete the machine at Hetzner" }).click();
+    await dialog.getByRole("button", { name: "Delete server and machine" }).click();
+    await expect(page).toHaveURL(/\/servers$/);
+  });
+
+  for (const provider of ["hetzner", "digitalocean"]) {
+    expect((await page.request.delete(`${integrations}/${provider}`)).status()).toBe(204);
+  }
 });
