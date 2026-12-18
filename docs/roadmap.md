@@ -371,6 +371,7 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
   - DigitalOcean's creation is covered by unit tests and the engine's playbook spec; the browser spec creates on Hetzner only.
   - A created server's page shows its region as an id (fsn1): the server record has no label.
   - `cloudserver` keeps what a bootstrap installed after its machine is deleted: before running the cloud spec again on the same stack, `dc up -d --wait --force-recreate cloudserver`.
+- **A server folder used from another server** (the fix of 2026-12-18): a backup running on the folder's own server now reaches it on 127.0.0.1. From any other server it still uses the address Zillsh reaches the folder's server at, so a folder on "This server" in Docker mode (`host.docker.internal`), or on a server Zillsh reaches by a private address, can't take backups from other servers. A "reachable from other servers at" address on the server would fix it. A server reached through a forwarded SSH port would also need its own port for 127.0.0.1.
 - **Changing an instance's main domain from the main row** (owner, 2026-12-17): today it is "Make main" on another domain, then Remove or Redirect on the old one. A "Change main domain…" in the main row's "⋯" could do it in one dialog and one domains run. Waiting for the owner's answer.
 
 ## Not in v1
