@@ -70,12 +70,13 @@ dc run --rm dev pnpm install                # install dependencies
 dc up -d api web                            # run the apps, with reload
 dc logs -f api                              # follow an app's output
 dc exec testserver bash                     # a root shell on the test server
+dc up -d --wait cloudserver                 # the machine the fake Hetzner and DigitalOcean create (M23)
 dc run --rm e2e npx playwright test         # browser tests, with web and api running
 dc down                                     # stop everything; the test server is reset on the next up
 dc down -v                                  # also delete the database, queue, SSH keys and test server
 ```
 
-The `dev` and `api` services start Postgres, Redis and `fakeapis` on their own. Start `testserver` yourself when a task needs it.
+The `dev` and `api` services start Postgres, Redis and `fakeapis` on their own. Start `testserver` yourself when a task needs it, and `cloudserver` when it creates a server on Hetzner or DigitalOcean.
 
 **Inside containers:**
 
@@ -94,7 +95,8 @@ The `dev` and `api` services start Postgres, Redis and `fakeapis` on their own. 
 | S3 store for backups (dev only) | service `s3` at `http://s3:7070`, bucket `zill-backups`, region `us-east-1`, keys `zill-dev` / `zill-dev-secret-key`: `ZILL_DEV_S3_*` in `dev`, `api` and `e2e` |
 | pnpm's package store | `.pnpm-store/` in your checkout (git-ignored), so `dc down -v` never touches another checkout |
 | The test server's downloads (dev only) | service `mirror`, started with `testserver`: Ubuntu's packages (apt's proxy `mirror:3142`), PyPI (`http://mirror/pypi/simple/`), GitHub's release files (`http://mirror/github/…`) and Odoo's code (`git://mirror/odoo.git`). `ZILL_ODOO_SOURCE_URL` and `ZILL_RELEASE_MIRROR` in `dev` and `api` point the playbooks at it |
-| Fake provider APIs (dev only) | service `fakeapis`, started with `dev` and `api` (or `dc up -d fakeapis`), fixed answers from `infra/docker/fakeapis/`. Cloudflare's API at `ZILL_CLOUDFLARE_API_URL` (`http://fakeapis/cloudflare/client/v4`; unset in production, which uses `https://api.cloudflare.com/client/v4`), token `ZILL_DEV_CLOUDFLARE_TOKEN` (`zill-dev-cloudflare-token`), one zone `ZILL_DEV_CLOUDFLARE_ZONE` (`cf.zill.test`): all three in `dev`, `api` and `e2e`. M23 adds Hetzner's and DigitalOcean's |
+| Fake provider APIs (dev only) | service `fakeapis`, started with `dev` and `api` (or `dc up -d fakeapis`), a small Node server in `infra/docker/fakeapis/` that keeps what it creates in memory until it restarts. All its variables are in `dev`, `api` and `e2e`; each is unset in production, which calls the real API. Cloudflare's API at `ZILL_CLOUDFLARE_API_URL` (`http://fakeapis/cloudflare/client/v4`; production `https://api.cloudflare.com/client/v4`), token `ZILL_DEV_CLOUDFLARE_TOKEN` (`zill-dev-cloudflare-token`), one zone `ZILL_DEV_CLOUDFLARE_ZONE` (`cf.zill.test`). Hetzner's at `ZILL_HETZNER_API_URL` (`http://fakeapis/hetzner/v1`; production `https://api.hetzner.cloud/v1`), token `ZILL_DEV_HETZNER_TOKEN` (`zill-dev-hetzner-token`). DigitalOcean's at `ZILL_DIGITALOCEAN_API_URL` (`http://fakeapis/digitalocean/v2`; production `https://api.digitalocean.com/v2`), token `ZILL_DEV_DIGITALOCEAN_TOKEN` (`zill-dev-digitalocean-token`) |
+| The machine a fake provider creates (dev only) | service `cloudserver`, started only by name: `dc up -d --wait cloudserver`. One machine at a time, on either provider, with `cloudserver`'s address as its public IPv4. Root alone and no SSH until a stand-in for cloud-init applies the `#cloud-config` the fake received: root's `ssh_authorized_keys` and the `ssh_keys` host keys. Deleting the machine stops SSH and removes the keys; what a bootstrap installed goes only with the container (`dc up -d --wait --force-recreate cloudserver`). Uses the `mirror` as the test server does |
 
 **The mirror's cache** is a host folder, `~/.cache/zillsh-dev` unless `ZILL_DEV_CACHE` in `.env` says otherwise. Every checkout shares it and `dc down -v` keeps it, so only the first run of a download goes to the internet. It keeps Odoo 17.0, the version the tests deploy; to deploy another on the test server, list it in `ZILL_DEV_ODOO_VERSIONS` (see `.env.example`). `dc logs mirror` shows each request, with `HIT` or `MISS`. To empty the cache, after `dc down`, use a container, since its files may be root's:
 
@@ -161,7 +163,7 @@ The platform area owns everything at the root that no app owns: `package.json`, 
   - Its flags are in `--help` and the README's Install section. Native mode adds `--database-url`, a PostgreSQL of the operator's own instead of the installer's cluster on 127.0.0.1:5433, and refuses `--proxy caddy`.
   - `infra/docker/installer-test.sh` tests both modes.
 - **One version:** the root `package.json`'s `version` is Zillsh's; the apps' follow it. `scripts/build-info.mjs` writes each app's `build-info.json` (git-ignored) with it, the commit (`ZILL_COMMIT`), the build date and the licenses of the packages it ships, for the About page: in both images, in a native install's build, and with no commit or date when `next dev` and `nest start --watch` start.
-- The `testserver` service is an Ubuntu container with systemd and SSH. It stands in for a managed server during development and is never part of production.
+- The `testserver` service is an Ubuntu container with systemd and SSH. It stands in for a managed server during development and is never part of production. So does `cloudserver`, on its image, for a server created at a fake provider.
 - Pin tool versions (Node, pnpm, Ansible, base images). Update them in a task of their own, not on the side.
 
 ## Map
