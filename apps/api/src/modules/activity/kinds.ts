@@ -35,6 +35,8 @@ export const ACTIVITY_KINDS = [
   'restore.succeeded',
   'restore.failed',
   'server.edited',
+  'server.create_queued',
+  'server.create_failed',
   'server.bootstrap_queued',
   'server.bootstrap_succeeded',
   'server.bootstrap_failed',

@@ -47,10 +47,21 @@ export interface ApiConfig {
    * fakeapis service.
    */
   cloudflareApiUrl: string;
+  /**
+   * Hetzner Cloud's API (ZILL_HETZNER_API_URL, decision 0012 M23), without a
+   * trailing slash. Unset: Hetzner's own. Development points it at fakeapis.
+   */
+  hetznerApiUrl: string;
+  /** DigitalOcean's API (ZILL_DIGITALOCEAN_API_URL), as hetznerApiUrl. */
+  digitaloceanApiUrl: string;
 }
 
 /** Cloudflare's API, when ZILL_CLOUDFLARE_API_URL is unset. */
 export const CLOUDFLARE_API_URL = 'https://api.cloudflare.com/client/v4';
+/** Hetzner Cloud's API, when ZILL_HETZNER_API_URL is unset. */
+export const HETZNER_API_URL = 'https://api.hetzner.cloud/v1';
+/** DigitalOcean's API, when ZILL_DIGITALOCEAN_API_URL is unset. */
+export const DIGITALOCEAN_API_URL = 'https://api.digitalocean.com/v2';
 /** An http(s) URL without a user name, password, query or fragment. */
 const API_URL = /^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/;
 
@@ -121,13 +132,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     errors.push('ZILL_UPDATE_CHECK must be on or off');
 
   // Empty is unset. Never echoed, as every URL here.
-  const cloudflareApiUrl = (
-    env.ZILL_CLOUDFLARE_API_URL || CLOUDFLARE_API_URL
-  ).replace(/\/+$/, '');
-  if (!API_URL.test(cloudflareApiUrl))
-    errors.push(
-      'ZILL_CLOUDFLARE_API_URL must be an http:// or https:// URL without a user name, password, query or fragment',
-    );
+  const apiUrl = (name: string, fallback: string) => {
+    const value = (env[name] || fallback).replace(/\/+$/, '');
+    if (!API_URL.test(value))
+      errors.push(
+        `${name} must be an http:// or https:// URL without a user name, password, query or fragment`,
+      );
+    return value;
+  };
+  const cloudflareApiUrl = apiUrl(
+    'ZILL_CLOUDFLARE_API_URL',
+    CLOUDFLARE_API_URL,
+  );
+  const hetznerApiUrl = apiUrl('ZILL_HETZNER_API_URL', HETZNER_API_URL);
+  const digitaloceanApiUrl = apiUrl(
+    'ZILL_DIGITALOCEAN_API_URL',
+    DIGITALOCEAN_API_URL,
+  );
 
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
@@ -147,5 +168,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     repoUrl,
     updateCheck: updateCheck === 'on',
     cloudflareApiUrl,
+    hetznerApiUrl,
+    digitaloceanApiUrl,
   };
 }

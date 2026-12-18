@@ -34,6 +34,8 @@ export const openAlertMessage = (kind: AlertKind, server: string) =>
 /** A failed run's kind, by its playbook. */
 const FAILED: Record<string, string> = {
   server_bootstrap: 'bootstrap_failed',
+  // A server's creation at its provider: the start of its bootstrap, for destinations.
+  server_create: 'bootstrap_failed',
   instance_deploy: 'update_failed',
   instance_remove: 'removal_failed',
   instance_backup: 'backup_failed',
@@ -125,6 +127,7 @@ export class AlertsService {
       (typeof instance === 'object' ? instance.name : instance) ?? row.instance;
     const what: Record<string, string> = {
       server_bootstrap: `Bootstrap of server ${row.server} failed`,
+      server_create: `Creation of server ${row.server} failed`,
       instance_deploy: `Update of ${name ?? 'an instance'} failed`,
       instance_remove: `Removal of ${name ?? 'an instance'} failed`,
       instance_backup: name

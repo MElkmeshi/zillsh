@@ -48,6 +48,8 @@ src/engine/
 ├─ processors/
 │  ├─ engine-workers.module.ts  loaded only when ZILL_ENGINE_WORKERS is not false
 │  ├─ engine.processor.ts       the queue's one processor; dispatches by job name
+│  ├─ server-create.ts          the server.create job: a machine at a provider, then server.bootstrap
+│  ├─ cloud-config.ts           the user data of that machine: root's key and its host key
 │  ├─ server-bootstrap.ts       the server.bootstrap job
 │  ├─ run-log.ts                appends output to Run.log in ordered batches
 │  └─ stale-runs.ts             at startup, fails runs a restart interrupted
@@ -58,6 +60,8 @@ src/engine/
 Tests live next to the code as `*.spec.ts`, including tests that run real playbooks against the test server. The `test/` folder belongs to the api area.
 
 **Start the test server before running the API's tests:** `dc up -d --wait testserver`. The runner's tests stop with that instruction if it is not running. A fresh test server makes the first run take about two minutes; later runs take seconds.
+
+**Creating a server at a provider** (`server-create-cloud.spec.ts`) also needs `dc up -d --wait cloudserver`, the machine the fake Hetzner and DigitalOcean APIs create; without it that file is skipped. One machine exists at a time, and what a bootstrap installed stays in the container: for a fresh one, `dc up -d --wait --force-recreate cloudserver`.
 
 ## Using the runner
 

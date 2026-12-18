@@ -22,6 +22,8 @@ describe('loadConfig', () => {
       mode: 'development',
       updateCheck: true,
       cloudflareApiUrl: 'https://api.cloudflare.com/client/v4',
+      hetznerApiUrl: 'https://api.hetzner.cloud/v1',
+      digitaloceanApiUrl: 'https://api.digitalocean.com/v2',
     });
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).production).toBe(
       true,
@@ -45,6 +47,29 @@ describe('loadConfig', () => {
       const load = () => loadConfig({ ...base, ZILL_CLOUDFLARE_API_URL: bad });
       expect(load).toThrow(
         'ZILL_CLOUDFLARE_API_URL must be an http:// or https:// URL without a user name, password, query or fragment',
+      );
+      expect(load).not.toThrow(bad);
+    }
+  });
+
+  it("reads Hetzner's and DigitalOcean's API URLs, their own when unset, never echoed", () => {
+    const env = {
+      ...base,
+      ZILL_HETZNER_API_URL: 'http://fakeapis/hetzner/v1/',
+      ZILL_DIGITALOCEAN_API_URL: 'http://fakeapis/digitalocean/v2',
+    };
+    expect(loadConfig(env)).toMatchObject({
+      hetznerApiUrl: 'http://fakeapis/hetzner/v1',
+      digitaloceanApiUrl: 'http://fakeapis/digitalocean/v2',
+    });
+    expect(
+      loadConfig({ ...base, ZILL_HETZNER_API_URL: '' }).hetznerApiUrl,
+    ).toBe('https://api.hetzner.cloud/v1');
+    for (const name of ['ZILL_HETZNER_API_URL', 'ZILL_DIGITALOCEAN_API_URL']) {
+      const bad = 'http://user:pass@fakeapis/v1';
+      const load = () => loadConfig({ ...base, [name]: bad });
+      expect(load).toThrow(
+        `${name} must be an http:// or https:// URL without a user name, password, query or fragment`,
       );
       expect(load).not.toThrow(bad);
     }

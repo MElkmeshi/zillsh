@@ -33,6 +33,7 @@ import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
 import { InstanceStopStart } from './instance-stop-start.js';
 import { PlaybookRuns } from './playbook-runs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
+import { ServerCreate } from './server-create.js';
 import { StaleRuns } from './stale-runs.js';
 
 /**
@@ -57,13 +58,15 @@ import { StaleRuns } from './stale-runs.js';
     MonitoringModule,
     BackupsModule,
     ActivityModule,
-    // The zones of a team's Cloudflare token, at each domains run and update.
+    // The zones of a team's Cloudflare token, at each domains run and update;
+    // the providers and their tokens, to create servers (M23).
     IntegrationsModule,
   ],
   providers: [
     EngineProcessor,
     PlaybookRuns,
     ServerBootstrap,
+    ServerCreate,
     InstanceUpdate,
     InstanceRemove,
     InstanceConfigure,
@@ -84,6 +87,7 @@ import { StaleRuns } from './stale-runs.js';
   ],
   exports: [
     ServerBootstrap,
+    ServerCreate,
     InstanceUpdate,
     InstanceRemove,
     InstanceConfigure,

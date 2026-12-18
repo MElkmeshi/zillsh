@@ -8,10 +8,14 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
+import { PROVIDER_KINDS } from './cloud-provider.js';
 import { Team } from '../teams/entities.js';
 
-/** The services a team connects with a token (decision 0012): Cloudflare now; M23 adds Hetzner and DigitalOcean. */
-export const INTEGRATION_KINDS = ['cloudflare'] as const;
+/**
+ * The services a team connects with a token (decision 0012): Cloudflare for
+ * certificates (M21), and the providers Zillsh creates servers at (M23).
+ */
+export const INTEGRATION_KINDS = ['cloudflare', ...PROVIDER_KINDS] as const;
 export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
 
 /**
@@ -47,7 +51,7 @@ export class TeamIntegration {
   @Column({ name: 'test_error', type: 'text', nullable: true })
   testError: string | null;
 
-  /** Cloudflare: the zones the last test found, lower-case and sorted; empty when it failed. */
+  /** Cloudflare: the zones the last test found, lower-case and sorted; empty when it failed, and for the providers. */
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   zones: string[];
 

@@ -10,11 +10,16 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
+import type { ProviderKind } from '../integrations/cloud-provider.js';
 import { Team } from '../teams/entities.js';
 import { User } from '../users/user.entity.js';
 
+/** `creating`: Zillsh is creating its machine at a provider (M23), before the bootstrap. */
 export type ServerStatus =
-  'new' | 'bootstrapping' | 'ready' | 'unreachable' | 'failed';
+  'new' | 'creating' | 'bootstrapping' | 'ready' | 'unreachable' | 'failed';
+
+/** The run that creates a server's machine at a provider: no playbook, its steps in the log. */
+export const SERVER_CREATE_RUN = 'server_create';
 export type RunStatus = 'queued' | 'running' | 'success' | 'failed';
 export const ACTIVE_RUN: RunStatus[] = ['queued', 'running'];
 
@@ -73,6 +78,37 @@ export class Server {
   /** What server_bootstrap reported, as the playbook wrote it. */
   @Column({ type: 'jsonb', nullable: true })
   facts: Record<string, unknown> | null;
+
+  /**
+   * The provider Zillsh created it at (M23), through the team's integration
+   * of that kind; null for a server added by its address.
+   */
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  provider: ProviderKind | null;
+
+  /** The provider's id for the machine, recorded as soon as its create call answered. */
+  @Column({ name: 'provider_id', type: 'text', nullable: true })
+  providerId: string | null;
+
+  /** The provider's id for the server's firewall, recorded as soon as its create call answered. */
+  @Column({ name: 'provider_firewall_id', type: 'text', nullable: true })
+  providerFirewallId: string | null;
+
+  /** The provider's region, such as `fsn1` or `fra1`. */
+  @Column({ type: 'text', nullable: true })
+  region: string | null;
+
+  /** The provider's size, such as `cpx22` or `s-2vcpu-4gb`. */
+  @Column({ type: 'text', nullable: true })
+  size: string | null;
+
+  /**
+   * The private half of the host key Zillsh made for a created server,
+   * encrypted with SecretBox, until the machine is created with it: then
+   * null. Never returned by the API.
+   */
+  @Column({ name: 'host_private_key', type: 'text', nullable: true })
+  hostPrivateKey: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

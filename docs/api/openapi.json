@@ -1366,6 +1366,8 @@
                 "restore.succeeded",
                 "restore.failed",
                 "server.edited",
+                "server.create_queued",
+                "server.create_failed",
                 "server.bootstrap_queued",
                 "server.bootstrap_succeeded",
                 "server.bootstrap_failed",
@@ -2511,6 +2513,307 @@
         ]
       }
     },
+    "/teams/{teamId}/integrations/{provider}": {
+      "put": {
+        "operationId": "IntegrationsController_setProvider",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "hetzner",
+                "digitalocean"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Adds or replaces the team's token for the provider, once the provider accepts it (Hetzner: GET /locations; DigitalOcean: GET /account). Stored encrypted. The team can then create servers there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "provider is not hetzner or digitalocean, or token is not printable characters without spaces, or longer than 255"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "422": {
+            "description": "The test failed, nothing was stored: \"Hetzner refused the token\", \"DigitalOcean didn't answer\", \"Hetzner answered with HTTP 503\", \"DigitalOcean is limiting requests: try again in a few minutes\" or \"Hetzner's answer wasn't understood\""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "integrations"
+        ]
+      },
+      "delete": {
+        "operationId": "IntegrationsController_removeProvider",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "hetzner",
+                "digitalocean"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or the team has no token for that provider"
+          },
+          "409": {
+            "description": "Servers created through it still exist: \"Remove the 2 servers created through Hetzner first\""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/teams/{teamId}/integrations/{provider}/test": {
+      "post": {
+        "operationId": "IntegrationsController_testProvider",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "hetzner",
+                "digitalocean"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asks the provider to check the token again, and records the result: testError null when it passed, else why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or the team has no token for that provider"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/teams/{teamId}/integrations/{provider}/regions": {
+      "get": {
+        "operationId": "IntegrationsController_regions",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "hetzner",
+                "digitalocean"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The provider's regions machines can be created in, asked of it now, in its order. DigitalOcean's closed regions are left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegionDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or the team has no token for that provider"
+          },
+          "422": {
+            "description": "The provider failed: why, in plain words"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/teams/{teamId}/integrations/{provider}/regions/{region}/sizes": {
+      "get": {
+        "operationId": "IntegrationsController_sizes",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "hetzner",
+                "digitalocean"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "fsn1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sizes on sale in the region with at least 2 GB of memory, cheapest first, asked of the provider now. Sold out, closed and deprecated sizes are left out. Each runs Ubuntu 24.04",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SizeDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team, or the team has no token for that provider, or the provider has no such region"
+          },
+          "422": {
+            "description": "The provider failed: why, in plain words"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
     "/teams/{teamId}/servers": {
       "get": {
         "operationId": "ServersController_list",
@@ -2554,6 +2857,7 @@
               "type": "string",
               "enum": [
                 "new",
+                "creating",
                 "bootstrapping",
                 "ready",
                 "unreachable",
@@ -2646,6 +2950,70 @@
           },
           "404": {
             "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      }
+    },
+    "/teams/{teamId}/servers/create": {
+      "post": {
+        "operationId": "ServersController_createAtProvider",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Creating a server at a provider (M23): the server, `creating`, with its server_create run queued as latestRun. Zillsh made its key pair and its host key, trusted from the start. The run creates the firewall (in: 22, 80, 443) and the machine (Ubuntu 24.04), waits until it runs with a public IPv4 address, recorded as host, and until SSH answers as root with that host key, then queues the bootstrap. If it fails, the server is `failed`, and POST …/bootstrap retries it from where it stopped, never creating a second machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "provider is not hetzner or digitalocean, name is not a host name, region or size are not a provider id"
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "The team has no token for the provider (\"Connect Hetzner first, in Settings → Integrations\"), or has a server of that name, ignoring case"
+          },
+          "422": {
+            "description": "The provider has no such region, or no such size there with at least 2 GB of memory (\"DigitalOcean has no size s-1vcpu-1gb with at least 2 GB of memory in fra1\"), or it failed: why, in plain words"
+          },
+          "503": {
+            "description": "The job could not be queued"
           }
         },
         "security": [
@@ -2789,9 +3157,32 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveServerDto"
+              }
+            }
+          }
+        },
         "responses": {
+          "200": {
+            "description": "Removed, with deleteMachine: what became of the machine and its firewall at the provider. The server is removed from Zillsh whatever the provider answered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedServerDto"
+                }
+              }
+            }
+          },
           "204": {
-            "description": ""
+            "description": "Removed, without deleteMachine"
+          },
+          "400": {
+            "description": "deleteMachine for a server Zillsh did not create at a provider"
           },
           "403": {
             "description": ""
@@ -2900,7 +3291,7 @@
         },
         "responses": {
           "202": {
-            "description": "The queued run",
+            "description": "The queued run. For a server Zillsh created at a provider whose creation has not succeeded yet, retries the creation instead: a server_create run, from where the last one stopped (the server is `creating` again)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6857,6 +7248,8 @@
               "restore.succeeded",
               "restore.failed",
               "server.edited",
+              "server.create_queued",
+              "server.create_failed",
               "server.bootstrap_queued",
               "server.bootstrap_succeeded",
               "server.bootstrap_failed",
@@ -7602,7 +7995,9 @@
           "kind": {
             "type": "string",
             "enum": [
-              "cloudflare"
+              "cloudflare",
+              "hetzner",
+              "digitalocean"
             ]
           },
           "testedAt": {
@@ -7614,13 +8009,13 @@
             "type": "string",
             "nullable": true,
             "example": "Cloudflare refused the token",
-            "description": "Why the last test failed, in plain words; null when it passed. Never Cloudflare's own text or the token"
+            "description": "Why the last test failed, in plain words; null when it passed. Never the provider's own text or the token"
           },
           "zones": {
             "example": [
               "acme.com"
             ],
-            "description": "Cloudflare: the zones the last test found, lower-case and sorted; empty when it failed. Each domains run and update lists them again, and proves a domain that is a zone, or ends in .<zone>, through Cloudflare's DNS",
+            "description": "Cloudflare: the zones the last test found, lower-case and sorted; empty when it failed, and always for Hetzner and DigitalOcean. Each domains run and update lists them again, and proves a domain that is a zone, or ends in .<zone>, through Cloudflare's DNS",
             "type": "array",
             "items": {
               "type": "string"
@@ -7653,6 +8048,79 @@
           "token"
         ]
       },
+      "ProviderTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "An API token of the provider, with read and write access: Hetzner Cloud's project token, or DigitalOcean's personal access token. Tested before it is stored, and never shown again",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "RegionDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "fsn1",
+            "description": "The provider's id for it, given as `region` to create a server"
+          },
+          "label": {
+            "type": "string",
+            "example": "Falkenstein, DE",
+            "description": "For people: Hetzner's city and country, DigitalOcean's name"
+          }
+        },
+        "required": [
+          "name",
+          "label"
+        ]
+      },
+      "SizeDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "cpx22",
+            "description": "The provider's id for it, given as `size` to create a server"
+          },
+          "cpus": {
+            "type": "number",
+            "example": 2
+          },
+          "memoryMb": {
+            "type": "number",
+            "example": 4096
+          },
+          "diskGb": {
+            "type": "number",
+            "example": 80
+          },
+          "monthlyPrice": {
+            "type": "number",
+            "nullable": true,
+            "example": 7.99,
+            "description": "A month's price in this region: Hetzner's before VAT, in euros; DigitalOcean's in dollars. Null when the provider gives none"
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true,
+            "example": "EUR"
+          }
+        },
+        "required": [
+          "name",
+          "cpus",
+          "memoryMb",
+          "diskGb",
+          "monthlyPrice",
+          "currency"
+        ]
+      },
       "ServerSummaryDto": {
         "type": "object",
         "properties": {
@@ -7676,11 +8144,38 @@
             "type": "string",
             "enum": [
               "new",
+              "creating",
               "bootstrapping",
               "ready",
               "unreachable",
               "failed"
-            ]
+            ],
+            "description": "`creating`: Zillsh is creating its machine at its provider, before its bootstrap"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "hetzner",
+              "digitalocean"
+            ],
+            "nullable": true,
+            "description": "The provider Zillsh created it at; null for a server added by its address. Until its machine has an address, `host` is empty"
+          },
+          "providerId": {
+            "type": "string",
+            "nullable": true,
+            "example": "60000001",
+            "description": "The provider's id for its machine (Hetzner's server, DigitalOcean's Droplet), once created"
+          },
+          "region": {
+            "type": "string",
+            "nullable": true,
+            "example": "fsn1"
+          },
+          "size": {
+            "type": "string",
+            "nullable": true,
+            "example": "cpx22"
           },
           "createdAt": {
             "format": "date-time",
@@ -7694,6 +8189,10 @@
           "port",
           "user",
           "status",
+          "provider",
+          "providerId",
+          "region",
+          "size",
           "createdAt"
         ]
       },
@@ -7830,11 +8329,38 @@
             "type": "string",
             "enum": [
               "new",
+              "creating",
               "bootstrapping",
               "ready",
               "unreachable",
               "failed"
-            ]
+            ],
+            "description": "`creating`: Zillsh is creating its machine at its provider, before its bootstrap"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "hetzner",
+              "digitalocean"
+            ],
+            "nullable": true,
+            "description": "The provider Zillsh created it at; null for a server added by its address. Until its machine has an address, `host` is empty"
+          },
+          "providerId": {
+            "type": "string",
+            "nullable": true,
+            "example": "60000001",
+            "description": "The provider's id for its machine (Hetzner's server, DigitalOcean's Droplet), once created"
+          },
+          "region": {
+            "type": "string",
+            "nullable": true,
+            "example": "fsn1"
+          },
+          "size": {
+            "type": "string",
+            "nullable": true,
+            "example": "cpx22"
           },
           "createdAt": {
             "format": "date-time",
@@ -7879,12 +8405,50 @@
           "port",
           "user",
           "status",
+          "provider",
+          "providerId",
+          "region",
+          "size",
           "createdAt",
           "publicKey",
           "thisServer",
           "hostKeyFingerprint",
           "facts",
           "latestRun"
+        ]
+      },
+      "CreateServerDto": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "hetzner",
+              "digitalocean"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "example": "web-1",
+            "maxLength": 63,
+            "description": "The server's name in Zillsh, and its machine's and firewall's at the provider: a host name, letters, digits and hyphens, not starting or ending with one"
+          },
+          "region": {
+            "type": "string",
+            "example": "fsn1",
+            "description": "A region of GET /teams/{teamId}/integrations/{provider}/regions"
+          },
+          "size": {
+            "type": "string",
+            "example": "cpx22",
+            "description": "A size of GET /teams/{teamId}/integrations/{provider}/regions/{region}/sizes: on sale there, with at least 2 GB of memory"
+          }
+        },
+        "required": [
+          "provider",
+          "name",
+          "region",
+          "size"
         ]
       },
       "EditServerDto": {
@@ -7987,6 +8551,49 @@
           "finishedAt",
           "log",
           "logLength"
+        ]
+      },
+      "RemoveServerDto": {
+        "type": "object",
+        "properties": {
+          "deleteMachine": {
+            "type": "boolean",
+            "default": false,
+            "description": "A server Zillsh created at a provider: also delete its machine, then its firewall, there. 400 for any other server. Whatever the provider answers, the server is removed from Zillsh"
+          }
+        }
+      },
+      "RemovedServerDto": {
+        "type": "object",
+        "properties": {
+          "machineDeleted": {
+            "type": "boolean",
+            "description": "True when the provider deleted the machine, or had it no more, or none was ever created"
+          },
+          "machineId": {
+            "type": "string",
+            "nullable": true,
+            "example": "60000001",
+            "description": "The provider's id for the machine; null when none was created"
+          },
+          "firewallId": {
+            "type": "string",
+            "nullable": true,
+            "example": "2000001",
+            "description": "The provider's id for the firewall; null when none was created"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": "Hetzner didn't delete the machine 60000001 (Hetzner refused the token). Delete it, and its firewall 2000001, in Hetzner's console.",
+            "description": "Null when the machine and its firewall are gone. Otherwise what the provider failed to delete, with its ids: delete it in the provider’s console"
+          }
+        },
+        "required": [
+          "machineDeleted",
+          "machineId",
+          "firewallId",
+          "error"
         ]
       },
       "ThisServerDto": {

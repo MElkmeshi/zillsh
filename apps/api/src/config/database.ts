@@ -23,6 +23,7 @@ import { InstanceSizes1797113200612 } from '../migrations/1797113200612-Instance
 import { BackupStorages1797252602580 } from '../migrations/1797252602580-BackupStorages.js';
 import { Integrations1797519737908 } from '../migrations/1797519737908-Integrations.js';
 import { LoginLinks1797529920237 } from '../migrations/1797529920237-LoginLinks.js';
+import { CloudProviders1797612000000 } from '../migrations/1797612000000-CloudProviders.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
@@ -103,6 +104,7 @@ const migrations = [
   BackupStorages1797252602580,
   Integrations1797519737908,
   LoginLinks1797529920237,
+  CloudProviders1797612000000,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).

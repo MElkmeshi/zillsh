@@ -15,6 +15,7 @@ import {
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -23,6 +24,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiQuery,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnprocessableEntityResponse,
   ApiParam,
@@ -40,8 +42,11 @@ import {
 import type { User } from '../users/user.entity.js';
 import {
   BootstrapDto,
+  CreateServerDto,
   EditServerDto,
   NewServerDto,
+  RemovedServerDto,
+  RemoveServerDto,
   RunDto,
   RunSummaryDto,
   ScannedHostKeyDto,
@@ -83,6 +88,34 @@ export class ServersController {
     @Body() body: NewServerDto,
   ): Promise<ServerDto> {
     return this.servers.create(me.teamId, body);
+  }
+
+  @Post('create')
+  @TeamRoles(...MANAGERS)
+  @ApiCreatedResponse({
+    type: ServerDto,
+    description:
+      'Creating a server at a provider (M23): the server, `creating`, with its server_create run queued as latestRun. Zillsh made its key pair and its host key, trusted from the start. The run creates the firewall (in: 22, 80, 443) and the machine (Ubuntu 24.04), waits until it runs with a public IPv4 address, recorded as host, and until SSH answers as root with that host key, then queues the bootstrap. If it fails, the server is `failed`, and POST …/bootstrap retries it from where it stopped, never creating a second machine',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'provider is not hetzner or digitalocean, name is not a host name, region or size are not a provider id',
+  })
+  @ApiConflictResponse({
+    description:
+      'The team has no token for the provider ("Connect Hetzner first, in Settings → Integrations"), or has a server of that name, ignoring case',
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'The provider has no such region, or no such size there with at least 2 GB of memory ("DigitalOcean has no size s-1vcpu-1gb with at least 2 GB of memory in fra1"), or it failed: why, in plain words',
+  })
+  @ApiServiceUnavailableResponse({ description: 'The job could not be queued' })
+  @ApiForbiddenResponse()
+  createAtProvider(
+    @CurrentMembership() me: Membership,
+    @Body() body: CreateServerDto,
+  ): Promise<ServerDto> {
+    return this.servers.createAtProvider(me.teamId, me.userId, body);
   }
 
   @Get(':serverId')
@@ -139,7 +172,11 @@ export class ServersController {
   @Post(':serverId/bootstrap')
   @HttpCode(202)
   @TeamRoles(...MANAGERS)
-  @ApiAcceptedResponse({ type: RunDto, description: 'The queued run' })
+  @ApiAcceptedResponse({
+    type: RunDto,
+    description:
+      'The queued run. For a server Zillsh created at a provider whose creation has not succeeded yet, retries the creation instead: a server_create run, from where the last one stopped (the server is `creating` again)',
+  })
   @ApiConflictResponse({
     description: 'A run is active, or the fingerprint does not match',
   })
@@ -198,16 +235,35 @@ export class ServersController {
   @Delete(':serverId')
   @HttpCode(204)
   @TeamRoles(...MANAGERS)
-  @ApiNoContentResponse()
+  @ApiBody({ type: RemoveServerDto, required: false })
+  @ApiNoContentResponse({ description: 'Removed, without deleteMachine' })
+  @ApiOkResponse({
+    type: RemovedServerDto,
+    description:
+      'Removed, with deleteMachine: what became of the machine and its firewall at the provider. The server is removed from Zillsh whatever the provider answered',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'deleteMachine for a server Zillsh did not create at a provider',
+  })
   @ApiConflictResponse({
     description:
       'A run is queued or running, instances are on it, or a server folder backup storage lives on it',
   })
   @ApiForbiddenResponse()
-  remove(
+  async remove(
     @CurrentMembership() me: Membership,
     @Param('serverId', ParseUUIDPipe) serverId: string,
-  ): Promise<void> {
-    return this.servers.remove(me.teamId, serverId);
+    @Body() body: RemoveServerDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<RemovedServerDto | void> {
+    const removed = await this.servers.remove(
+      me.teamId,
+      serverId,
+      body?.deleteMachine === true,
+    );
+    if (!removed) return;
+    res.status(200);
+    return removed;
   }
 }
