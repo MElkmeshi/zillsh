@@ -2,7 +2,7 @@
 id: T-109
 title: Fake Hetzner and DigitalOcean APIs, and a cloud server to create
 area: platform
-status: review
+status: done
 depends_on: [T-103]
 ---
 
