@@ -6,6 +6,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-18
+
 ### Added
 
 - **Servers created on Hetzner Cloud or DigitalOcean (M23):** connect either with an API token in Settings → Integrations, and Add server can create a server there: pick a region and a size, and Zillsh creates the machine on Ubuntu 24.04 behind a firewall that lets in only SSH, HTTP and HTTPS, with its own login key and a host key it made, so nothing is trusted on first sight. Then it bootstraps it as any server. Removing such a server can also delete its machine and firewall.
