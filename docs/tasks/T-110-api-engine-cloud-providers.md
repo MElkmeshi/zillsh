@@ -69,7 +69,7 @@ M23's control-plane part ([decision 0012](../decisions/0012-owner-batch-2026-12-
 
 ## Notes
 
-**Times (UTC):** started 2026-12-18 07:16, done 08:40.
+**Times (UTC):** started 2026-12-18 07:16, done 08:20.
 
 **What was built:**
 
