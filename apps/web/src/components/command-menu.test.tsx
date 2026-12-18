@@ -60,6 +60,10 @@ const web1: components["schemas"]["ServerSummaryDto"] = {
   port: 22,
   user: "ubuntu",
   status: "unreachable",
+  provider: null,
+  providerId: null,
+  region: null,
+  size: null,
   createdAt: "2026-12-10T10:00:00Z",
 };
 const teams: MenuTeam[] = [

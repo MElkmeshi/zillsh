@@ -82,3 +82,13 @@ export function runFailure(log: string): RunFailure {
   }
   return { step: null, error: "The run failed: see its log." };
 }
+
+/**
+ * Why a `server_create` run failed (M23): its last `Zillsh:` line, "Zillsh:
+ * creating the machine failed: Hetzner has no cax21 left in hel1 for now: …",
+ * without "Zillsh: " and starting with a capital, since the step leads it.
+ */
+export function creationError(log: string): string {
+  const error = runFailure(log).error.replace(/^Zillsh: /, "");
+  return error.charAt(0).toUpperCase() + error.slice(1);
+}

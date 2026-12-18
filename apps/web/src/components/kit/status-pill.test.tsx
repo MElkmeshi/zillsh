@@ -106,7 +106,12 @@ test("a word not listed, such as New, is grey with a hollow circle", () => {
 });
 
 test("busy statuses turn, and nothing else moves; reduced motion stills them (globals.css)", () => {
-  for (const word of [statusWords.instance.creating, statusWords.settings.pending, statusWords.backup.running]) {
+  for (const word of [
+    statusWords.instance.creating,
+    statusWords.server.creating,
+    statusWords.settings.pending,
+    statusWords.backup.running,
+  ]) {
     const { pill, shape } = look(word);
     expect(shape).toBe("busy");
     expect(pill.querySelector(".animate-status-turn")).not.toBeNull();

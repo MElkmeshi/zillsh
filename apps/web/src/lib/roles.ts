@@ -18,7 +18,7 @@ export function canManage(me: Role, target: Role): boolean {
   return me === "owner" || (me === "admin" && target !== "owner");
 }
 
-/** Whether `me` may add, bootstrap and delete servers. Everyone in the team sees them. */
+/** Whether `me` may add, create at a provider (M23), bootstrap and delete servers. Everyone in the team sees them. */
 export function canManageServers(me: Role): boolean {
   return me !== "developer";
 }

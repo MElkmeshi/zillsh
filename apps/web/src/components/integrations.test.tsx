@@ -106,7 +106,7 @@ test("a developer is told only owners and admins see the integrations", () => {
 
 test("Add token: a password field; nothing is sent empty; Cloudflare's refusal shows under the field, as the API words it", async () => {
   renderTab([]);
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add token" })));
+  await act(async () => fireEvent.click(within(section()).getByRole("button", { name: "Add token" })));
   const dialog = screen.getByRole("dialog", { name: "Add a Cloudflare token" });
   expect(dialog.textContent).toContain("Zillsh tests it with Cloudflare first, then keeps it encrypted. It's never shown again.");
   const field = within(dialog).getByLabelText("Token") as HTMLInputElement;
@@ -145,7 +145,7 @@ test("Add token: a password field; nothing is sent empty; Cloudflare's refusal s
 test("Add token stores a token that passes, closes, and refreshes the tab", async () => {
   put.mockResolvedValue({ data: passed, response: { ok: true, status: 200 } });
   renderTab([]);
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add token" })));
+  await act(async () => fireEvent.click(within(section()).getByRole("button", { name: "Add token" })));
   const dialog = screen.getByRole("dialog", { name: "Add a Cloudflare token" });
   fireEvent.change(within(dialog).getByLabelText("Token"), { target: { value: " zill-dev-cloudflare-token " } });
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Add token" })));
@@ -206,4 +206,137 @@ test("Remove… asks first, then removes the token; a refusal shows in the dialo
   expect(del).toHaveBeenLastCalledWith("/teams/{teamId}/integrations/cloudflare", path);
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(refresh).toHaveBeenCalled();
+});
+
+// M23: Hetzner Cloud and DigitalOcean, where Add server creates servers (T-110).
+const hetzner: Integration = { ...passed, kind: "hetzner", zones: [] };
+const providerPath = (provider: string) => ({ params: { path: { teamId: "t1", provider } } });
+const region = (name: string) => screen.getByRole("region", { name });
+
+test("the sections, in order; each provider's says what it's for, the access its token needs, and where to make one", () => {
+  renderTab([]);
+  expect(Array.from(document.querySelectorAll("[data-form-section] h2")).map((title) => title.textContent)).toEqual([
+    "Cloudflare",
+    "Hetzner Cloud",
+    "DigitalOcean",
+  ]);
+  const hetznerSection = region("Hetzner Cloud");
+  expect(hetznerSection.textContent).toContain("New servers at Hetzner Cloud, created from Add server.");
+  expect(hetznerSection.textContent).toContain("The token is a project token with Read & Write, from the project the servers go in.");
+  const console = within(hetznerSection).getByRole("link", { name: "Hetzner's Console" });
+  expect(console.getAttribute("href")).toBe("https://console.hetzner.com/projects");
+  expect(console.getAttribute("target")).toBe("_blank");
+  expect(hetznerSection.textContent).toContain("open the project, then Security → API tokens.");
+
+  const digitalocean = region("DigitalOcean");
+  expect(digitalocean.textContent).toContain("The token is a personal access token with Write scope.");
+  expect(within(digitalocean).getByRole("link", { name: "DigitalOcean's API Tokens page" }).getAttribute("href")).toBe(
+    "https://cloud.digitalocean.com/account/api/tokens",
+  );
+  for (const name of ["Hetzner Cloud", "DigitalOcean"]) {
+    expect(within(region(name)).getAllByRole("button").map((button) => button.textContent)).toEqual(["Add token"]);
+  }
+});
+
+test("a provider's stored token: Stored and its last test, no zones, where it's used, then Test, Replace token… and ⋯", () => {
+  renderTab([hetzner, { ...hetzner, kind: "digitalocean", testError: "DigitalOcean refused the token" }]);
+  const hetznerSection = region("Hetzner Cloud");
+  expect(Array.from(hetznerSection.querySelectorAll("dt")).map((term) => term.textContent)).toEqual(["Token", "Last test"]);
+  expect(Array.from(hetznerSection.querySelectorAll("dd")).map((value) => value.textContent)).toEqual([
+    "Stored",
+    "Passed2 min ago",
+  ]);
+  expect(within(hetznerSection).getByRole("link", { name: "Add server" }).getAttribute("href")).toBe("/teams/t1/servers/new");
+  expect(hetznerSection.textContent).toContain("offers to create a server at Hetzner.");
+  expect(within(hetznerSection).getAllByRole("button").map((button) => button.textContent || button.getAttribute("aria-label"))).toEqual([
+    "Test",
+    "Replace token…",
+    "More actions for Hetzner Cloud",
+  ]);
+  expect(within(region("DigitalOcean")).getByRole("alert").textContent).toBe("DigitalOcean refused the token");
+  // Cloudflare's section is as it was, without a token.
+  expect(within(section()).getAllByRole("button").map((button) => button.textContent)).toEqual(["Add token"]);
+  expect(document.querySelector("input")).toBeNull();
+});
+
+test("a developer sees no provider either", () => {
+  renderTab(null, "developer");
+  expect(screen.queryByRole("region", { name: "Hetzner Cloud" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "DigitalOcean" })).toBeNull();
+});
+
+test("Add token for Hetzner: its own words, its path, and Hetzner's refusal under the field", async () => {
+  renderTab([]);
+  await act(async () => fireEvent.click(within(region("Hetzner Cloud")).getByRole("button", { name: "Add token" })));
+  const dialog = screen.getByRole("dialog", { name: "Add a Hetzner token" });
+  expect(dialog.textContent).toContain("Zillsh tests it with Hetzner first, then keeps it encrypted. It's never shown again.");
+  expect(dialog.textContent).toContain("A project token with Read & Write, from the project the team's servers go in.");
+  const field = within(dialog).getByLabelText("Token") as HTMLInputElement;
+  expect(field.type).toBe("password");
+
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Add token" })));
+  expect(dialog.textContent).toContain("Paste the token Hetzner showed when you created it.");
+  expect(put).not.toHaveBeenCalled();
+
+  put.mockResolvedValueOnce({
+    error: { statusCode: 422, message: "Hetzner refused the token" },
+    response: { ok: false, status: 422 },
+  });
+  fireEvent.change(field, { target: { value: "not-a-real-token" } });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Add token" })));
+  expect(put).toHaveBeenCalledWith("/teams/{teamId}/integrations/{provider}", {
+    ...providerPath("hetzner"),
+    body: { token: "not-a-real-token" },
+  });
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(dialog.querySelector("[data-slot=field-error]")!.textContent).toBe("Hetzner refused the token");
+
+  put.mockResolvedValueOnce({ data: hetzner, response: { ok: true, status: 200 } });
+  fireEvent.change(field, { target: { value: "zill-dev-hetzner-token" } });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Add token" })));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(refresh).toHaveBeenCalled();
+});
+
+test("Test and Replace token… on DigitalOcean's section use its paths and name", async () => {
+  const digitalocean: Integration = { ...hetzner, kind: "digitalocean" };
+  renderTab([digitalocean]);
+  const own = region("DigitalOcean");
+  post.mockResolvedValueOnce({ data: digitalocean, response: { ok: true, status: 200 } });
+  await act(async () => fireEvent.click(within(own).getByRole("button", { name: "Test" })));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/integrations/{provider}/test", providerPath("digitalocean"));
+  expect(toast.success).toHaveBeenCalledWith("The DigitalOcean token works.");
+
+  put.mockResolvedValueOnce({ data: digitalocean, response: { ok: true, status: 200 } });
+  await act(async () => fireEvent.click(within(own).getByRole("button", { name: "Replace token…" })));
+  const dialog = screen.getByRole("dialog", { name: "Replace the DigitalOcean token" });
+  expect(dialog.textContent).toContain("A personal access token with Write scope.");
+  fireEvent.change(within(dialog).getByLabelText("Token"), { target: { value: "new-token" } });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Replace token" })));
+  expect(put).toHaveBeenCalledWith("/teams/{teamId}/integrations/{provider}", {
+    ...providerPath("digitalocean"),
+    body: { token: "new-token" },
+  });
+});
+
+test("removing a provider's token asks first; while servers created there exist, the API's refusal shows", async () => {
+  renderTab([hetzner]);
+  await act(async () =>
+    fireEvent.click(within(region("Hetzner Cloud")).getByRole("button", { name: "More actions for Hetzner Cloud" })),
+  );
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Remove…" })));
+  const confirm = screen.getByRole("alertdialog", { name: "Remove the Hetzner token?" });
+  expect(confirm.textContent).toContain("Add server no longer offers to create servers at Hetzner.");
+
+  del.mockResolvedValueOnce({
+    error: { statusCode: 409, message: "Remove the 2 servers created through Hetzner first" },
+    response: { ok: false, status: 409 },
+  });
+  await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: "Remove token" })));
+  expect(within(confirm).getByRole("alert").textContent).toBe("Remove the 2 servers created through Hetzner first");
+
+  del.mockResolvedValueOnce({ response: { ok: true, status: 204 } });
+  await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: "Remove token" })));
+  expect(del).toHaveBeenLastCalledWith("/teams/{teamId}/integrations/{provider}", providerPath("hetzner"));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
 });

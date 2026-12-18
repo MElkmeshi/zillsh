@@ -219,6 +219,8 @@ export function StatusGlyph({ status, className }: { status: string; className?:
 export const statusWords = {
   server: {
     new: "New",
+    // Zillsh is creating its machine at a provider, before its bootstrap (M23).
+    creating: "Creating",
     bootstrapping: "Bootstrapping",
     ready: "Ready",
     unreachable: "Unreachable",

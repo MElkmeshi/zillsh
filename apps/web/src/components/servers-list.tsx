@@ -9,6 +9,7 @@ import { useListParam } from "@/components/kit/pager";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { components } from "@/lib/api/schema";
+import { PROVIDER_NAMES } from "@/lib/providers";
 
 /** A server, with the date it was added formatted by the server, so both render the same text. */
 type Server = components["schemas"]["ServerSummaryDto"] & { added: string };
@@ -58,11 +59,17 @@ export function ServersList({
           { header: "Name", cell: (server) => server.name },
           {
             header: "Address",
-            cell: (server) => (
-              <span className="font-mono text-mono text-secondary-foreground">
-                {server.user}@{server.host}:{server.port}
-              </span>
-            ),
+            cell: (server) =>
+              server.host ? (
+                <span className="font-mono text-mono text-secondary-foreground">
+                  {server.user}@{server.host}:{server.port}
+                </span>
+              ) : (
+                // A server Zillsh is creating has no address until its machine runs.
+                <span className="text-muted-foreground">
+                  {server.provider ? `At ${PROVIDER_NAMES[server.provider]}, no address yet` : "–"}
+                </span>
+              ),
           },
           { header: "Status", cell: (server) => <StatusPill status={statusWords.server[server.status]} /> },
           { header: "Added", cell: (server) => server.added, align: "end" },

@@ -25,6 +25,10 @@ const server = {
   publicKey: "ssh-ed25519 AAAA zill",
   thisServer: false,
   hostKeyFingerprint: "SHA256:abc",
+  provider: null,
+  providerId: null,
+  region: null,
+  size: null,
 };
 const ready = {
   ...server,
@@ -279,4 +283,159 @@ test("This server edits only its name", async () => {
   expect(within(dialog).getAllByRole("textbox").map((box) => box.getAttribute("id")?.split("-").pop())).toEqual(["name"]);
   expect(within(dialog).queryByRole("spinbutton")).toBeNull();
   expect(dialog.textContent).toContain("only its name changes");
+});
+
+// A server Zillsh creates at a provider (M23, T-110).
+const created = {
+  ...server,
+  name: "web-2",
+  host: "",
+  user: "root",
+  provider: "hetzner" as const,
+  providerId: null,
+  region: "fsn1",
+  size: "cpx22",
+  hostKeyFingerprint: "SHA256:made",
+};
+const createRun = { ...summary, id: "r2", playbook: "server_create" };
+const createLog = [
+  "Zillsh: creating server web-2 at Hetzner: cpx22 in fsn1, Ubuntu 24.04.",
+  "Zillsh: creating the firewall web-2, which lets in only SSH (22), HTTP (80) and HTTPS (443).",
+  "",
+].join("\n");
+
+test("while it is created: Creating, the provider, region and size, its steps, and nothing to confirm or edit", () => {
+  render(
+    <ServerView
+      team={{ id: "t1" }}
+      initialServer={{ ...created, status: "creating", facts: null, latestRun: { ...createRun, status: "running" } }}
+      initialRun={{ ...createRun, status: "running", log: createLog, logLength: createLog.length }}
+      canManage
+    />,
+  );
+  expect(screen.getByText("Creating")).toBeDefined();
+  // Properties, without an address until its machine runs.
+  const header = document.querySelector("[data-page-header]") as HTMLElement;
+  expect(within(header).getAllByRole("term").map((term) => term.textContent)).toEqual(["Provider", "Region", "Size"]);
+  expect(within(header).getAllByRole("definition").map((value) => value.textContent)).toEqual([
+    "Hetzner",
+    "fsn1",
+    "cpx22",
+  ]);
+  expect(screen.getByRole("heading", { name: "Latest run: server_create, running" })).toBeDefined();
+  expect(screen.getByLabelText("Run log").textContent).toContain("Zillsh: creating the firewall web-2");
+  // The API refuses to edit it until it exists; Retry waits for the run.
+  const actions = Array.from(document.querySelectorAll("[data-page-actions] > *")).map(
+    (node) => node.getAttribute("aria-label") ?? node.textContent,
+  );
+  expect(actions).toEqual(["Retry creation", "More actions"]);
+  expect(screen.getByRole("button", { name: "Retry creation" })).toHaveProperty("disabled", true);
+  // Zillsh made both keys: no command to run, no host key to check.
+  expect(screen.getByText("Trusted host key:", { exact: false }).textContent).toBe("Trusted host key: SHA256:made");
+  expect(screen.getByText(/gave both to its machine at Hetzner when it created it/)).toBeDefined();
+  expect(screen.queryByRole("textbox", { name: "Command that installs it" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Check connection" })).toBeNull();
+  expect(screen.getByRole("region", { name: "Danger zone" }).textContent).toContain(
+    "Its machine at Hetzner stays unless you delete it too.",
+  );
+});
+
+test("while it is created it asks every 2 seconds, then follows the bootstrap that comes next", async () => {
+  vi.useFakeTimers();
+  const bootstrapRun = { ...summary, id: "r3", status: "running" as const };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("{runId}")) return { data: { ...bootstrapRun, log: "PLAY [Bootstrap]\n", logLength: 17 } };
+    return { data: { ...created, host: "172.25.0.6", status: "bootstrapping", facts: null, latestRun: bootstrapRun } };
+  });
+  render(
+    <ServerView
+      team={{ id: "t1" }}
+      initialServer={{ ...created, status: "creating", facts: null, latestRun: { ...createRun, status: "running" } }}
+      initialRun={{ ...createRun, status: "running", log: createLog, logLength: createLog.length }}
+      canManage
+    />,
+  );
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  // Another run: read from its start, in place of the creation's log.
+  expect(get).toHaveBeenCalledWith("/teams/{teamId}/servers/{serverId}/runs/{runId}", {
+    params: { path: { teamId: "t1", serverId: "s1", runId: "r3" }, query: { logOffset: 0 } },
+  });
+  expect(screen.getByLabelText("Run log").textContent).toBe("PLAY [Bootstrap]\n");
+  expect(screen.getByText("Bootstrapping")).toBeDefined();
+  // Its address once its machine runs, after the provider, region and size.
+  const header = document.querySelector("[data-page-header]") as HTMLElement;
+  expect(within(header).getAllByRole("definition").map((value) => value.textContent)).toEqual([
+    "Hetzner",
+    "fsn1",
+    "cpx22",
+    "root@172.25.0.6:22",
+  ]);
+});
+
+const createFailedLog = `${createLog}Zillsh: creating the machine failed: Hetzner has no cpx22 left in fsn1 for now: try another size or region\n`;
+
+test("a failed creation: a banner with the step and the provider's reason, and Retry, which creates again", async () => {
+  post.mockResolvedValue({
+    data: { ...createRun, id: "r4", status: "queued", log: "", logLength: 0 },
+    response: { ok: true, status: 202 },
+  });
+  render(
+    <ServerView
+      team={{ id: "t1" }}
+      initialServer={{ ...created, status: "failed", facts: null, latestRun: { ...createRun, status: "failed" } }}
+      initialRun={{ ...createRun, status: "failed", log: createFailedLog, logLength: createFailedLog.length }}
+      canManage
+    />,
+  );
+  const banner = screen.getByRole("region", { name: "Creating web-2 at Hetzner failed" });
+  expect(banner.textContent).toContain(
+    "Creating the machine failed: Hetzner has no cpx22 left in fsn1 for now: try another size or region",
+  );
+  expect(screen.queryByRole("region", { name: "The last bootstrap failed" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Retry creation" })).toHaveProperty("disabled", false);
+
+  await act(async () => fireEvent.click(within(banner).getByRole("button", { name: "Retry" })));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/servers/{serverId}/bootstrap", {
+    params: { path: { teamId: "t1", serverId: "s1" } },
+    body: {},
+  });
+  // Creating again: the banner goes.
+  expect(screen.getByText("Creating")).toBeDefined();
+  expect(screen.queryByRole("region", { name: "Creating web-2 at Hetzner failed" })).toBeNull();
+});
+
+test("a developer sees a failed creation's banner without Retry, and no controls", () => {
+  render(
+    <ServerView
+      team={{ id: "t1" }}
+      initialServer={{ ...created, status: "failed", facts: null, latestRun: { ...createRun, status: "failed" } }}
+      initialRun={{ ...createRun, status: "failed", log: createFailedLog, logLength: createFailedLog.length }}
+      canManage={false}
+    />,
+  );
+  const banner = screen.getByRole("region", { name: "Creating web-2 at Hetzner failed" });
+  expect(within(banner).queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Retry|Bootstrap|Delete|Edit|More actions/ })).toBeNull();
+});
+
+test("once created and bootstrapped: Edit and Bootstrap again as for any server; its removal offers the machine", async () => {
+  render(
+    <ServerView
+      team={{ id: "t1" }}
+      initialServer={{ ...ready, ...created, host: "172.25.0.6", providerId: "60000001", status: "ready" }}
+      initialRun={{ ...ready.latestRun, log: "PLAY RECAP\n", logLength: 11 }}
+      canManage
+    />,
+  );
+  const actions = Array.from(document.querySelectorAll("[data-page-actions] > *")).map(
+    (node) => node.getAttribute("aria-label") ?? node.textContent,
+  );
+  expect(actions).toEqual(["Edit", "Bootstrap again", "More actions"]);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "More actions" })));
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Delete server…" })));
+  const dialog = screen.getByRole("alertdialog", { name: "Delete web-2?" });
+  const box = within(dialog).getByRole("checkbox", { name: "Also delete the machine at Hetzner" });
+  expect(box.getAttribute("aria-checked")).toBe("false");
+  expect(dialog.textContent).toContain("The machine 60000001 and its firewall");
 });
