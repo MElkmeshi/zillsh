@@ -6,6 +6,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Fixed
+
+- **Backups to a folder on the same server:** an instance backed up, or restored, from a folder storage on its own server now reaches it on 127.0.0.1. Before, it used the address Zillsh reaches the server at, which for "This server" in Docker mode is `host.docker.internal` and doesn't resolve on the server itself, so every such backup failed with "no such host".
+
 ## [0.13.0] - 2026-12-18
 
 ### Added

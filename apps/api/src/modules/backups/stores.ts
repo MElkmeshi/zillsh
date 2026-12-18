@@ -18,6 +18,9 @@ import {
   type StorageAccess,
 } from './storage.js';
 
+/** Where a playbook reaches a folder on its own server. */
+export const LOOPBACK = '127.0.0.1';
+
 /** A storage that can't be used yet, or any more. The message says why, for people. */
 export class StorageUnusable extends Error {}
 
@@ -75,8 +78,14 @@ export class BackupStores {
    * The variables instance_backup and instance_restore take for the storage
    * (playbook-contract.md): `zill_storage_kind` and its set of variables.
    * Throws StorageUnusable when it can't be used.
+   * `runsOn` is the server the playbook runs on: a folder on that same server
+   * is reached on 127.0.0.1, as the address Zillsh uses for it may resolve only
+   * where Zillsh runs (host.docker.internal for "This server" in Docker mode).
    */
-  async playbookVars(storage: BackupStorage): Promise<Record<string, unknown>> {
+  async playbookVars(
+    storage: BackupStorage,
+    runsOn: Server,
+  ): Promise<Record<string, unknown>> {
     if (storage.kind === 's3') {
       const s3 = this.s3(storage);
       return {
@@ -88,7 +97,7 @@ export class BackupStores {
         zill_s3_secret_key: s3.secretKey,
       };
     }
-    const { remote, path } = await this.sftp(storage);
+    const { remote, path } = await this.sftp(storage, storage.hostKey, runsOn);
     return {
       zill_storage_kind: 'sftp',
       zill_sftp_host: remote.host,
@@ -155,11 +164,13 @@ export class BackupStores {
   /**
    * How rclone reaches an SFTP storage or a server folder. A server folder
    * logs in as zillsh-backup on its server's address and SSH port, checked
-   * against the host key Zillsh recorded for the server.
+   * against the host key Zillsh recorded for the server; on 127.0.0.1 from a
+   * playbook on that same server (`runsOn`).
    */
   private async sftp(
     storage: BackupStorage,
     hostKey = storage.hostKey,
+    runsOn?: Server,
   ): Promise<{ remote: SftpRemote; path: string }> {
     const privateKey = storage.privateKey
       ? this.secrets.decrypt(storage.privateKey)
@@ -204,7 +215,9 @@ export class BackupStores {
       );
     return {
       remote: {
-        host: server.host,
+        // ponytail: the same SSH port as from Zillsh; a server reached through a
+        // forwarded port would need its own port here.
+        host: server.id === runsOn?.id ? LOOPBACK : server.host,
         port: server.port,
         user: FOLDER_USER,
         hostKey: server.hostKey,
