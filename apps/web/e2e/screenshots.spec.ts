@@ -681,7 +681,9 @@ test("Integrations with Hetzner and DigitalOcean, Add server's Create form, a cr
   await test.step("Create on Hetzner, filled in", async () => {
     await fillCreateServer(page, team, { provider: "Hetzner", name, region: "fsn1", size: "cpx22" });
     await expect(page.getByRole("button", { name: "Create server" })).toBeEnabled();
-    await shootBoth(page, "cloud-add-server-create", 1440, true);
+    await page.setViewportSize({ width: 1440, height: 1080 }); // the whole form: a full-page shot draws the sticky footer over it
+    await shootBoth(page, "cloud-add-server-create", 1440);
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   await test.step("the created server, while it is set up, then Ready", async () => {
