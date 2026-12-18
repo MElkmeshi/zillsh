@@ -228,6 +228,41 @@ services:
       timeout: 5s
       retries: 30
 
+  # Development only (T-109): the machine the fake Hetzner and DigitalOcean APIs
+  # create, one at a time, with its address as the machine's public IPv4. The test
+  # server's image made a fresh cloud server: root alone, no host key and no SSH,
+  # until a stand-in for cloud-init applies the user data the fake received
+  # (infra/docker/cloudserver/). Deleting the machine stops SSH and removes the keys.
+  # Started only by name, as nothing depends on it: dc up -d --wait cloudserver. Not
+  # in a profile, so that `down` removes it with the rest. Its other state lives in the
+  # container, so what a bootstrap installed goes only with the container:
+  # dc up -d --wait --force-recreate cloudserver, or any `down`.
+  cloudserver:
+    build:
+      context: infra/docker
+      dockerfile: cloudserver.Dockerfile
+      additional_contexts:
+        testserver: service:testserver
+    hostname: cloudserver
+    # As the test server: systemd as PID 1, privileged. Dev only, no published ports.
+    privileged: true
+    tmpfs:
+      - /run
+      - /run/lock
+    volumes:
+      # apt, pip and uv fetch through the mirror service, as on the test server.
+      - ./infra/docker/mirror/testserver/apt.conf:/etc/apt/apt.conf.d/80zillsh-dev-mirror:ro
+      - ./infra/docker/mirror/testserver/pip.conf:/etc/pip.conf:ro
+      - ./infra/docker/mirror/testserver/uv.toml:/etc/uv/uv.toml:ro
+    depends_on:
+      fakeapis: { condition: service_healthy }
+      mirror: { condition: service_healthy }
+    healthcheck:
+      test: [CMD-SHELL, "systemctl is-system-running | grep -qxE 'running|degraded' && systemctl is-active -q zillsh-cloud-init"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
   # The installer test (T-051): install.sh runs in a fresh Ubuntu with systemd, the
   # test server's image and so its release, and installs Docker and Zillsh inside
   # it. Driven by infra/docker/installer-test.sh,

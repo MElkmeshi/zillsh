@@ -1,0 +1,133 @@
+#!/usr/bin/python3 -Iu
+"""cloudserver (T-109), development only: a stand-in for cloud-init.
+
+The fake Hetzner and DigitalOcean APIs (the fakeapis service) "create" their one
+machine on cloudserver. Every second this asks them for its user data, as cloud-init
+asks a cloud's metadata service, and:
+
+- when a #cloud-config arrives, it installs root's authorized keys
+  (ssh_authorized_keys) and the host keys (ssh_keys: ed25519_private and
+  ed25519_public, or rsa_ or ecdsa_), makes any other host key missing, as
+  cloud-init does, and only then starts sshd;
+- when the machine is deleted, it stops sshd, ends its sessions and removes those
+  keys. cloudserver is empty again and refuses SSH.
+
+It never logs the user data or a key. Never on a real server.
+"""
+
+import glob
+import hashlib
+import os
+import subprocess
+import time
+import urllib.error
+import urllib.request
+
+import yaml
+
+USER_DATA_URL = "http://fakeapis/cloudserver/user-data"
+HOST_KEY_TYPES = ("rsa", "ecdsa", "ed25519")
+
+
+def log(message):
+    print(message, flush=True)
+
+
+def fetch():
+    """The running machine's user data, or None when none runs."""
+    try:
+        with urllib.request.urlopen(USER_DATA_URL, timeout=5) as answer:
+            return answer.read()
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+
+
+def systemctl(*args):
+    return subprocess.run(["systemctl", *args], capture_output=True, text=True, check=False)
+
+
+def write(path, text, mode):
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8") as file:
+        file.write(text)
+    os.chmod(path, mode)
+
+
+def reset():
+    """Stops sshd, ends its sessions, and removes the host keys and root's authorized keys."""
+    systemctl("stop", "ssh.socket", "ssh.service")
+    # A deleted machine keeps no connection either: sshd's stop leaves its sessions.
+    subprocess.run(["pkill", "-f", "^sshd"], capture_output=True, check=False)
+    for path in glob.glob("/etc/ssh/ssh_host_*") + ["/root/.ssh/authorized_keys"]:
+        if os.path.exists(path):
+            os.remove(path)
+
+
+def apply(user_data):
+    text = user_data.decode("utf-8", "replace")
+    if not text.startswith("#cloud-config"):
+        log("the user data is no #cloud-config: nothing applied, sshd stays off")
+        return
+    try:
+        config = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        # Not the error's text: it may quote the YAML, keys and all.
+        mark = getattr(error, "problem_mark", None)
+        where = f" at line {mark.line + 1}" if mark else ""
+        log(f"the #cloud-config is not valid YAML{where}: nothing applied, sshd stays off")
+        return
+    if not isinstance(config, dict):
+        config = {}
+
+    authorized = [key.strip() for key in config.get("ssh_authorized_keys") or [] if isinstance(key, str) and key.strip()]
+    os.makedirs("/root/.ssh", mode=0o700, exist_ok=True)
+    write("/root/.ssh/authorized_keys", "".join(f"{key}\n" for key in authorized), 0o600)
+
+    host_keys = config.get("ssh_keys") if isinstance(config.get("ssh_keys"), dict) else {}
+    given = []
+    for kind in HOST_KEY_TYPES:
+        private, public = host_keys.get(f"{kind}_private"), host_keys.get(f"{kind}_public")
+        if isinstance(private, str) and private.strip():
+            write(f"/etc/ssh/ssh_host_{kind}_key", private.strip() + "\n", 0o600)
+            given.append(kind)
+        if isinstance(public, str) and public.strip():
+            write(f"/etc/ssh/ssh_host_{kind}_key.pub", public.strip() + "\n", 0o644)
+    # cloud-init makes the host keys the user data doesn't bring.
+    subprocess.run(["ssh-keygen", "-A"], capture_output=True, check=False)
+
+    if systemctl("restart", "ssh.service").returncode != 0:
+        log("sshd did not start with the user data's keys: see journalctl -u ssh")
+        return
+    log(
+        f"applied the user data: {len(authorized)} authorized key(s) for root, "
+        f"host key(s) from it: {', '.join(given) or 'none'}; sshd started"
+    )
+
+
+def main():
+    applied = "unknown"  # the first answer always resets, then applies
+    failing = None
+    while True:
+        try:
+            user_data = fetch()
+            failing = None
+        except (OSError, ValueError) as error:
+            if failing != str(error):
+                log(f"fakeapis does not answer ({error}): the machine stays as it is")
+                failing = str(error)
+            time.sleep(1)
+            continue
+        digest = None if user_data is None else hashlib.sha256(user_data).hexdigest()
+        if digest != applied:
+            reset()
+            if user_data is None:
+                log("no machine runs here: sshd stopped, keys removed")
+            else:
+                apply(user_data)
+            applied = digest
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    main()
