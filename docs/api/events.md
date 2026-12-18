@@ -81,7 +81,9 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `restore.queued` | api | the target instance and its server; the backup's instance as related, when it is another |
 | `restore.succeeded`, `restore.failed` | engine | the same |
 | `server.edited` | api: an owner or admin edited its name or connection (actor). The message names the fields that changed, never their values: "Server web-1 edited: host, SSH port" | server |
-| `server.bootstrap_queued` | api | server |
+| `server.create_queued` | api: an owner or admin created a server at a provider, or retried its creation (actor). "Creation of server web-1 at Hetzner queued" | server |
+| `server.create_failed` | engine: the `server_create` run (the actor who created it). "Creation of server web-1 at Hetzner failed". Its success records nothing of its own: it queues the bootstrap, `server.bootstrap_queued` | server |
+| `server.bootstrap_queued` | api, or engine once a creation at a provider succeeded | server |
 | `server.bootstrap_succeeded`, `server.bootstrap_failed` | engine | server |
 | `server.unreachable`, `server.recovered` | alerts (engine → `AlertsService`) | server |
 | `alert.raised`, `alert.resolved` | alerts: disk or memory above 90 %, or back under | server |
@@ -101,7 +103,7 @@ A `changed` frame says "refetch what shows this". It carries no id and is never 
 | `update` | the update's id, with `instanceId` | its current step changes, at most every 3 s (engine) |
 | `repository` | the repository's id, with `instanceId` | it is attached, changed, reordered or detached (api), or an update deployed it (engine) |
 | `settings` | the settings version's id, with `instanceId` | a version of `odoo.conf` or `requirements.txt` is saved (api), or its run applied it or failed (engine): refetch the instance's settings files |
-| `server` | the server's id | its status changes during a bootstrap (engine), or it is edited (api) |
+| `server` | the server's id | its status changes during a creation at a provider or a bootstrap (engine), it is created or its creation retried (api), or it is edited (api) |
 | `backup` | the backup's id | its status changes (engine), or a removal deleted it (engine, T-089), or it was deleted with its storage (api or engine, T-093) |
 | `backup_storage` | the storage's id | it is added, changed, tested with a new host key recorded, or removed (api), or its `backup_folder` run ended (engine), T-093: refetch `…/backup-storages`. An instance picking a storage sends `instance` |
 | `notification` | the notification's id | a notification for the bell is raised: refresh the bell. Never for a success, which reaches destinations only |
