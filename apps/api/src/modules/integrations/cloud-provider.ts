@@ -201,7 +201,11 @@ export function refusal(
           .trim()
           .slice(0, 200)
       : '';
-  const safe = text && !text.includes(token) ? `: ${text}` : '';
+  // Dropped if it echoes the token or a key from the user data.
+  const safe =
+    text && !text.includes(token) && !text.includes('PRIVATE KEY')
+      ? `: ${text}`
+      : '';
   const id = typeof code === 'string' && /^[a-z_]{1,64}$/.test(code);
   return new ProviderError(
     `${name} refused ${what}${safe} (HTTP ${status}${id ? `, ${code as string}` : ''})`,

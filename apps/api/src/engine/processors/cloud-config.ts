@@ -19,6 +19,8 @@ const PRIVATE_KEY =
 
 /**
  * Real cloud-init reads it as Hetzner's and DigitalOcean's Ubuntu 24.04 do:
+ * `ssh_pwauth: false` turns password logins off, since both providers set a
+ * root password when no SSH key of theirs is given;
  * `ssh_authorized_keys` go to the default user and to root, and
  * `disable_root: false` keeps root's without the "log in as …" prefix;
  * `ssh_keys` replace the host keys before sshd starts. Written by hand, each
@@ -34,6 +36,7 @@ export function cloudConfig(keys: CloudConfigKeys): string {
   return [
     '#cloud-config',
     'disable_root: false',
+    'ssh_pwauth: false',
     'ssh_authorized_keys:',
     `  - ${JSON.stringify(keys.authorizedKey)}`,
     'ssh_keys:',

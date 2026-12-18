@@ -18,6 +18,7 @@ describe('the cloud-config of a created server', () => {
     expect(userData.startsWith('#cloud-config\n')).toBe(true);
     expect(load(userData)).toEqual({
       disable_root: false,
+      ssh_pwauth: false,
       ssh_authorized_keys: [login.publicKey],
       ssh_keys: {
         // As ssh-keygen wrote it, with its final newline.
