@@ -497,6 +497,8 @@ export class ServersService {
       firewallId,
       error: null,
     };
+    // Nothing was created there: nothing to ask the provider.
+    if (!machineId && !firewallId) return { ...result, machineDeleted: true };
     const why = (error: unknown) =>
       error instanceof ProviderError || error instanceof NotFoundException
         ? error.message
