@@ -1,0 +1,12 @@
+# cloudserver (T-109), development only: the stand-in for cloud-init.
+[Unit]
+Description=Zillsh development: apply the fake provider's user data (stand-in for cloud-init)
+After=network.target
+
+[Service]
+ExecStart=/usr/local/sbin/zillsh-cloud-init
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
