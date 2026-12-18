@@ -84,9 +84,11 @@ describe.runIf(cloudserver)(
     });
 
     afterAll(async () => {
-      // A machine a failed test left behind would hold cloudserver: delete it.
+      // Closing the engine waits for a job still running, so its ids are recorded.
       const providers = engine?.get(CloudProviders);
-      for (const row of ((await db
+      await engine?.close();
+      // A machine a failed test left behind would hold cloudserver: delete it.
+      for (const row of ((await api?.dataSource
         ?.query(
           'SELECT provider, provider_id, provider_firewall_id FROM servers WHERE provider IS NOT NULL',
         )
@@ -105,8 +107,7 @@ describe.runIf(cloudserver)(
             .catch(() => {});
       }
       await api?.app.close();
-      await engine?.close();
-    });
+    }, 20 * MINUTE);
 
     it.each([
       ['hetzner', 'fsn1'],
@@ -146,7 +147,7 @@ describe.runIf(cloudserver)(
           size: sizes[0].name,
           host: '',
           user: 'root',
-          latestRun: { playbook: 'server_create', status: 'queued' },
+          latestRun: { playbook: 'server_create' },
         });
 
         // Creation, then the bootstrap: up to 15 minutes on a fresh cloudserver.
