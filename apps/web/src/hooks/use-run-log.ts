@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
 
-export type RunLog = { id: string; log: string; done: boolean };
+export type RunLog = { id: string; log: string; done: boolean; status: components["schemas"]["RunDto"]["status"] };
 
 /**
  * A server's run, read once and then every second until it ends, appending only
@@ -29,7 +30,7 @@ export function useRunLog(teamId: string, serverId: string, runId: string | null
           log += data.log;
           offset = data.logLength;
           const done = data.status === "success" || data.status === "failed";
-          setRun({ id: runId, log, done });
+          setRun({ id: runId, log, done, status: data.status });
           if (done) return;
         }
         await new Promise((resolve) => setTimeout(resolve, 1000));

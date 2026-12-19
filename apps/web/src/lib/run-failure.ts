@@ -56,13 +56,22 @@ function resultAt(lines: string[], at: number, start: string): { result: unknown
   return undefined;
 }
 
-function stepBefore(lines: string[], at: number): string | null {
-  for (let i = at; i >= 0; i--) {
-    const task = TASK.exec(lines[i]);
-    if (task) return task[1];
-  }
-  return null;
+/** The line of the task ("TASK [role : Task name] ***") at or before line `at`, or -1. */
+function taskBefore(lines: string[], at: number): number {
+  for (let i = at; i >= 0; i--) if (TASK.test(lines[i])) return i;
+  return -1;
 }
+
+function stepBefore(lines: string[], at: number): string | null {
+  const task = taskBefore(lines, at);
+  return task < 0 ? null : (TASK.exec(lines[task])?.[1] ?? null);
+}
+
+/** A failure the playbook ignores is not why it stopped. */
+const ignored = (lines: string[], parsed: { end: number } | undefined) =>
+  !!parsed && lines[parsed.end + 1]?.trim() === "...ignoring";
+
+const isZillsh = (line: string) => ZILLSH.some((start) => line.startsWith(start));
 
 /** The last failure in a failed run's log (or its end, FAILURE_TAIL). */
 export function runFailure(log: string): RunFailure {
@@ -71,16 +80,38 @@ export function runFailure(log: string): RunFailure {
     const fatal = FATAL.exec(lines[i]);
     if (fatal) {
       const parsed = resultAt(lines, i, fatal[1]);
-      // A failure the playbook ignores is not why it stopped.
-      if (parsed && lines[parsed.end + 1]?.trim() === "...ignoring") continue;
+      if (ignored(lines, parsed)) continue;
       return {
         step: stepBefore(lines, i),
         error: (parsed && messageOf(parsed.result)) ?? "The task failed: see the log.",
       };
     }
-    if (ZILLSH.some((start) => lines[i].startsWith(start))) return { step: null, error: lines[i].trim() };
+    if (isZillsh(lines[i])) return { step: null, error: lines[i].trim() };
   }
   return { step: null, error: "The run failed: see its log." };
+}
+
+/**
+ * Where a failed run's failure starts in its log, as an index into it: the line
+ * of the task that failed ("TASK [backup : Report a storage that cannot be
+ * reached] ***"), its error and fatal lines under it; the fatal line, with no
+ * task before it; else, when no task failed, Zillsh's last line of its own.
+ * Undefined when the log has none of them. A failed run's log opens there
+ * (T-116), rather than at its top, or at an end where PLAY RECAP and a hint of
+ * Zillsh's may have pushed the error out of view.
+ */
+export function failureStart(log: string): number | undefined {
+  const lines = log.split("\n");
+  let start = -1;
+  for (let i = lines.length - 1; i >= 0 && start < 0; i--) {
+    const fatal = FATAL.exec(lines[i]);
+    if (!fatal || ignored(lines, resultAt(lines, i, fatal[1]))) continue;
+    const task = taskBefore(lines, i);
+    start = task < 0 ? i : task;
+  }
+  if (start < 0) start = lines.findLastIndex(isZillsh);
+  if (start < 0) return undefined;
+  return lines.slice(0, start).reduce((at, line) => at + line.length + 1, 0);
 }
 
 /**
