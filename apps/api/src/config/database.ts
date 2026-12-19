@@ -24,6 +24,7 @@ import { BackupStorages1797252602580 } from '../migrations/1797252602580-BackupS
 import { Integrations1797519737908 } from '../migrations/1797519737908-Integrations.js';
 import { LoginLinks1797529920237 } from '../migrations/1797529920237-LoginLinks.js';
 import { CloudProviders1797612000000 } from '../migrations/1797612000000-CloudProviders.js';
+import { Restores1797708666675 } from '../migrations/1797708666675-Restores.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
@@ -34,7 +35,7 @@ import {
   Notification,
   NotificationRead,
 } from '../modules/monitoring/entities.js';
-import { Backup, BackupStorage } from '../modules/backups/entities.js';
+import { Backup, BackupStorage, Restore } from '../modules/backups/entities.js';
 import { TeamIntegration } from '../modules/integrations/entities.js';
 import { LoginKey } from '../modules/login-links/login-key.entity.js';
 import {
@@ -68,6 +69,7 @@ const entities = [
   InstanceSize,
   BackupStorage,
   Backup,
+  Restore,
   TeamIntegration,
   Metric,
   Notification,
@@ -105,6 +107,7 @@ const migrations = [
   Integrations1797519737908,
   LoginLinks1797529920237,
   CloudProviders1797612000000,
+  Restores1797708666675,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).

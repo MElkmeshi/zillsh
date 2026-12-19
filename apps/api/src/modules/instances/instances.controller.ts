@@ -46,6 +46,8 @@ import {
   CreatedInstanceDto,
   DatabaseDto,
   DetachedDto,
+  HistoryItemDto,
+  HistoryQuery,
   InstanceChangeDto,
   InstanceConflictDto,
   InstanceDetailDto,
@@ -67,6 +69,7 @@ import {
   UpdateNowDto,
   UpdatesQuery,
 } from './dto.js';
+import { HistoryService } from './history.service.js';
 import { InstancesService } from './instances.service.js';
 import { rolesFor } from './permissions.js';
 import { RepositoriesService } from './repositories.service.js';
@@ -89,6 +92,7 @@ export class InstancesController {
     private readonly repositories: RepositoriesService,
     private readonly updates: UpdatesService,
     private readonly settings: SettingsService,
+    private readonly history: HistoryService,
   ) {}
 
   @Get()
@@ -352,6 +356,25 @@ export class InstancesController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<UpdateDto[]> {
     const { rows, total } = await this.updates.list(
+      me.teamId,
+      instanceId,
+      query,
+    );
+    return sendPage(res, rows, total);
+  }
+
+  @Get(':instanceId/history')
+  @ApiPage(
+    HistoryItemDto,
+    "The instance's updates, backups and restores, newest first (T-121). `q` searches an update's repositories, their commits and messages, a backup's storage name, and a restore's backup: its storage's and its instance's names",
+  )
+  async historyOf(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+    @Query() query: HistoryQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<HistoryItemDto[]> {
+    const { rows, total } = await this.history.list(
       me.teamId,
       instanceId,
       query,

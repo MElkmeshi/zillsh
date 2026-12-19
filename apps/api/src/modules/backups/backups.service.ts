@@ -24,13 +24,13 @@ import { lockReadyServer } from '../instances/server-ready.js';
 import { instanceLink } from '../instances/views.js';
 import { Run } from '../servers/entities.js';
 import type { BackupDto, BackupsQuery, DownloadDto } from './dto.js';
-import { Backup } from './entities.js';
+import { Backup, Restore } from './entities.js';
 import type { BackupFile } from './storage.js';
 import { BackupStores, newBackupKey, notReady, storageOf } from './stores.js';
 
 const INSTANCE_ID = /^[a-z0-9]{8}$/;
 
-const toBackup = (b: Backup): BackupDto => ({
+export const toBackup = (b: Backup): BackupDto => ({
   id: b.id,
   instanceId: b.instanceId,
   name: b.sourceName,
@@ -222,6 +222,13 @@ export class BackupsService {
           createdBy: userId,
         }),
       );
+      // For the instance's History (T-121): a run alone doesn't name its instance.
+      await manager.insert(Restore, {
+        instanceId: instance.id,
+        backupId: backup.id,
+        runId: run.id,
+        createdBy: userId,
+      });
       return { run, backup, instance };
     });
     const { run, backup, instance } = queued;

@@ -237,3 +237,47 @@ export class Backup {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }
+
+/**
+ * A backup restored into an instance (T-121), recorded with its run so the
+ * instance's History lists it. Goes with the instance, as its updates do.
+ */
+@Entity('restores')
+@Index(['instanceId', 'createdAt'])
+export class Restore {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'instance_id', type: 'varchar', length: 8 })
+  instanceId: string;
+
+  @ManyToOne(() => Instance, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'instance_id' })
+  instance: Relation<Instance>;
+
+  /** Null once the backup is deleted: the restore still shows, without it. */
+  @Column({ name: 'backup_id', type: 'uuid', nullable: true })
+  backupId: string | null;
+
+  @ManyToOne(() => Backup, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'backup_id' })
+  backup: Relation<Backup> | null;
+
+  /** Its instance_restore run: status, log, times. */
+  @Column({ name: 'run_id', type: 'uuid' })
+  runId: string;
+
+  @ManyToOne(() => Run, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'run_id' })
+  run: Relation<Run>;
+
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy: string | null;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'created_by' })
+  creator: Relation<User> | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+}
