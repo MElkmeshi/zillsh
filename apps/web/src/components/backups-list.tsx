@@ -7,6 +7,7 @@ import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
 import { useListParam } from "@/components/kit/pager";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
+import { RunLogDialog, type RunLogRef } from "@/components/run-log-dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { components } from "@/lib/api/schema";
 
@@ -20,8 +21,10 @@ export type BackupRow = components["schemas"]["BackupDto"] & {
 /**
  * A page of an instance's backups, newest first, searched (by host name) and
  * filtered by status on the server through ?q= and ?status=, each with the
- * storage that holds it. Each finished one has a "⋯" with Download, for owners
- * and admins, and Restore…, for owners.
+ * storage that holds it. A row opens its backup's log, for everyone (T-116),
+ * live while it runs and at the error when it failed; a backup without a run
+ * opens nothing. Each finished one has a "⋯" with Download, for owners and
+ * admins, and Restore…, for owners.
  */
 export function BackupsList({
   teamId,
@@ -33,7 +36,8 @@ export function BackupsList({
   canRestore,
 }: {
   teamId: string;
-  instance: { id: string; hostname: string };
+  /** The instance, and its server, where its backups run. */
+  instance: { id: string; hostname: string; serverId: string; serverName: string };
   backups: BackupRow[];
   /** All the backups the search and filter match, on every page. */
   total: number;
@@ -45,7 +49,9 @@ export function BackupsList({
   const [status, setStatus] = useListParam("status");
   const [downloading, setDownloading] = useState<BackupRef | null>(null);
   const [restoring, setRestoring] = useState<BackupRef | null>(null);
+  const [logOf, setLogOf] = useState<RunLogRef | null>(null);
   const ref = (backup: BackupRow) => ({ id: backup.id, label: backup.label });
+  const logTitle = (backup: BackupRow) => `Log of the backup of ${backup.label}`;
 
   return (
     <>
@@ -76,6 +82,21 @@ export function BackupsList({
         rows={backups}
         rowKey={(backup) => backup.id}
         rowLabel={(backup) => backup.label}
+        rowOpen={(backup) => {
+          const runId = backup.runId;
+          if (!runId) return undefined;
+          return {
+            label: logTitle(backup),
+            onOpen: () =>
+              setLogOf({
+                serverId: instance.serverId,
+                runId,
+                title: logTitle(backup),
+                description: `${backup.kind === "manual" ? "Manual" : "Scheduled"} backup to ${backup.storageName}, run on ${instance.serverName}.`,
+                words: statusWords.backup,
+              }),
+          };
+        }}
         rowMenu={
           canDownload
             ? (backup) =>
@@ -90,6 +111,7 @@ export function BackupsList({
         icon={DatabaseBackupIcon}
         empty={searching ? "No backups match the search." : "No backups yet."}
       />
+      <RunLogDialog teamId={teamId} run={logOf} onClose={() => setLogOf(null)} />
       <DownloadBackupDialog teamId={teamId} backup={downloading} onClose={() => setDownloading(null)} />
       {canRestore && (
         <RestoreBackupDialog
