@@ -62,8 +62,8 @@ test("an owner bootstraps the test server and creates an instance, seeing its ad
     await expect(page.getByRole("link", { name: "http://shop.zill.test" })).toBeVisible();
   });
 
-  await test.step("its creation runs as an update, and it ends Running", async () => {
-    await instanceTab(page, "Updates").click();
+  await test.step("its creation runs as an update, on its History, and it ends Running", async () => {
+    await instanceTab(page, "History").click();
     const creation = page.getByRole("row").filter({ hasText: "Creation" });
     await expect(creation).toHaveCount(1);
     await creation.click();
@@ -153,12 +153,14 @@ test("Update now asks which modules to upgrade, and the update reports the ones 
   // The fixture's module is not installed in shop's database: upgrades never install.
   await expect(summary).toContainText("Not installed, so not upgraded: zill_sample");
 
-  await instanceTab(page, "Updates").click();
+  // On its History, the three updates, the newest first: no backup or restore yet.
+  await instanceTab(page, "History").click();
   const rows = page.locator('[data-list="primary"] tbody tr');
   await expect(rows).toHaveCount(3);
+  await expect(rows.locator('[data-kind="update"]')).toHaveCount(3);
+  await expect(rows.first()).toContainText("Update now");
   await expect(rows.first()).toContainText(head.slice(0, 7));
   await expect(rows.first()).toContainText("A second commit");
-  await expect(rows.first()).toContainText("zill_sample");
 });
 
 test("a failed update shows a banner on shop's page, whose Retry updates it again", async ({ page }) => {
@@ -273,6 +275,9 @@ test("New instance keeps every letter of a name typed a key at a time", async ({
   await page.goto("/");
   await expect(page).toHaveURL(teamUrl);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
+  // Until the Instances list shows, the Overview's own "New instance" link (no production
+  // instance yet) is still on screen, and the click below could find it as it hides.
+  await expect(page.getByRole("heading", { level: 1, name: "Instances" })).toBeVisible();
   await page.getByRole("link", { name: "New instance" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
   await newInstanceHydrated(page);

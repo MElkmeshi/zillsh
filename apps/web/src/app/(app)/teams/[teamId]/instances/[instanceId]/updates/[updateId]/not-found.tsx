@@ -11,8 +11,8 @@ export default function UpdateNotFound() {
     <PageMessage>
       <p>
         This update does not exist on this instance.{" "}
-        <Link href={`/teams/${teamId}/instances/${instanceId}/updates`} className="font-medium text-primary hover:underline">
-          Open its updates
+        <Link href={`/teams/${teamId}/instances/${instanceId}/history`} className="font-medium text-primary hover:underline">
+          Open its history
         </Link>
       </p>
     </PageMessage>

@@ -884,6 +884,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/instances/{instanceId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InstancesController_historyOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/instances/{instanceId}/updates/{updateId}": {
         parameters: {
             query?: never;
@@ -2659,6 +2675,44 @@ export interface components {
         DetachedDto: {
             /** @description The update that deletes it from the server, if any */
             update: components["schemas"]["UpdateDto"] | null;
+        };
+        HistoryItemDto: {
+            /** @enum {string} */
+            kind: "update" | "backup" | "restore";
+            /**
+             * Format: uuid
+             * @description The update's, the backup's or the restore's id
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Its run: GET /teams/:teamId/servers/:serverId/runs/:runId has its log. Null only for a backup whose run is gone
+             */
+            runId: string | null;
+            /**
+             * Format: uuid
+             * @description The server its run is on; null with runId
+             */
+            serverId: string | null;
+            /**
+             * @description Its run's status; a backup's own, which follows its run
+             * @enum {string}
+             */
+            status: "queued" | "running" | "success" | "failed";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @description Who queued it. Null for pushes, the schedule and removed members */
+            actor: components["schemas"]["ActorDto"] | null;
+            /** @description An update, as the Updates list gives it; null for the others */
+            update: components["schemas"]["UpdateDto"] | null;
+            /** @description A backup, as the Backups list gives it; null for the others */
+            backup: components["schemas"]["BackupDto"] | null;
+            /** @description A restore: the backup it restored, null once that backup is deleted. Null for the others */
+            restoredBackup: components["schemas"]["BackupDto"] | null;
         };
         UpdateLogDto: {
             /** Format: uuid */
@@ -6445,6 +6499,46 @@ export interface operations {
             };
             /** @description Being removed, or its database is being created by an update not finished yet. code stopped: it is stopped, start it first */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_historyOf: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+                kind?: "update" | "backup" | "restore";
+                /** @description Its run's status; a backup's own, which follows its run */
+                status?: "queued" | "running" | "success" | "failed";
+            };
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The instance's updates, backups and restores, newest first (T-121). `q` searches an update's repositories, their commits and messages, a backup's storage name, and a restore's backup: its storage's and its instance's names */
+            200: {
+                headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryItemDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -125,7 +125,7 @@ export async function trustAndBootstrap(page: Page, name: string) {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
-/** One of an instance's tabs: Overview, Repositories, Updates, Logs, Mail, Shell, Metrics, Backups, Domains, Database or Settings. */
+/** One of an instance's tabs: Overview, Repositories, History, Logs, Mail, Shell, Metrics, Backups, Domains, Database or Settings. */
 export function instanceTab(page: Page, name: string) {
   return page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name, exact: true });
 }

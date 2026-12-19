@@ -71,7 +71,8 @@ export default defineConfig({
       dependencies: ["instance"],
     },
     // After "production", which leaves shop production: it backs shop up and restores
-    // it, while no other playbook runs on the test server.
+    // it, while no other playbook runs on the test server, then reads both on shop's
+    // History and opens their logs (T-122).
     {
       name: "backups",
       testMatch: /backups\.spec\.ts/,
@@ -150,7 +151,7 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["login-as"],
     },
-    // Last of all: walks every page, on the servers, instance, updates, backups,
+    // Last of all: walks every page, on the servers, instance, its history, backups,
     // settings versions, domains and activity the projects before it leave; and reads
     // the team's Overview, its dashboard, on the same (e2e/overview.spec.ts); and the About
     // page (e2e/about.spec.ts).

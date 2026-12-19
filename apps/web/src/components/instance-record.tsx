@@ -53,7 +53,8 @@ export function instanceTabs(base: string, production: boolean, role: Role): Rec
   return [
     { label: "Overview", href: base },
     { label: "Repositories", href: `${base}/repositories` },
-    { label: "Updates", href: `${base}/updates` },
+    // Its updates, backups and restores (T-122); an update's own page, under …/updates/, is this tab's.
+    { label: "History", href: `${base}/history`, also: [`${base}/updates`] },
     { label: "Logs", href: `${base}/logs` },
     !production && { label: "Mail", href: `${base}/mail` },
     canOpenShell(role, production) && { label: "Shell", href: `${base}/shell` },

@@ -119,7 +119,7 @@ function LastUpdate({ update, base, now }: { update: Update | null; base: string
   }[update.status];
 
   return (
-    <Panel title="Last update" action={<More label="All updates" href={`${base}/updates`} />}>
+    <Panel title="Last update" action={<More label="History" href={`${base}/history`} />}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <StatusPill status={statusWords.update[update.status]} />
         <span className="font-medium">{triggerWords[update.trigger]}</span>

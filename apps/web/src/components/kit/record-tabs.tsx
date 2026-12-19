@@ -4,15 +4,19 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export type RecordTab = { label: string; href: string };
+/**
+ * A tab and its URL; `also`, other URLs whose pages belong to it (an update's page,
+ * under …/updates/, is the History tab's).
+ */
+export type RecordTab = { label: string; href: string; also?: string[] };
 
 /**
  * A record's tabs, at the foot of its page header: the overview first, Settings last.
  * Cloudflare's segmented control: a 36px track, the current tab a Paper segment in it.
  * Each is a link to its own URL, so a tab can be
  * linked to and reloaded; the current one has aria-current="page". A page under a
- * tab's URL belongs to that tab. Too many for a narrow window, they scroll inside
- * themselves.
+ * tab's URL, or under one of its `also`, belongs to that tab. Too many for a narrow
+ * window, they scroll inside themselves.
  */
 export function RecordTabs({ tabs, className }: { tabs: RecordTab[]; className?: string }) {
   const pathname = usePathname();
@@ -42,9 +46,10 @@ export function RecordTabs({ tabs, className }: { tabs: RecordTab[]; className?:
   );
 }
 
-/** The tab whose URL is the longest one equal to, or a parent of, the current path. */
+/** The tab with the longest URL (its own or one of `also`) equal to, or a parent of, the current path. */
 function currentTab(tabs: RecordTab[], pathname: string) {
+  const under = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   return tabs
-    .filter((tab) => pathname === tab.href || pathname.startsWith(`${tab.href}/`))
-    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+    .flatMap((tab) => [tab.href, ...(tab.also ?? [])].filter(under).map((href) => ({ tab: tab.href, length: href.length })))
+    .sort((a, b) => b.length - a.length)[0]?.tab;
 }

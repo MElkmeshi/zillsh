@@ -4,7 +4,7 @@ import { teamPathOf, teamUrl } from "./test-user";
 
 // Every page an owner reaches, as e2e/layout.spec.ts walks them and e2e/screenshots.spec.ts
 // photographs them. Run last, on what the projects before leave: web-1 and its runs,
-// shop, production, with its repository, updates, backups, settings versions, domains
+// shop, production, with its repository, history (updates, backups, a restore), settings versions, domains
 // and activity. A team of its own, "Untouched", gives the empty lists.
 
 /**
@@ -38,8 +38,9 @@ export async function pagesToWalk(page: Page): Promise<Entry[]> {
 
   // Records and their tabs: the instance from its row on the Instances list.
   const instance = await firstRowLink(page, `${team}/instances`);
-  entries.push(...(await recordTabs(page, instance, "Instance", ["Updates", "Backups"])));
-  const update = await firstRowLink(page, `${instance}/updates`);
+  entries.push(...(await recordTabs(page, instance, "Instance", ["History", "Backups"])));
+  // An update from its History, which lists backups and restores too: its updates alone.
+  const update = await firstRowLink(page, `${instance}/history?kind=update`);
   entries.push({ name: "Instance: an update", path: update });
   // The Settings tab's other views, on shop, whose odoo.conf e2e/settings.spec.ts changed:
   // its History, and a version beside the current file, at full width.
