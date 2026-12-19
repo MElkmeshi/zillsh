@@ -13,6 +13,7 @@ import {
 } from 'class-validator';
 import { PageQuery } from '../../common/pagination.js';
 import { ActorDto } from '../activity/dto.js';
+import { BackupDto } from '../backups/dto.js';
 import { LoginLinksStateDto } from '../login-links/dto.js';
 import type { RunStatus } from '../servers/entities.js';
 import {
@@ -314,6 +315,24 @@ export class UpdatesQuery extends PageQuery {
   trigger?: UpdateTrigger;
 }
 
+export const HISTORY_KINDS = ['update', 'backup', 'restore'] as const;
+export type HistoryKind = (typeof HISTORY_KINDS)[number];
+
+export class HistoryQuery extends PageQuery {
+  @ApiPropertyOptional({ enum: HISTORY_KINDS })
+  @IsOptional()
+  @IsIn(HISTORY_KINDS)
+  kind?: HistoryKind;
+
+  @ApiPropertyOptional({
+    enum: RUN_STATUSES,
+    description: "Its run's status; a backup's own, which follows its run",
+  })
+  @IsOptional()
+  @IsIn(RUN_STATUSES)
+  status?: RunStatus;
+}
+
 // ----- Responses -----
 
 export class UpdateRepositoryDto {
@@ -404,6 +423,74 @@ export class UpdateLogDto extends UpdateDto {
 
   @ApiProperty({ description: "The whole log's length, the next logOffset" })
   logLength: number;
+}
+
+/** One row of an instance's History: an update, a backup or a restore. */
+export class HistoryItemDto {
+  @ApiProperty({ enum: HISTORY_KINDS }) kind: HistoryKind;
+
+  @ApiProperty({
+    format: 'uuid',
+    description: "The update's, the backup's or the restore's id",
+  })
+  id: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Its run: GET /teams/:teamId/servers/:serverId/runs/:runId has its log. Null only for a backup whose run is gone',
+  })
+  runId: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'The server its run is on; null with runId',
+  })
+  serverId: string | null;
+
+  @ApiProperty({
+    enum: RUN_STATUSES,
+    description: "Its run's status; a backup's own, which follows its run",
+  })
+  status: RunStatus;
+
+  @ApiProperty() createdAt: Date;
+  @ApiProperty({ type: Date, nullable: true }) startedAt: Date | null;
+  @ApiProperty({ type: Date, nullable: true }) finishedAt: Date | null;
+
+  @ApiProperty({
+    type: ActorDto,
+    nullable: true,
+    description:
+      'Who queued it. Null for pushes, the schedule and removed members',
+  })
+  actor: ActorDto | null;
+
+  @ApiProperty({
+    type: UpdateDto,
+    nullable: true,
+    description: 'An update, as the Updates list gives it; null for the others',
+  })
+  update: UpdateDto | null;
+
+  @ApiProperty({
+    type: BackupDto,
+    nullable: true,
+    description: 'A backup, as the Backups list gives it; null for the others',
+  })
+  backup: BackupDto | null;
+
+  @ApiProperty({
+    type: BackupDto,
+    nullable: true,
+    description:
+      'A restore: the backup it restored, null once that backup is deleted. Null for the others',
+  })
+  restoredBackup: BackupDto | null;
 }
 
 export class LastBackupDto {

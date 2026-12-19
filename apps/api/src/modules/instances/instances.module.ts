@@ -14,6 +14,7 @@ import {
   SettingsVersion,
   Update,
 } from './entities.js';
+import { HistoryService } from './history.service.js';
 import { InstancesController } from './instances.controller.js';
 import { InstancesService } from './instances.service.js';
 import { RepositoriesService } from './repositories.service.js';
@@ -49,6 +50,7 @@ import { WebhooksController } from './webhooks.controller.js';
     SettingsService,
     DomainsService,
     DnsResolver,
+    HistoryService,
   ],
 })
 export class InstancesModule {}
