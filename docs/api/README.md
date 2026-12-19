@@ -25,6 +25,7 @@ These lists take `?limit=` (1 to 100, 25 when left out), `&offset=` (0 or more) 
 | `GET /teams/:teamId/servers` | `status` | name, host | name |
 | `GET /teams/:teamId/servers/:serverId/runs` | | playbook | newest first |
 | `GET /teams/:teamId/instances/:instanceId/updates` | `status` (the run's), `trigger` | the deployed repositories: name, branch, commit, commit message | newest first |
+| `GET /teams/:teamId/instances/:instanceId/history` | `kind`, `status` (the run's; a backup's own) | an update's deployed repositories (as above), a backup's storage name, a restore's backup: its storage's and its instance's names | newest first |
 | `GET /teams/:teamId/instances/:instanceId/settings/:kind/versions` | | no `q` | newest first |
 | `GET /teams/:teamId/backups` | `instanceId`, `status` | the instance's name and host name, as they were | newest first |
 | `GET /teams/:teamId/instances/:instanceId/backups` | `status` | as above | newest first |
@@ -33,7 +34,7 @@ These lists take `?limit=` (1 to 100, 25 when left out), `&offset=` (0 or more) 
 | `GET /teams/:teamId/invites` (pending) | | role | newest first |
 
 - `q` matches anywhere in those fields, ignoring case. `%` and `_` match only themselves.
-- Filters take exact values: `instanceId` an instance id; `status` one of `creating`, `updating`, `running`, `stopped`, `failed`, `removing` for instances, one of `queued`, `running`, `success`, `failed` for updates and backups, and one of `new`, `creating`, `bootstrapping`, `ready`, `unreachable`, `failed` for servers; `trigger` one of `create`, `manual`, `push`, `repository`, `copy`, `domain`, `production`.
+- Filters take exact values: `instanceId` an instance id; `status` one of `creating`, `updating`, `running`, `stopped`, `failed`, `removing` for instances, one of `queued`, `running`, `success`, `failed` for updates, backups and History, and one of `new`, `creating`, `bootstrapping`, `ready`, `unreachable`, `failed` for servers; `trigger` one of `create`, `manual`, `push`, `repository`, `copy`, `domain`, `production`; `kind` one of `update`, `backup`, `restore`.
 - `X-Total-Count` counts the rows matching every filter and `q`, ignoring `limit` and `offset`, inside the team.
 - A `limit` over 100 or under 1, a negative or fractional `offset`, a longer `q`, a filter value outside those above, or an unknown query parameter is 400.
 - There is no "all": a caller that needs every row, such as a picker, pages through, or passes `limit=100`.
@@ -59,12 +60,23 @@ Every path below is under `/teams/:teamId`, and another team's instance or repos
 | `GET /instances/:id/repositories/:repositoryId/branches` | An attached repository's branches, for every role: over HTTPS, or over SSH with its deploy key. 400 for the Enterprise repository, whose branch is the instance's version |
 | `PUT /instances/:id/repositories/order` | `{ids}`: every Addons repository's id, each once; anything else is 400 |
 | `GET /instances/:id/updates`, `GET /instances/:id/updates/:updateId?logOffset=` | Updates, newest first; one with its log from `logOffset` and `logLength`, to follow it as [logs.md](logs.md) says for runs |
+| `GET /instances/:id/history` | The instance's History, for every role: its updates, backups and restores in one list, newest first. See "History" below |
 | `POST /instances/:id/updates` | Update now, `{upgrade?}` (`none` by default, `all`, or a list of module names): 202 `{update}`. 409 while the instance is being removed |
 | `POST /instances/:id/copy` | `{fromInstanceId, upgrade?}` (`all` by default): 202 `{update}`. 409 into a production instance, from another server or version, or from an instance without a database |
 | `POST /instances/:id/restart` | Restart, for the roles of Update now: 202 `{runId}`, the `instance_configure` run that writes both settings files as applied and restarts Odoo; nothing else changes, the instance's status included. 409 with `code` `busy` while anything runs on the instance (as for a settings save, a restart, Stop and Start included), `no_database` before it has a database, `removing` while it is being removed, `stopped` while it is stopped. The run records `instance.restarted` or `instance.restart_failed`, with the person as actor, and sends `changed` `instance` when queued and when it ends; Stop and Start do the same with their own kinds (below) |
 | `POST /webhooks/repositories/:repositoryId` | GitHub's push webhook, outside the team path; see below |
 
 **The admin password** is random, and is in the creation's 201 only. It is kept encrypted on its update until the run ends, then cleared, and is never shown again. When a creation fails, the instance is `failed` and has no database: the next `POST /instances/:id/updates` creates it again, and its 202 carries a new `adminPassword`. Only then; every other 202 has none. While that creation is queued or running, `POST …/updates` and `…/copy` answer 409.
+
+**History** (T-121) is one page of the instance's updates, backups and restores, paged like every list (above), ordered by `createdAt` then `id`, newest first. Filtering, counting and paging happen in Postgres over the three tables at once, so every page and `X-Total-Count` are right. Each item has:
+
+- `kind` (`update`, `backup`, `restore`), `id` (the update's, backup's or restore's), `status`, `createdAt`, `startedAt`, `finishedAt`, and `actor` (`{id, name}`, who queued it; null for pushes, the schedule and removed members);
+- `runId` and `serverId`: its run, whose log `GET /servers/:serverId/runs/:runId?logOffset=` gives as [logs.md](logs.md) says. Null only for a backup whose run is gone;
+- `update`: an update, as the Updates list gives it (trigger, what it deployed, `currentStep`); its own page is `GET /instances/:id/updates/:updateId`. Null for the others;
+- `backup`: a backup, as the Backups list gives it (`kind` manual or scheduled, `storageName`, sizes). Null for the others;
+- `restoredBackup`: for a restore, the backup it restored, as the Backups list gives it (its `id`, `createdAt`, `storageName`, and `name`, the instance it is a backup of). Null once that backup is deleted: the restore stays listed. Null for the others.
+
+A restore is listed from T-121 on, when `POST /backups/:backupId/restore` records it. Restores from before aren't: nothing recorded which backup they restored. Their runs stay in the server's runs, and Activity keeps `restore.*` for 90 days.
 
 **The webhook** answers 401 for a missing or wrong `X-Hub-Signature-256`, or a repository id it doesn't know, and creates nothing. It answers 200 `{updateId}`: null for `ping`, a push to another branch, a branch deletion, or Update on push off; otherwise the update the push queued, or the queued one it joined. Only GitHub's format is read.
 

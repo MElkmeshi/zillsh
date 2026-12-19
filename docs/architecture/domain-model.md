@@ -23,6 +23,7 @@ These are the words Zillsh uses. Use them exactly, in code, API paths, UI text a
 | **Edition** | *Enterprise* when an Enterprise repository is attached, otherwise *Community*. Derived, never stored |
 | **Repository** | A git repository attached to an instance, with its URL, branch, kind (*Addons* or *Enterprise*), position, deploy key and Update on push switch |
 | **Update** | One pull-and-restart of an instance. Each has a trigger, the commits it deployed, a module upgrade choice, and a run with status and log |
+| **History** | An instance's updates, backups and restores in one list, newest first, each opening its log (T-121). The dashboard's History tab, once Updates: an update is still only a pull-and-restart |
 | **Run** | One playbook execution against a server, such as a bootstrap or an update. Has a status and a log |
 | **Odoo configuration** | The instance's own lines of `odoo.conf`, kept as a text file with versions |
 | **Python requirements** | The instance's own `requirements.txt`, kept as a text file with versions |
@@ -35,6 +36,7 @@ These are the words Zillsh uses. Use them exactly, in code, API paths, UI text a
 | **Stopped** | An instance's status after **Stop**: its Odoo shut down and its unit disabled, its site answering Zillsh's 503 page, until **Start** ([decision 0010](../decisions/0010-instance-tools.md)) |
 | **Instance size** | One day's reading of an instance's database and filestore sizes, for the Database tab's chart |
 | **Backup** | A stored copy of an instance's database and filestore, in one backup storage |
+| **Restore** | A backup's database and filestore put into an instance in place of its own, by a run of `instance_restore`. Recorded with its instance and the backup it restored (T-121) |
 | **Backup storage** | Where backups go ([decision 0011](../decisions/0011-backup-storages.md)): an **S3** bucket, an **SFTP** server, or a **server folder**, a folder on one of the team's servers that Zillsh sets up for SFTP. A team has several; one is its **default** |
 | **Default storage** | The team's backup storage that every instance without one of its own backs up to. The team's first storage becomes it |
 | **Notification** | Something a team should know: a failed run, a server down or recovered, high disk or memory, and since M14 a success (an update, backup or restore succeeded, a server ready). Successes reach destinations, never the bell. Read state is per user |
@@ -62,6 +64,9 @@ erDiagram
   INSTANCE ||--o{ SETTINGS_VERSION : has
   SETTINGS_VERSION |o--o| RUN : "applied by"
   INSTANCE |o--o{ BACKUP : has
+  INSTANCE ||--o{ RESTORE : has
+  BACKUP |o--o{ RESTORE : "restored by"
+  RESTORE ||--|| RUN : "runs as"
   BACKUP_STORAGE ||--o{ BACKUP : stores
 ```
 
@@ -91,6 +96,7 @@ erDiagram
 | Metric | server, instance id (null for the server itself), time, load, memory, disk, CPU seconds, the server's CPU count; kept 7 days |
 | BackupStorage | team, name (1 to 60 characters, unique in the team), kind (`s3`, `sftp`, `server_folder`), default (at most one per team, kept by the database), status (`untested`, `setting_up`, `ready`, `failed`, `removing`), retention: daily, weekly and monthly counts (7, 4, 3), created at. **s3:** endpoint, region, bucket, path prefix, access key, secret key (encrypted). **sftp:** host, port, user, path, host key (recorded by its first successful test), key pair (ed25519, private part encrypted), password (encrypted, used instead of the key when set). **server_folder:** server (one folder per server), folder, path (the backups' folder as its SFTP user sees it, `/backups`, once set up), key pair, its latest `backup_folder` run |
 | Backup | team, instance (null once removed), the instance's id, name and host name (kept after removal), storage (the one that holds it), kind (`scheduled`, `manual`), key (S3: `<prefix>/<team>/<instance id>/<UTC time>`; SFTP and server folders: `<team>/<instance id>/<UTC time>` under the storage's path; holding `database.dump` and `filestore.tar.gz`), status, run, sizes, created by and at |
+| Restore | instance (deleted with it), backup (the one it restored; none once that backup is deleted, and the restore stays), run (its `instance_restore` run: status, log, times), created by and at. Restores from before T-121 have none: nothing recorded which backup they restored |
 
 The instance's Linux user, database, Postgres role, systemd unit and vhost names are all derived from its id, and each repository's checkout and key from the repository's id. See [server-layout.md](server-layout.md).
 
@@ -118,7 +124,7 @@ Rows from before M14 keep their kind `run_failed`, and stay in the bell.
 | Grant or remove the owner role | yes | no | no |
 | Add, create at a provider, edit, bootstrap and delete servers | yes | yes | no |
 | Rename or delete the team | yes | no | no |
-| See instances, repositories, updates, backups | yes | yes | yes |
+| See instances, repositories, updates, backups, their History | yes | yes | yes |
 | Create an instance | yes | yes | no |
 | Attach, change, reorder, detach repositories; Update now; copy a database | yes | yes | no |
 | Restart, Stop and Start an instance | yes | yes, production included | no |
