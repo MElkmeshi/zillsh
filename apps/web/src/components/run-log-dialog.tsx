@@ -46,8 +46,9 @@ export function RunLogDialog({ teamId, run, onClose }: { teamId: string; run: Ru
     <Dialog open={run !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-4xl" showCloseButton={false}>
         <DialogHeader>
-          <div className="flex min-w-0 items-center gap-3">
-            <DialogTitle className="truncate">{shown?.title}</DialogTitle>
+          {/* On a phone the status goes under a title that fills the line. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <DialogTitle>{shown?.title}</DialogTitle>
             {log && <StatusPill status={(shown?.words ?? statusWords.run)[log.status]} />}
           </div>
           {shown?.description && <DialogDescription>{shown.description}</DialogDescription>}
