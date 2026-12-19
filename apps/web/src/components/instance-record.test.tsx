@@ -61,7 +61,7 @@ const labels = (production: boolean, role: "owner" | "admin" | "developer") =>
 const all = [
   "Overview",
   "Repositories",
-  "Updates",
+  "History",
   "Logs",
   "Mail",
   "Shell",
@@ -86,7 +86,7 @@ test("each tab is its own URL under the instance", () => {
   expect(instanceTabs(base, false, "owner").map((tab) => tab.href)).toEqual([
     base,
     `${base}/repositories`,
-    `${base}/updates`,
+    `${base}/history`,
     `${base}/logs`,
     `${base}/mail`,
     `${base}/shell`,
@@ -96,6 +96,8 @@ test("each tab is its own URL under the instance", () => {
     `${base}/database`,
     `${base}/settings`,
   ]);
+  // An update's own page keeps its address, under History.
+  expect(instanceTabs(base, false, "owner").find((tab) => tab.label === "History")?.also).toEqual([`${base}/updates`]);
 });
 
 async function openMenu() {

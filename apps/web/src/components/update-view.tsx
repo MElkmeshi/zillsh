@@ -1,14 +1,18 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DataList } from "@/components/kit/data-list";
 import { ListHeading } from "@/components/kit/list-heading";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { LogPanel } from "@/components/log-panel";
+import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { duration, formatMoment } from "@/lib/format";
 import { triggerWords, upgradeWords } from "@/lib/update";
+import { cn } from "@/lib/utils";
 
 type Update = components["schemas"]["UpdateLogDto"];
 
@@ -19,11 +23,11 @@ const databaseWords: Record<Update["database"], string> = {
 };
 
 /**
- * An update's page, under the Updates tab: what started it, the module upgrade,
- * its database, the commit of each repository, the modules it skipped, and its
- * live log. While it is queued or running it asks the API once a second for the
- * log after what it has (docs/api/logs.md). `copiedFrom` names the instance a
- * copy came from.
+ * An update's page, under the History tab, back to which its link goes: what
+ * started it, the module upgrade, its database, the commit of each repository,
+ * the modules it skipped, and its live log. While it is queued or running it
+ * asks the API once a second for the log after what it has (docs/api/logs.md).
+ * `copiedFrom` names the instance a copy came from.
  */
 export function UpdateView({
   teamId,
@@ -88,6 +92,13 @@ export function UpdateView({
               {update.currentStep ?? (update.status === "queued" ? "Waiting for the server" : "Starting")}
             </span>
           )}
+          <Link
+            href={`/teams/${teamId}/instances/${instanceId}/history`}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "ml-auto")}
+          >
+            <ArrowLeft aria-hidden />
+            Back to History
+          </Link>
         </div>
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
           {facts.map(([label, value]) => (

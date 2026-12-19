@@ -10,11 +10,18 @@ const nextConfig: NextConfig = {
   // No development badge in a corner of every page (the owner's call, T-078). Compile
   // and runtime errors still show theirs.
   devIndicators: false,
-  // Members and the team's settings became tabs of the team record (T-043).
+  // Members and the team's settings became tabs of the team record (T-043); an
+  // instance's Updates tab became its History (T-122), while an update's own page,
+  // …/updates/<id>, keeps its address.
   // Temporary (307), so browsers do not remember them if these paths are reused.
   redirects: async () => [
     { source: "/teams/:teamId/members", destination: "/teams/:teamId/settings/members", permanent: false },
     { source: "/teams/:teamId/settings", destination: "/teams/:teamId/settings/general", permanent: false },
+    {
+      source: "/teams/:teamId/instances/:instanceId/updates",
+      destination: "/teams/:teamId/instances/:instanceId/history",
+      permanent: false,
+    },
   ],
   turbopack: {
     rules: {

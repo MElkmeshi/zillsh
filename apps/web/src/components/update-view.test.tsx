@@ -54,6 +54,10 @@ test("shows the trigger, the upgrade, each repository's commit and the skipped m
   );
   const summary = screen.getByRole("region", { name: "Update" });
   expect(within(summary).getByRole("heading", { name: "Update" })).toBeDefined();
+  // Its page keeps its address, under …/updates/; its link goes back to the instance's History (T-122).
+  expect(within(summary).getByRole("link", { name: "Back to History" }).getAttribute("href")).toBe(
+    "/teams/t1/instances/k3x9m2pa/history",
+  );
   expect(within(summary).getByText("Succeeded")).toBeDefined();
   expect(summary.textContent).toContain("Upgradesale_custom, stock_extra");
   expect(summary.textContent).toContain("DatabaseKept");
@@ -82,14 +86,14 @@ test("while the update runs it asks every second, appends only new lines, and st
 
   render(<UpdateView teamId="t1" initialUpdate={update({ log: "queued\n", logLength: 9 })} />);
   const title = () => screen.getByRole("heading", { name: "Update" }).parentElement!.textContent;
-  expect(title()).toBe("UpdateQueuedWaiting for the server");
+  expect(title()).toBe("UpdateQueuedWaiting for the serverBack to History");
 
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(get).toHaveBeenLastCalledWith("/teams/{teamId}/instances/{instanceId}/updates/{updateId}", {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa", updateId: "u1" }, query: { logOffset: 9 } },
   });
   expect(screen.getByLabelText("Update log").textContent).toBe("queued\nfetching\n");
-  expect(title()).toBe("UpdateUpdatingInstall requirements");
+  expect(title()).toBe("UpdateUpdatingInstall requirementsBack to History");
 
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(get).toHaveBeenLastCalledWith(
@@ -97,7 +101,7 @@ test("while the update runs it asks every second, appends only new lines, and st
     expect.objectContaining({ params: expect.objectContaining({ query: { logOffset: 18 } }) }),
   );
   expect(screen.getByLabelText("Update log").textContent).toBe("queued\nfetching\ndone\n");
-  expect(title()).toBe("UpdateSucceeded");
+  expect(title()).toBe("UpdateSucceededBack to History");
 
   get.mockClear();
   await act(() => vi.advanceTimersByTimeAsync(5000));

@@ -246,6 +246,13 @@ export const statusWords = {
     success: "Succeeded",
     failed: "Failed",
   } satisfies Record<Schemas["BackupDto"]["status"], string>,
+  /** A restore of a backup into an instance, on its History (T-122). */
+  restore: {
+    queued: "Queued",
+    running: "Restoring",
+    success: "Succeeded",
+    failed: "Failed",
+  } satisfies Record<Schemas["HistoryItemDto"]["status"], string>,
   /** A version of an instance's odoo.conf or requirements.txt: applying while its run applies it. */
   settings: {
     pending: "Applying",

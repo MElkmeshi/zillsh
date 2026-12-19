@@ -10,7 +10,8 @@ export const metadata: Metadata = { title: "Update" };
 
 type Props = Pick<PageProps<"/teams/[teamId]/instances/[instanceId]/updates/[updateId]">, "params">;
 
-// An update's commits, upgrade and live log, under the instance's Updates tab.
+// An update's commits, upgrade and live log. It keeps its address, under …/updates/, and
+// belongs to the instance's History tab (T-122).
 export default function UpdatePage({ params }: Props) {
   return (
     <Suspense fallback={<SectionSkeleton />}>
