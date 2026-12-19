@@ -79,8 +79,9 @@ export default defineConfig({
       dependencies: ["production"],
     },
     // After "backups", whose S3 storage is the team's default: it adds a folder on shop's
-    // server, has shop back up there, and removes it, while no other playbook runs on the
-    // test server (e2e/storages.spec.ts). It leaves shop following the default.
+    // server, has shop back up there, has a backup the folder refuses fail and reads its log,
+    // and removes it, while no other playbook runs on the test server (e2e/storages.spec.ts).
+    // It leaves shop following the default.
     {
       name: "storages",
       testMatch: /storages\.spec\.ts/,

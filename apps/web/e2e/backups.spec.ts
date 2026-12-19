@@ -123,7 +123,7 @@ test("an owner backs up production, changes it, restores it and sees the earlier
   });
 });
 
-test("a developer sees the backups but no buttons to make, download or restore them", async ({
+test("a developer sees the backups and their logs, but no buttons to make, download or restore them", async ({
   page,
   browser,
 }) => {
@@ -142,5 +142,13 @@ test("a developer sees the backups but no buttons to make, download or restore t
   await expect(devPage.getByRole("button", { name: /Back up|Download|Restore|^Actions for / })).toHaveCount(0);
   // Nor in the page header: a developer has no "⋯" at all.
   await expect(devPage.getByRole("button", { name: "More actions" })).toHaveCount(0);
+
+  // A backup's log is everyone's (T-116): its row opens it.
+  await manualBackup(devPage).getByRole("button", { name: /^Log of the backup of / }).click();
+  const log = devPage.getByRole("dialog", { name: /^Log of the backup of / });
+  await expect(log.locator("[data-status]")).toHaveText("Succeeded");
+  await expect(log.locator("pre")).toContainText("PLAY RECAP");
+  await log.getByRole("button", { name: "Close" }).click();
+  await expect(log).toBeHidden();
   await other.close();
 });
