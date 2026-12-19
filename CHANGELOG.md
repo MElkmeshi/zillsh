@@ -6,6 +6,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Added
+
+- **An instance's History:** its Updates tab is now History, listing its updates, backups and restores together, newest first, with filters for kind and status. A backup or restore opens its log there, and a backup's row on the Backups tab opens its log too, at the error when it failed. The old Updates address redirects to History. Restores are recorded from this release on; earlier ones don't show. `GET /teams/{teamId}/instances/{instanceId}/history` gives the same list.
+
 ## [0.13.2] - 2026-12-19
 
 ### Changed
