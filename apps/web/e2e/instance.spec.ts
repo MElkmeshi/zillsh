@@ -48,6 +48,7 @@ test("Overview shows the instance, its last update, backup, CPU and RAM, reposit
     "href",
     new RegExp(`${instancePath}/updates/[0-9a-z-]+$`),
   );
+  await expect(update.getByRole("link", { name: "History" })).toHaveAttribute("href", `${instancePath}/history`);
 
   const resources = page.getByRole("region", { name: "Backup and resources" });
   await expect(resources).toContainText("Never");
@@ -70,7 +71,7 @@ test("each tab is its own URL and survives a reload", async ({ page }) => {
     .toEqual([
       "Overview",
       "Repositories",
-      "Updates",
+      "History",
       "Logs",
       "Mail",
       "Shell",
@@ -84,7 +85,7 @@ test("each tab is its own URL and survives a reload", async ({ page }) => {
   // What each tab shows, to know the right page is open.
   const shows: [string, string, () => Locator][] = [
     ["Repositories", "/repositories", () => page.getByRole("table", { name: "Repositories" })],
-    ["Updates", "/updates", () => page.getByRole("row").filter({ hasText: "Succeeded" }).first()],
+    ["History", "/history", () => page.getByRole("row").filter({ hasText: "Succeeded" }).first()],
     ["Logs", "/logs", () => page.getByLabel("Odoo log").filter({ visible: true })],
     ["Mail", "/mail", () => page.getByRole("button", { name: "Refresh" })],
     ["Shell", "/shell", () => page.getByRole("region", { name: "Shell" })],
@@ -114,11 +115,14 @@ test("each tab is its own URL and survives a reload", async ({ page }) => {
   }
 });
 
-test("an update's page, under the Updates tab, shows its commits, upgrade and log", async ({ page }) => {
+test("an update's page keeps its address, under the History tab, and shows its commits, upgrade and log", async ({ page }) => {
+  // The Updates tab's old address opens History (T-122).
   await page.goto(`${instancePath}/updates`);
+  await expect(page).toHaveURL(`${instancePath}/history`);
+  await expect(instanceTab(page, "History")).toHaveAttribute("aria-current", "page");
   await page.locator('[data-list="primary"] tbody tr').filter({ hasText: "Creation" }).click();
   await expect(page).toHaveURL(new RegExp(`${instancePath}/updates/[0-9a-z-]+$`));
-  await expect(instanceTab(page, "Updates")).toHaveAttribute("aria-current", "page");
+  await expect(instanceTab(page, "History")).toHaveAttribute("aria-current", "page");
   const summary = page.getByRole("region", { name: "Update", exact: true });
   await expect(summary).toContainText("Creation");
   await expect(summary).toContainText("Created by this update");

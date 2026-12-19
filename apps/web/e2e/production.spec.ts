@@ -18,9 +18,9 @@ import { adminState } from "./test-user";
 
 test.describe.configure({ mode: "serial" });
 
-/** On an instance's Updates tab: opens the newest update, which `trigger` started. */
+/** On an instance's History, its updates alone: opens the newest update, which `trigger` started. */
 async function openNewestUpdate(page: Page, path: string, trigger: string) {
-  await page.goto(`${path}/updates`);
+  await page.goto(`${path}/history?kind=update`);
   const newest = page.locator('[data-list="primary"] tbody tr').first();
   await expect(newest).toContainText(trigger);
   await newest.click();
