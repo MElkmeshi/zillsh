@@ -275,6 +275,9 @@ test("New instance keeps every letter of a name typed a key at a time", async ({
   await page.goto("/");
   await expect(page).toHaveURL(teamUrl);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
+  // Until the Instances list shows, the Overview's own "New instance" link (no production
+  // instance yet) is still on screen, and the click below could find it as it hides.
+  await expect(page.getByRole("heading", { level: 1, name: "Instances" })).toBeVisible();
   await page.getByRole("link", { name: "New instance" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
   await newInstanceHydrated(page);
