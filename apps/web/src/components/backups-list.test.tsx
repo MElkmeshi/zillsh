@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks(); // offsetTop
 });
 
 const label = "Dec 8, 2026, 10:00 AM UTC";
@@ -34,7 +35,7 @@ const backup = (overrides: Partial<BackupRow> = {}): BackupRow => ({
   files: "2 KB",
   ...overrides,
 });
-const instance = { id: "k3x9m2pa", hostname: "main-acme.zill.test" };
+const instance = { id: "k3x9m2pa", hostname: "main-acme.zill.test", serverId: "s1", serverName: "web-1" };
 
 function list(rights: { canDownload: boolean; canRestore: boolean }, rows = [backup()]) {
   render(
@@ -143,4 +144,105 @@ test("Restore waits for the instance's host name, then restores into it", async 
     body: { instanceId: "k3x9m2pa", confirm: "main-acme.zill.test" },
   });
   await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+});
+
+// The end of a backup its storage refused (the owner's, v0.13.0), after the tasks before it.
+const refused = [
+  ...Array.from({ length: 30 }, (_, step) => `TASK [backup : Step ${step}] ****\nok: [server]\n`),
+  "TASK [backup : Report a storage that cannot be reached] ****",
+  "[ERROR]: Task failed: Action failed: Could not reach SFTP storage zillsh-backup@host.docker.internal:22: NewFs: couldn't connect SSH",
+  'fatal: [server]: FAILED! => {"changed": false, "msg": "Could not reach SFTP storage zillsh-backup@host.docker.internal:22"}',
+  "",
+  "PLAY RECAP ****",
+  "server : ok=13 changed=5 unreachable=0 failed=1",
+  "",
+  "Zillsh: this backup goes over SFTP to the folder on server localhost, at host.docker.internal port 22.",
+  "",
+].join("\n");
+
+/** The API's answer for run r1, from `offset` on. */
+const runAnswer = (status: "running" | "success" | "failed", log: string, offset = 0) => ({
+  data: {
+    id: "r1",
+    playbook: "instance_backup",
+    status,
+    createdAt: "2026-12-08T10:00:00Z",
+    startedAt: "2026-12-08T10:00:01Z",
+    finishedAt: status === "running" ? null : "2026-12-08T10:00:07Z",
+    log: log.slice(offset),
+    logLength: log.length,
+  },
+  response: { ok: true, status: 200 },
+});
+const logTitle = `Log of the backup of ${label}`;
+const failed = backup({ status: "failed", databaseBytes: null, filestoreBytes: null, database: "–", files: "–" });
+
+test("a failed backup's row opens its run's log, from the instance's server, at the error", async () => {
+  get.mockResolvedValue(runAnswer("failed", refused));
+  // Where the failed task's line sits in the panel: jsdom lays nothing out.
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-log-start") ? 1600 : 0;
+  });
+  list({ canDownload: false, canRestore: false }, [failed]);
+
+  // Anywhere on the row, for everyone: developers too.
+  await act(async () => fireEvent.click(screen.getByRole("cell", { name: "Backups" })));
+  const dialog = await screen.findByRole("dialog", { name: logTitle });
+  expect(get).toHaveBeenCalledWith("/teams/{teamId}/servers/{serverId}/runs/{runId}", {
+    params: { path: { teamId: "t1", serverId: "s1", runId: "r1" }, query: { logOffset: 0 } },
+  });
+  const panel = dialog.querySelector("pre")!;
+  await vi.waitFor(() => expect(panel.textContent).toContain("Could not reach SFTP storage"));
+  expect(dialog.textContent).toContain("Failed");
+  expect(dialog.textContent).toContain("Manual backup to Backups, run on web-1.");
+
+  // It opens with the failed task's line at its top, its error under it, not the log's top.
+  const start = panel.querySelector("[data-log-start]")!;
+  expect(start.textContent!.split("\n")[0]).toBe("TASK [backup : Report a storage that cannot be reached] ****");
+  expect(panel.textContent).toBe(refused);
+  expect(panel.scrollTop).toBe(1600);
+});
+
+test("a running backup's log follows its run live, to its end", async () => {
+  const head = "TASK [backup : Back up the database] ****\n";
+  get
+    .mockResolvedValueOnce(runAnswer("running", head))
+    .mockImplementation(async () => runAnswer("success", `${head}changed: [server]\nPLAY RECAP ****\n`, head.length));
+  list({ canDownload: true, canRestore: true }, [backup({ status: "running" })]);
+
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: logTitle })));
+  const dialog = await screen.findByRole("dialog", { name: logTitle });
+  await vi.waitFor(() => expect(dialog.textContent).toContain("Backing up"));
+  expect(dialog.querySelector("pre")!.textContent).toBe(head);
+  // A second later, the rest, asked for from where the log stopped.
+  await vi.waitFor(() => expect(dialog.textContent).toContain("Succeeded"), { timeout: 3_000 });
+  expect(dialog.querySelector("pre")!.textContent).toBe(`${head}changed: [server]\nPLAY RECAP ****\n`);
+  expect(get).toHaveBeenLastCalledWith("/teams/{teamId}/servers/{serverId}/runs/{runId}", {
+    params: { path: { teamId: "t1", serverId: "s1", runId: "r1" }, query: { logOffset: head.length } },
+  });
+  expect(dialog.querySelector("[data-log-start]")).toBeNull();
+});
+
+test("a backup without a run offers no log", async () => {
+  list({ canDownload: true, canRestore: true }, [failed, backup({ id: "b2", runId: null, status: "failed", label: "later" })]);
+  expect(screen.getByRole("button", { name: logTitle })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Log of the backup of later" })).toBeNull();
+  await act(async () => fireEvent.click(screen.getByRole("cell", { name: "later" })));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(get).not.toHaveBeenCalled();
+});
+
+test("the log opens from the keyboard, and closing it gives focus back to its row", async () => {
+  get.mockResolvedValue(runAnswer("failed", refused));
+  list({ canDownload: true, canRestore: true }, [failed]);
+  const open = screen.getByRole("button", { name: logTitle });
+  open.focus();
+  // Enter or Space on a button clicks it.
+  await act(async () => fireEvent.click(open));
+  const dialog = await screen.findByRole("dialog", { name: logTitle });
+  await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+
+  await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await vi.waitFor(() => expect(document.activeElement).toBe(open));
 });

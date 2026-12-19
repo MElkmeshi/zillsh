@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { creationError, runFailure } from "./run-failure";
+import { creationError, failureStart, runFailure } from "./run-failure";
 
 test("the failed task's name and the first line of its message", () => {
   const log = [
@@ -80,4 +80,54 @@ test("a failed creation at a provider: its last Zillsh line, without the prefix,
   expect(creationError(log)).toBe(
     "Creating the machine failed: Hetzner has no cax21 left in hel1 for now: try another size or region",
   );
+});
+
+// The end of a backup to a server folder that its server can't reach (the owner, v0.13.0).
+const refusedBackup = [
+  "TASK [backup : Check the backup storage can be reached] ************************",
+  "ok: [server]",
+  "",
+  "TASK [backup : Report a storage that cannot be reached] ************************",
+  "[ERROR]: Task failed: Action failed: Could not reach SFTP storage zillsh-backup@host.docker.internal:22: NewFs: couldn't connect SSH",
+  "Origin: /opt/zill/ansible/roles/backup/tasks/backup.yml:26:7",
+  "",
+  'fatal: [server]: FAILED! => {"changed": false, "msg": "Could not reach SFTP storage zillsh-backup@host.docker.internal:22: NewFs: couldn\'t connect SSH"}',
+  "",
+  "TASK [backup : Remove the storage credentials] *********************************",
+  "changed: [server]",
+  "",
+  "PLAY RECAP *********************************************************************",
+  "server                     : ok=13   changed=5    unreachable=0    failed=1    skipped=2    rescued=0    ignored=0",
+  "",
+  "Zillsh: this backup goes over SFTP to the folder on server localhost, at host.docker.internal port 22.",
+  "",
+].join("\n");
+
+test("a failed run's log starts its failure at the failed task's line, before its error, PLAY RECAP and Zillsh's hint", () => {
+  const start = failureStart(refusedBackup)!;
+  expect(refusedBackup.slice(start).split("\n")[0]).toBe(
+    "TASK [backup : Report a storage that cannot be reached] ************************",
+  );
+  // The step and error the banner shows are still Zillsh's hint, the log's last word.
+  expect(runFailure(refusedBackup).step).toBeNull();
+});
+
+test("an ignored failure is passed over; a fatal with no task before it, or only Zillsh's lines, start there", () => {
+  const ignoredThenFailed = [
+    "TASK [Probe] ****",
+    'fatal: [h]: FAILED! => {"changed": false, "msg": "probe failed"}',
+    "...ignoring",
+    "TASK [odoo_instance : Start Odoo] ****",
+    'fatal: [h]: FAILED! => {"changed": false, "msg": "Status code was -1"}',
+    "PLAY RECAP ****",
+  ].join("\n");
+  expect(ignoredThenFailed.slice(failureStart(ignoredThenFailed)).split("\n")[0]).toBe("TASK [odoo_instance : Start Odoo] ****");
+
+  const bare = 'PLAY [x] ****\nfatal: [h]: UNREACHABLE! => {"msg": "no route"}\n';
+  expect(failureStart(bare)).toBe("PLAY [x] ****\n".length);
+
+  const stopped = "Zillsh: creating the machine.\nZillsh: creating the machine failed: no cax21 left\n";
+  expect(stopped.slice(failureStart(stopped))).toBe("Zillsh: creating the machine failed: no cax21 left\n");
+
+  expect(failureStart("PLAY [x] ****\nok: [h]\n")).toBeUndefined();
 });

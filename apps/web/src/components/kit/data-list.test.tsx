@@ -51,6 +51,44 @@ test("DataList links each row to its record and puts its actions in a ⋯ at the
   expect(push).not.toHaveBeenCalled();
 });
 
+test("a row that opens in place: its first cell is a button, a click on the row opens it and focuses that button; a row without one is plain", async () => {
+  const open = vi.fn();
+  const remove = vi.fn();
+  render(
+    <DataList
+      columns={columns}
+      rows={rows}
+      rowKey={(row) => row.id}
+      rowLabel={(row) => row.name}
+      rowOpen={(row) => (row.id === "s1" ? { label: `Log of ${row.name}`, onOpen: () => open(row.id) } : undefined)}
+      rowMenu={(row) => [{ label: `Delete ${row.name}…`, destructive: true, onClick: remove }]}
+      empty="No servers yet."
+    />,
+  );
+
+  const button = screen.getByRole("button", { name: "Log of web-1" });
+  expect(button.textContent).toBe("web-1");
+  fireEvent.click(button);
+  expect(open).toHaveBeenCalledExactlyOnceWith("s1");
+
+  // Anywhere on the row: the button takes focus first, for the dialog to give it back.
+  open.mockClear();
+  fireEvent.click(screen.getByRole("cell", { name: "203.0.113.10" }));
+  expect(open).toHaveBeenCalledExactlyOnceWith("s1");
+  expect(document.activeElement).toBe(button);
+
+  // Not its "⋯", and not a row with nothing to open.
+  open.mockClear();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Actions for web-1" })));
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Delete web-1…" })));
+  expect(remove).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("cell", { name: "203.0.113.11" }));
+  expect(open).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: /^Log of web-2/ })).toBeNull();
+  expect(screen.getByRole("row", { name: /web-2/ }).className).not.toContain("cursor-pointer");
+  expect(push).not.toHaveBeenCalled();
+});
+
 test("DataList shows empty, loading and error states in its own area", () => {
   const { rerender } = render(<DataList columns={columns} rows={[]} empty="No servers yet." />);
   // Inside the list's own card, the page's primary list unless it says otherwise.

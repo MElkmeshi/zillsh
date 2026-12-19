@@ -12,8 +12,8 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 /**
  * An instance's Backups tab: a page of its backups, newest first, filtered by
- * status on the server, to download and restore by role. "Back up now" is in
- * the record's "⋯" menu.
+ * status on the server, each opening its log, to download and restore by role.
+ * "Back up now" is in the record's "⋯" menu.
  */
 export async function InstanceBackups({
   teamId,
@@ -42,7 +42,12 @@ export async function InstanceBackups({
   return (
     <BackupsList
       teamId={teamId}
-      instance={{ id: instance.id, hostname: instance.hostname }}
+      instance={{
+        id: instance.id,
+        hostname: instance.hostname,
+        serverId: instance.serverId,
+        serverName: instance.serverName,
+      }}
       backups={backups.map((backup) => ({
         ...backup,
         label: formatMoment(backup.createdAt),

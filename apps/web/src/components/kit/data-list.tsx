@@ -10,6 +10,9 @@ import { listCard } from "./surface";
 
 export type Column<T> = { header: string; cell(row: T): ReactNode; align?: "end" };
 
+/** A row that opens in place, a dialog rather than a page: its button's name, and what it does. */
+export type RowOpen = { label: string; onOpen(): void };
+
 /** A list's header cells and rows, for every list built as a table. */
 export const listHead = "h-10 border-b px-3 first:pl-4 last:pr-4 font-medium whitespace-nowrap";
 export const listCell = "h-11 border-b px-3 first:pl-4 last:pr-4 py-1.5 whitespace-nowrap";
@@ -19,6 +22,8 @@ export const listCell = "h-11 border-b px-3 first:pl-4 last:pr-4 py-1.5 whitespa
  * between them, then its pager when it is paginated. No cell wraps: each stays on
  * one line, so every row stays 44px. With `rowHref`, the first cell
  * links to the row's record and a click anywhere on the row opens it; with
+ * `rowOpen`, for a row whose detail is a dialog (a backup's log), the first
+ * cell is a button that opens it, and so is a click anywhere on the row; with
  * `rowMenu`, the row's own actions sit in a "⋯" at its end, shown on hover and on
  * keyboard focus. Empty, loading and error states are a centered block inside the
  * list. A wide list scrolls sideways inside itself, never the page.
@@ -38,6 +43,7 @@ export function DataList<T>({
   rowKey,
   rowLabel,
   rowHref,
+  rowOpen,
   rowMenu,
   empty,
   icon,
@@ -53,6 +59,8 @@ export function DataList<T>({
   rowLabel?(row: T): string;
   /** The row's record; a row without one (undefined) opens nothing. */
   rowHref?(row: T): string | undefined;
+  /** What the row opens in place, when it has no `rowHref`; a row without one (undefined) opens nothing. */
+  rowOpen?(row: T): RowOpen | undefined;
   rowMenu?(row: T): MenuItem[];
   empty: ReactNode;
   /** Above the empty state's words. */
@@ -94,6 +102,7 @@ export function DataList<T>({
           <tbody>
             {rows.map((row, index) => {
               const href = rowHref?.(row);
+              const open = href ? undefined : rowOpen?.(row);
               const cells = (
                 <>
                   {columns.map((column, columnIndex) => (
@@ -105,6 +114,17 @@ export function DataList<T>({
                         <Link href={href} className="font-medium text-foreground hover:underline">
                           {column.cell(row)}
                         </Link>
+                      ) : columnIndex === 0 && open ? (
+                        <button
+                          type="button"
+                          data-row-open
+                          aria-label={open.label}
+                          onClick={open.onOpen}
+                          // As the link of a row with rowHref, its keyboard focus the same green ring.
+                          className="cursor-pointer rounded-md font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        >
+                          {column.cell(row)}
+                        </button>
                       ) : (
                         column.cell(row)
                       )}
@@ -122,8 +142,8 @@ export function DataList<T>({
               );
               const key = rowKey?.(row) ?? String(index);
               const className = "transition-colors last:[&>td]:border-b-0 hover:bg-hover";
-              return href ? (
-                <ClickableRow key={key} href={href} className={className} data-row>
+              return href || open ? (
+                <ClickableRow key={key} href={href} onOpen={open?.onOpen} className={className} data-row>
                   {cells}
                 </ClickableRow>
               ) : (

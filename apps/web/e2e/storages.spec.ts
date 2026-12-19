@@ -4,12 +4,14 @@ import { instanceTab, onTestServer, sharedInstance } from "./helpers";
 // Runs in the "storages" project, after "backups" (T-094, decision 0011): e2e/backups.spec.ts
 // has added T-029's S3 store as "Backups", the team's first storage, so its default, and
 // backed shop up there. This spec adds a folder on shop's server, makes it the default and
-// back, has shop back up to it, then removes an empty storage and the folder with its
-// backups, while no other playbook runs on the test server. It leaves Backups alone, the
-// default, which shop follows again.
+// back, has shop back up to it, has a backup the folder refuses fail and reads its log
+// (T-116), then removes an empty storage and the folder with its backups, while no other
+// playbook runs on the test server. It leaves Backups alone, the default, which shop
+// follows again. With ZILL_E2E_SCREENSHOTS set, it photographs the failed backup's log.
 
 test.describe.configure({ mode: "serial" });
 
+const screenshots = process.env.ZILL_E2E_SCREENSHOTS;
 const folderPath = "/srv/zillsh-backups";
 const shop = () => sharedInstance("shop");
 const teamPath = () => shop().path.split("/").slice(0, 3).join("/");
@@ -132,6 +134,81 @@ test("shop picks the folder, and a backup lands there, which downloads through Z
   const tarball = await (await page.request.get(files!)).body();
   expect([tarball[0], tarball[1]]).toEqual([0x1f, 0x8b]); // gzip
   await links.getByRole("button", { name: "Close" }).click();
+});
+
+test("a backup the folder refuses fails, and its row opens its log, live, then at the error that says why", async ({
+  page,
+}) => {
+  test.setTimeout(15 * 60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${shop().path}/backups`);
+  const manual = page.getByRole("row").filter({ hasText: "Manual" });
+  await expect(manual.first()).toBeVisible();
+  const before = await manual.count();
+  const dialog = page.getByRole("dialog", { name: /^Log of the backup of / });
+  const log = dialog.locator("pre");
+  const reason = /Could not reach .+: zillsh-backup can't write to \/backups/;
+
+  // The SFTP user's folder goes away for a while, so the folder refuses the backup: as the
+  // owner's server couldn't reach its folder in v0.13.0, and a backup's tab said only "Failed".
+  onTestServer(`sudo mv ${folderPath}/backups ${folderPath}/backups.away`);
+  try {
+    await test.step("back up now, and open its log at once, while it runs", async () => {
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Back up now" }).click();
+      await expect(page.getByText("A backup of shop is queued.").filter({ visible: true })).toBeVisible();
+      await expect(manual).toHaveCount(before + 1);
+      await expect(manual.first()).toContainText("Folder");
+      // A click anywhere on the row.
+      await manual.first().getByRole("cell", { name: "Folder" }).click();
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText("Manual backup to Folder, run on");
+      // Followed to its end, without opening it again.
+      await expect(dialog.locator("[data-status]")).toHaveText("Failed", { timeout: 10 * 60_000 });
+      await expect(log).toContainText(reason);
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(manual.first()).toContainText("Failed");
+    });
+  } finally {
+    onTestServer(`sudo mv ${folderPath}/backups.away ${folderPath}/backups`);
+  }
+
+  await test.step("from the keyboard it opens at the failed task and its error, not the log's top; focus comes back", async () => {
+    const open = manual.first().getByRole("button", { name: /^Log of the backup of / });
+    await open.focus();
+    await page.keyboard.press("Enter");
+    await expect(log).toContainText(reason);
+    const start = log.locator("[data-log-start]");
+    await expect(start).toContainText(/^TASK \[backup : Report a storage that cannot be reached\]/);
+    // The failed task's line, and so the error under it, is inside the panel's view, scrolled to.
+    const view = await log.evaluate((panel) => {
+      const box = panel.getBoundingClientRect();
+      const at = panel.querySelector("[data-log-start]")!.getBoundingClientRect();
+      return { scrolled: panel.scrollTop, top: at.top - box.top, height: box.height };
+    });
+    expect(view.scrolled, "scrolled past the log's top").toBeGreaterThan(0);
+    expect(view.top).toBeGreaterThanOrEqual(0);
+    expect(view.top).toBeLessThan(view.height - 60);
+    await expect(log).toContainText("Zillsh: this backup goes over SFTP to the folder on server");
+
+    if (screenshots) {
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${scheme}\\b`));
+        await page.waitForTimeout(250); // colors change with a 150ms transition
+        await page.screenshot({
+          path: `test-results/${screenshots}/backup-log-failed-1440-${scheme}.png`,
+          animations: "disabled",
+        });
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+  });
 });
 
 test("an owner removes an empty storage at once, and the folder with its backups, once shop picks another", async ({
