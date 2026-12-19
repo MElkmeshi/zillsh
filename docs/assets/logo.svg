@@ -1,0 +1,5 @@
+<!-- Zillsh's mark, as apps/web/src/components/kit/zillsh-mark.tsx draws it: change both together. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26" width="104" height="104" role="img" aria-label="Zillsh">
+  <rect width="26" height="26" rx="7" fill="#13704c"/>
+  <path d="M8.5 8h9l-9 10h9" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter"/>
+</svg>

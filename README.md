@@ -1,55 +1,152 @@
-# Zillsh
+<p align="center">
+  <img src="docs/assets/logo.svg" width="88" height="88" alt="Zillsh">
+</p>
 
-**The open-source odoo.sh alternative.** Run Odoo on your own servers: create instances, attach your git repositories, push to deploy.
+<h1 align="center">Zillsh</h1>
+
+<p align="center">
+  <b>The open-source odoo.sh alternative.</b><br>
+  Run Odoo on your own servers: create an instance, attach your git repositories, push to deploy.
+</p>
+
+<p align="center">
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/github/v/tag/herawais/zillsh?sort=semver&label=release&color=13704c" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-13704c" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Odoo-16.0%20to%2019.0-714B67" alt="Odoo 16.0 to 19.0">
+  <img src="https://img.shields.io/badge/Ubuntu-24.04%20%7C%2026.04-E95420" alt="Ubuntu 24.04 and 26.04">
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#releases">Releases</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
+
+---
 
 From an Odoo developer, for Odoo developers and teams. MIT licensed.
 
+> [!NOTE]
 > **Status: early.** Everything below works and is tested end to end against disposable Ubuntu servers, but Zillsh hasn't run real production yet. Try it on a spare server, and [open an issue](https://github.com/herawais/zillsh/issues) for anything that breaks.
+
+## Quick start
+
+On a fresh Ubuntu 24.04 or 26.04 server, x86_64 or arm64:
+
+```sh
+curl -fsSL https://zill.sh/install.sh | sudo bash
+```
+
+The installer asks a few questions: with Docker or without, a domain for HTTPS, and whether this server may run Odoo instances too. Then it starts Zillsh and prints a one-time link that creates the first account.
+
+From there, in the dashboard:
+
+1. **Add a server:** this one, any Ubuntu server you reach over SSH, or a new one on Hetzner Cloud or DigitalOcean.
+2. **Create an instance:** pick the Odoo version, a name and a domain. It comes up with a ready database.
+3. **Attach your repositories** and turn on **Update on push**.
+
+Every question, flag and install mode is under [Install](#install).
 
 ## Why
 
 Zillsh started as my own tooling for deploying and managing Odoo instances across several clients, back when odoo.sh was the only real option. Hosted alternatives exist now, but none of them is open source. Zillsh is that tooling grown into a full product, for Odoo developers, agencies and companies who want a hosted-Odoo workflow on servers they control.
+
+- **Your servers, your data.** Any Ubuntu 24.04 or 26.04 machine, at any provider or in your own rack.
+- **Community or Enterprise.** Enterprise attaches with your own access. Zillsh never hosts its code.
+- **No agent and no containers on your servers.** Zillsh works over SSH, and Odoo runs natively under systemd.
+- **Open source,** under the MIT license.
 
 ## What it does
 
 **Instances**
 
 - Create an Odoo instance, 16.0 to 19.0, on any of your servers. It starts with a ready database, in the language and country you choose, with or without demo data, and shows its admin login once.
-- Give it a domain of its own, or let it take `<name>.<your base domain>`, with certificates from Let's Encrypt.
 - A **Production** switch: production instances send mail and are backed up daily, and the others catch their mail.
 - Copy one instance's database into another, neutralized. Staging is just another instance.
+- **Log in as…** lets owners and admins open an instance's Odoo as any of its users, through a link that works once. Each login is recorded.
+- Stop and Start, and removal that asks what to keep.
+
+**Domains and certificates**
+
+- An instance takes `<name>.<your base domain>`, or domains of its own, as many as it needs.
+- Each domain has a Let's Encrypt certificate, with its status and renewal, and a DNS check.
+- Domains behind Cloudflare's proxy get their certificates through Cloudflare's DNS.
 
 **Repositories and updates**
 
 - Attach as many git repositories as an instance needs. Drag them into order: that order is the addons path. Zillsh warns when a module is in more than one.
 - Private repositories over SSH, each with a deploy key of its own; public ones over HTTPS.
-- Enterprise attaches like any repository, with your own access to `odoo/enterprise`, and its branch follows the instance's version. Zillsh never hosts Enterprise code.
+- Enterprise attaches like any repository, with your own access to `odoo/enterprise`, and its branch follows the instance's version.
 - **Update on push** with a GitHub webhook, or **Update now**. You choose the module upgrades: none, a list, or all. Every update keeps its commits and its log.
 
 **Configuration**
 
 - Edit `odoo.conf` and `requirements.txt` as files. The lines Zillsh manages are locked. You see a side-by-side diff before you apply, and every applied version is kept, with one-click restore.
 
-**Operations**
+**Servers**
 
-- Scheduled backups to S3-compatible storage, with restore and download.
-- The live Odoo log, a web shell that runs as the instance's own Linux user, and a mail catcher.
-- CPU, memory and disk for each server and instance, with alerts in the dashboard, to Slack, or as signed JSON webhooks.
-- Teams with three roles: owner, admin and developer.
-- A compact dashboard that updates live, with a ⌘K command menu.
+- Add any Ubuntu 24.04 or 26.04 server over SSH. Zillsh sets it up, and checks its host key on every connection.
+- Create a server on Hetzner Cloud or DigitalOcean from the dashboard: pick a region and a size. It comes behind a firewall that lets in only SSH, HTTP and HTTPS.
+- On a single VPS, run Odoo on the machine Zillsh runs on.
+
+**Backups**
+
+- Scheduled backups, with restore and download.
+- Several storages per team: S3-compatible, SFTP, or a folder on one of your servers. Each instance backs up to the one it chooses.
+
+**Developer tools**
+
+- A web shell that runs as the instance's own Linux user.
+- A log viewer with search and levels, and every run's log, live.
+- A mail catcher for the instances that aren't production.
+- A Database tab with sizes and connection details.
+
+**Monitoring and alerts**
+
+- CPU, memory and disk for each server and instance.
+- Alerts in the dashboard, to Slack, or as signed JSON webhooks. Each destination chooses its events.
+
+**Teams and the dashboard**
+
+- Teams with three roles: owner, admin and developer, joined by invite link.
+- A compact dashboard that updates live, light or dark, with a ⌘K command menu.
+- Zillsh updates itself to a new release from the dashboard, and backs up its own database first.
 
 ## How it works
+
+```mermaid
+flowchart LR
+    team(["You and your team"]) -->|browser| web
+    git(["GitHub"]) -->|push webhook| web
+
+    subgraph cp["Zillsh control plane"]
+        web["Dashboard (Next.js)"] --> api["API (NestJS)"]
+        api --- pg[("PostgreSQL")]
+        api --- redis[("Redis queue")]
+    end
+
+    api ==>|"SSH and Ansible, no agent"| server
+
+    subgraph server["Each of your Ubuntu servers"]
+        nginx["Nginx and Let's Encrypt"] --> odoo1["Odoo instance: its own Linux user, systemd service and Python environment"]
+        nginx --> odoo2["Odoo instance"]
+        odoo1 --- db[("PostgreSQL")]
+        odoo2 --- db
+    end
+```
 
 - **The control plane:** a NestJS API and a Next.js dashboard, with PostgreSQL and a Redis queue. It runs in Docker, or natively as systemd services.
 - **Your servers:** plain Ubuntu 24.04 or 26.04 machines. Zillsh configures them over SSH with Ansible and installs no agent. A server's host key is recorded when it is added, and checked on every connection.
 - **Odoo runs natively, with no containers.** Each instance has its own Linux user, systemd service, Python environment, PostgreSQL database and Nginx site. The official Odoo source is shared per version on each server, read-only.
-- **Secrets** (SSH keys, deploy keys, storage credentials, webhook secrets) are encrypted at rest.
+- **Secrets** (SSH keys, deploy keys, storage credentials, API tokens, webhook secrets) are encrypted at rest.
 
 Details: [architecture overview](docs/architecture/overview.md) and [what a managed server looks like](docs/architecture/server-layout.md).
 
 ## Install
-
-On a fresh Ubuntu 24.04 or 26.04 server:
 
 ```sh
 curl -fsSL https://zill.sh/install.sh | sudo bash
@@ -57,7 +154,16 @@ curl -fsSL https://zill.sh/install.sh | sudo bash
 
 `zill.sh/install.sh` redirects to [`install.sh`](install.sh) on this repository's `main` branch. That one only finds the latest [release](#releases), the newest tag `vX.Y.Z`, and runs that release's own installer, so the installer and the code always match.
 
-It asks a few questions: with Docker or without, a domain for HTTPS, and whether this server may run Odoo instances too. Then it starts Zillsh and prints a one-time link that creates the first account. Odoo itself runs on the servers you add in the dashboard, which can include this one.
+Odoo itself runs on the servers you add in the dashboard, which can include this one.
+
+| | With Docker (the default) | Without Docker |
+|---|---|---|
+| **Zillsh runs as** | containers from `compose.prod.yml` | the systemd units `zillsh-api` and `zillsh-web` |
+| **A release's code** | prebuilt images for amd64 and arm64 | built on the server, which needs about 2 GB of memory |
+| **Settings and secrets** | `/opt/zillsh/.env` | `/etc/zillsh/zillsh.env` |
+| **HTTPS, with a domain** | Nginx with certbot, or Caddy | Nginx with certbot |
+
+The rest is reference. Open what you need.
 
 <details>
 <summary><b>The installer's questions and flags</b></summary>
@@ -197,6 +303,11 @@ The dashboard listens on `http://127.0.0.1:3000` and also serves the API under `
 
 A release is a git tag `vX.Y.Z` on `main`, with its notes in [CHANGELOG.md](CHANGELOG.md), and its prebuilt images on Docker Hub ([decision 0014](docs/decisions/0014-prebuilt-images.md)). While Zillsh is in 0.x, a release may break things, and its notes say so.
 
+To move an install to a newer release, run the installer again or ask from the dashboard: see **Updates** under [Install](#install).
+
+<details>
+<summary><b>Cutting a release, for maintainers</b></summary>
+
 To cut one, on an up-to-date `main` with a clean tree:
 
 1. Write what it brings under `## [Unreleased]` in `CHANGELOG.md`, and commit that.
@@ -213,9 +324,11 @@ The pushed tag starts the GitHub Actions workflow [`release-images.yml`](.github
 
 Releases up to v0.10.0 have no images: their installer builds, as it always did. So does a later release's while its images are missing.
 
+</details>
+
 ## Roadmap
 
-Next up: several domains per instance with certificate status and a DNS check, a Database tab and logging in to Odoo as any user, a searchable log viewer, and a choice of backup storage per instance. See the [roadmap](docs/roadmap.md) for the plan and the known gaps.
+Planned or under discussion: DNS records created for you, more cloud providers, a log for each backup, Debian servers, and a Kubernetes option. See the [roadmap](docs/roadmap.md) for the plan and the known gaps.
 
 ## Contributing
 
@@ -230,9 +343,11 @@ docker compose -f compose.dev.yml up -d api web testserver
 The dashboard is then at `http://localhost:3000`, and `testserver`, a disposable Ubuntu container with systemd and SSH, stands in for a server to manage.
 
 - [AGENTS.md](AGENTS.md): how the repository is organised, and the rules every contributor follows, human or AI
+- [docs/architecture/](docs/architecture/overview.md): the components, the terms and what a managed server looks like
+- [docs/api/](docs/api/README.md): the API
 - [docs/tasks/](docs/tasks/README.md): the backlog
 - [docs/decisions/](docs/decisions/README.md): what has been decided, and what is still open
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Zillsh is an independent project, not affiliated with Odoo S.A.
