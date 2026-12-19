@@ -6,6 +6,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-19
+
 ### Changed
 
 - **Zillsh's images on Docker Hub are `herawais/zillsh-api` and `herawais/zillsh-web`,** in place of `zillsh/api` and `zillsh/web`, which no release published. `ZILL_REGISTRY`'s default is now `docker.io/herawais`. An install that set `ZILL_REGISTRY` to a registry of its own finds the images there as `zillsh-api` and `zillsh-web`.
