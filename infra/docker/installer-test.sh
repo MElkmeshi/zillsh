@@ -388,14 +388,14 @@ case9() { # static checks
   check 'compose.prod.yml is valid with the caddy profile' \
     env POSTGRES_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x ZILL_DOMAIN=zill.test \
     docker compose -f compose.prod.yml --profile caddy config -q
-  expect "compose.prod.yml's images: docker.io/zillsh's, tagged ZILL_IMAGE_TAG" \
-    'docker.io/zillsh/api:0.11.0 docker.io/zillsh/web:0.11.0' "$(prod_images 0.11.0)"
+  expect "compose.prod.yml's images: docker.io/herawais's, tagged ZILL_IMAGE_TAG" \
+    'docker.io/herawais/zillsh-api:0.11.0 docker.io/herawais/zillsh-web:0.11.0' "$(prod_images 0.11.0)"
   check 'actionlint 1.7.12 passes on the release workflow' \
     docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12
 }
 prod_images() { # TAG: the API's and the dashboard's images in compose.prod.yml
   env POSTGRES_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x ZILL_IMAGE_TAG="$1" \
-    docker compose -f compose.prod.yml config --images api web | grep -E '/(api|web):' | sort | paste -sd ' ' -
+    docker compose -f compose.prod.yml config --images api web | grep -E '/zillsh-(api|web):' | sort | paste -sd ' ' -
 }
 
 case10() { # a private address: the public one from the lookup (T-055)
@@ -1164,7 +1164,7 @@ about_build() { matches_all "$(about "$1" || true)" "\"version\":\"$2\"" "\"comm
 case24() { # prebuilt images: a release with none in the registry builds them, and says
   # so; pushed there, as the release workflow would, a fresh install downloads them
   local log=$results/case24.log addr commit
-  local images='installer-registry:5000/zillsh/api:0.10.0 installer-registry:5000/zillsh/web:0.10.0'
+  local images='installer-registry:5000/zillsh/zillsh-api:0.10.0 installer-registry:5000/zillsh/zillsh-web:0.10.0'
   fresh warm
   use_registry empty
   code_args=(--repo /srv/zillsh.git)

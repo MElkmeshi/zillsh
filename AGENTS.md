@@ -156,7 +156,7 @@ The platform area owns everything at the root that no app owns: `package.json`, 
 
 - `compose.dev.yml` serves development. Postgres and Redis publish no host ports. App ports come from environment variables, so two checkouts can run at once.
 - `compose.prod.yml` installs the control plane. Containers run as non-root users. The API image contains Ansible, an SSH client, rclone and the playbooks.
-- **Prebuilt images** ([decision 0014](docs/decisions/0014-prebuilt-images.md)): a pushed tag `vX.Y.Z` runs `.github/workflows/release-images.yml`, which builds both images for amd64 and arm64 and pushes them to Docker Hub as `zillsh/api` and `zillsh/web`, tagged `X.Y.Z` and `latest`. `install.sh` pulls a release's, and builds them when that fails; any other code builds as `local`. Tests never use Docker Hub: the installer test has its own registry.
+- **Prebuilt images** ([decision 0014](docs/decisions/0014-prebuilt-images.md)): a pushed tag `vX.Y.Z` runs `.github/workflows/release-images.yml`, which builds both images for amd64 and arm64 and pushes them to Docker Hub as `herawais/zillsh-api` and `herawais/zillsh-web`, tagged `X.Y.Z` and `latest`. `install.sh` pulls a release's, and builds them when that fails; any other code builds as `local`. Tests never use Docker Hub: the installer test has its own registry.
 - `install.sh` installs the control plane on Ubuntu 24.04 or 26.04, in one of two modes, chosen once ([decision 0005](docs/decisions/0005-install-without-docker.md)):
   - `--mode docker`, the default, runs `compose.prod.yml`.
   - `--mode native` runs the systemd units `zillsh-api` and `zillsh-web` as the user `zillsh`, with the settings in `/etc/zillsh/zillsh.env`. Its tools are pinned in `install.sh` to Docker mode's versions.

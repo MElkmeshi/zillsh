@@ -965,7 +965,7 @@ pull_images() {
   images=$(ZILL_IMAGE_TAG=$image_tag compose config --images api web) || return 1
   while IFS= read -r image; do
     case $image in
-      */api:"$image_tag" | */web:"$image_tag")
+      */zillsh-api:"$image_tag" | */zillsh-web:"$image_tag")
         docker pull "$image" </dev/null || return 1
         pulled=$((pulled + 1))
         ;;

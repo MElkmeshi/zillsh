@@ -1,9 +1,10 @@
 # Zillsh's images for a release (decision 0014): a pushed tag vX.Y.Z builds the
 # API's and the dashboard's images for amd64 and arm64, arm64 under QEMU, and
-# pushes them to Docker Hub as zillsh/api and zillsh/web, tagged X.Y.Z and
+# pushes them to Docker Hub as herawais/zillsh-api and herawais/zillsh-web, tagged X.Y.Z and
 # latest. install.sh downloads them, and builds them itself when they aren't
-# there yet. The repository's secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN
-# log in: see "Releases" in README.md. Each action is pinned by its commit.
+# there yet. The secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN of the
+# repository's environment "prod" log in: see "Releases" in README.md. Each
+# action is pinned by its commit.
 name: Release images
 
 on:
@@ -16,6 +17,8 @@ permissions:
 jobs:
   images:
     runs-on: ubuntu-24.04
+    # The Docker Hub secrets are this environment's, not the repository's.
+    environment: prod
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +43,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: zillsh/api
+      - name: herawais/zillsh-api
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -48,10 +51,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: ZILL_COMMIT=${{ steps.release.outputs.commit }}
           tags: |
-            docker.io/zillsh/api:${{ steps.release.outputs.version }}
-            docker.io/zillsh/api:latest
+            docker.io/herawais/zillsh-api:${{ steps.release.outputs.version }}
+            docker.io/herawais/zillsh-api:latest
           push: true
-      - name: zillsh/web
+      - name: herawais/zillsh-web
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -59,6 +62,6 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: ZILL_COMMIT=${{ steps.release.outputs.commit }}
           tags: |
-            docker.io/zillsh/web:${{ steps.release.outputs.version }}
-            docker.io/zillsh/web:latest
+            docker.io/herawais/zillsh-web:${{ steps.release.outputs.version }}
+            docker.io/herawais/zillsh-web:latest
           push: true
