@@ -1,0 +1,56 @@
+# Builds Odoo's own backup zip from a full backup, <key>/odoo.zip in the same storage
+# (decision 0015, backup_export). odoo_zip.py streams it: the backup's files come from
+# the storage through pg_restore and the tar, and the zip goes back as it is written,
+# so the server's disk holds no copy. Only the storage credentials are written, in
+# memory, and removed at the end. No instance is needed.
+- name: Create a private folder for the storage credentials
+  ansible.builtin.import_tasks: secrets_folder.yml
+
+# rclone reads the credentials from a file: anything in a task's environment would be
+# on the command line Ansible runs on the server.
+- name: Build Odoo's zip in {{ backup_where }}
+  environment:
+    RCLONE_CONFIG: "{{ backup_secrets.path }}/rclone.conf"
+  vars:
+    backup_with_filestore: true # a zip holds the filestore: a database-only backup has none
+  block:
+    - name: Write the storage credentials
+      ansible.builtin.import_tasks: credentials.yml
+
+    - name: Find the backup
+      ansible.builtin.import_tasks: find.yml
+
+    # The manifest names the dumped database and its Postgres, from the dump's header.
+    - name: Build Odoo's zip (takes a while for a large backup) at {{ zill_backup_key ~ '/odoo.zip' }}
+      ansible.builtin.script:
+        cmd: >-
+          odoo_zip.py {{ backup_remote | quote }} {{ backup_dump.database | default('') | quote }}
+          {{ backup_dump.server | default('') | quote }}
+        executable: python3
+      register: backup_zip
+      changed_when: backup_zip.rc == 0
+      failed_when: false
+
+    # Its last line says why; a terminal may carry it on standard output.
+    - name: Report a zip that could not be built
+      when: backup_zip.rc != 0
+      ansible.builtin.fail:
+        msg: >-
+          {{ (backup_zip.stdout_lines | default([]) + backup_zip.stderr_lines | default([])) | select | last
+             | default('Could not build odoo.zip: odoo_zip.py ended with status ' ~ backup_zip.rc) }}
+
+    - name: Read the zip's size
+      ansible.builtin.command:
+        argv: "{{ backup_list }}"
+      register: backup_listing
+      changed_when: false
+
+    - name: Note the zip's size
+      ansible.builtin.set_fact:
+        backup_zip_bytes: "{{ (backup_listing.stdout | from_json | items2dict(key_name='Name', value_name='Size'))['odoo.zip'] }}"
+
+  always:
+    - name: Remove the storage credentials
+      ansible.builtin.file:
+        path: "{{ backup_secrets.path }}"
+        state: absent

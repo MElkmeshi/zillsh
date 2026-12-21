@@ -1,4 +1,5 @@
-# Deploys an Odoo instance with its attached repositories, or updates it.
+# Deploys an Odoo instance with its attached repositories, or updates it; a new one may
+# start from a backup.
 # Contract: docs/architecture/playbook-contract.md, section instance_deploy.
 - name: Deploy an Odoo instance
   hosts: target
@@ -38,11 +39,16 @@
             {{ zill_tls | default('') in ['none', 'letsencrypt'] }}
           zill_tls_email must be an email address when zill_tls is letsencrypt: >-
             {{ zill_tls | default('') != 'letsencrypt' or zill_tls_email | default('') is match('^[^@\s]+@[^@\s]+\.[^@\s]+$') }}
-          zill_database must be create, keep or copy: >-
-            {{ zill_database | default('') in ['create', 'keep', 'copy'] }}
+          zill_database must be create, keep, copy or restore: >-
+            {{ zill_database | default('') in ['create', 'keep', 'copy', 'restore'] }}
           zill_copy_from must be another instance's id when zill_database is copy: >-
             {{ zill_database | default('') != 'copy'
                or (zill_copy_from | default('') is match('^[a-z0-9]{8}\Z') and zill_copy_from != zill_instance_id | default('')) }}
+          zill_backup_key must be an object prefix such as acme/addons/k3x9m2pa/20261208T020000Z when zill_database is restore: >-
+            {{ zill_database | default('') != 'restore'
+               or zill_backup_key | default('') is match('^(?!(.*/)?[.]{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') }}
+          zill_backup_filestore, when given, must be true or false: >-
+            {{ zill_backup_filestore | default(true) is boolean }}
           zill_language must be an Odoo language code, such as en_US, when zill_database is create: >-
             {{ zill_database | default('') != 'create'
                or zill_language | default('') is match('^[a-z]{2,3}(_[A-Z0-9]{2,3})?(@[A-Za-z]+)?\Z') }}
@@ -84,6 +90,13 @@
       ansible.builtin.import_role:
         name: odoo_instance
         tasks_from: check_domains
+
+    # With restore: zill_storage_kind, s3 unless given, and that kind's variables.
+    - name: Check the storage of the backup to restore
+      when: zill_database == 'restore'
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: check_storage
 
   roles:
     - odoo_source

@@ -60,12 +60,16 @@ infra/ansible/
 │  │                     (tasks/configure.yml), domains (tasks/domains.yml, shared with the deploy, certificates through
 │  │                     Cloudflare's DNS in tasks/cloudflare.yml; tasks/domains_run.yml),
 │  │                     stop and start (tasks/stop_run.yml, tasks/start_run.yml, the site in tasks/site.yml, the page in
-│  │                     files/zillsh-stopped.html) and remove (tasks/remove.yml); the checks of the engine's lists and
-│  │                     texts, and each domain's result, in filter_plugins/odoo_instance.py
-│  └─ backup/            rclone (tasks/main.yml); back up and restore an instance (tasks/backup.yml, tasks/restore.yml),
-│                        to S3 or SFTP (the storage's checks in tasks/check_storage.yml, its credentials in
-│                        tasks/credentials.yml); a backup folder on the server (tasks/folder_present.yml,
-│                        tasks/folder_absent.yml, the folder's chain in filter_plugins/backup.py)
+│  │                     files/zillsh-stopped.html) and remove (tasks/remove.yml); the database a copy
+│  │                     (tasks/copy.yml) or a backup (tasks/from_backup.yml) gives, neutralized by tasks/neutralize.yml;
+│  │                     the checks of the engine's lists and texts, and each domain's result, in
+│  │                     filter_plugins/odoo_instance.py
+│  └─ backup/            rclone (tasks/main.yml); back up and restore an instance (tasks/backup.yml, tasks/restore.yml:
+│                        the backup found and checked in tasks/find.yml, unpacked in tasks/unpack.yml, dropped in
+│                        tasks/unpacked_absent.yml), to S3 or SFTP (the storage's checks in tasks/check_storage.yml, its
+│                        credentials in tasks/credentials.yml, in tasks/secrets_folder.yml's folder); Odoo's zip of a
+│                        backup (tasks/export.yml, built by files/odoo_zip.py); a backup folder on the server
+│                        (tasks/folder_present.yml, tasks/folder_absent.yml, the folder's chain in filter_plugins/backup.py)
 └─ tests/
    ├─ fixtures/sample_addons/   the test repository: one module, zill_sample
    ├─ sample-addons.sh          publishes it on the test server

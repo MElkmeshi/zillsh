@@ -1,0 +1,42 @@
+# Builds Odoo's own backup zip from a full backup, beside it in its backup storage:
+# S3-compatible, or SFTP. Contract: docs/architecture/playbook-contract.md, section
+# backup_export.
+- name: Build Odoo's backup zip
+  hosts: target
+  become: true
+  gather_facts: false
+
+  pre_tasks:
+    - name: Check the engine passed a result file
+      ansible.builtin.assert:
+        that: zill_result_file | default('') | length > 0
+        fail_msg: zill_result_file is required; the engine passes it in vars.json
+        quiet: true
+
+    - name: Check the export's variables
+      ansible.builtin.assert:
+        that: zill_backup_key | default('') is match('^(?!(.*/)?[.]{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$')
+        fail_msg: zill_backup_key must be an object prefix such as acme/addons/k3x9m2pa/20261208T020000Z
+        quiet: true
+
+    # zill_storage_kind, s3 unless given, and that kind's variables.
+    - name: Check the storage
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: check_storage
+
+  tasks:
+    - name: Build the zip
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: export
+
+  post_tasks:
+    - name: Write the result for the engine
+      ansible.builtin.copy:
+        dest: "{{ zill_result_file }}"
+        mode: "0600"
+        content: "{{ {'zip_bytes': backup_zip_bytes} | to_nice_json }}\n"
+      delegate_to: localhost
+      become: false
+      changed_when: false # reports to the engine; changes nothing on the server

@@ -2,7 +2,9 @@
 # database and filestore are first unpacked beside the instance's own while it keeps
 # running. Only then is the instance stopped, the two swapped in, and the instance
 # started, unless instance_stop stopped it: then it stays stopped. A failure before the
-# swap leaves the instance running on its own data.
+# swap leaves the instance running on its own data. A database-only backup
+# (zill_backup_filestore false) swaps in the database alone: the instance keeps its own
+# filestore.
 - name: Prepare the restore
   ansible.builtin.import_tasks: prepare.yml
 
@@ -22,140 +24,11 @@
     - name: Write the storage credentials
       ansible.builtin.import_tasks: credentials.yml
 
-    - name: Look for the backup in the storage
-      ansible.builtin.command:
-        argv: "{{ backup_list }}"
-      register: backup_listing
-      changed_when: false
-      failed_when: false
+    - name: Find the backup
+      ansible.builtin.import_tasks: find.yml
 
-    # Exit status 3: nothing is stored under the key.
-    - name: Report a storage that cannot be read
-      ansible.builtin.fail:
-        msg: >-
-          Could not read {{ backup_storage_name }}:
-          {{ backup_rclone_error if backup_storage_kind == 's3' else backup_sftp_problem }}
-      vars:
-        backup_rclone: "{{ backup_listing }}"
-        backup_sftp_access: read
-      when: backup_listing.rc not in [0, 3]
-
-    - name: Check the backup is complete
-      ansible.builtin.assert:
-        that: backup_missing | length == 0
-        fail_msg: >-
-          {{ ('Bucket ' ~ zill_s3_bucket) if backup_storage_kind == 's3' else backup_storage_name }}
-          has no {{ backup_missing | join(' or ') }}
-          under {{ zill_backup_key if backup_storage_kind == 's3' else backup_remote[5:] }}.
-        quiet: true
-      vars:
-        backup_missing: >-
-          {{ backup_files | difference((backup_listing.stdout | default('[]', true) | from_json) | map(attribute='Name')) }}
-
-    # A backup restores onto the same Postgres or a newer one only: pg_restore cannot
-    # read a newer pg_dump's archive, nor an older server take a newer one's SQL. So a
-    # restore onto an older Postgres stops here, before anything changes. The backup's
-    # Postgres is the newer of the server and the pg_dump its header names.
-    - name: Read the backup's Postgres version
-      ansible.builtin.script:
-        cmd: dump_versions.py {{ (backup_remote ~ '/database.dump') | quote }}
-        executable: python3
-      register: backup_dump_versions
-      changed_when: false
-
-    - name: Read this server's Postgres version
-      become: true
-      become_user: postgres
-      ansible.builtin.command:
-        argv: [psql, -tAc, SHOW server_version_num]
-      register: backup_server_version
-      changed_when: false
-
-    - name: Check this server's Postgres can restore the backup
-      ansible.builtin.assert:
-        that: backup_dump_major | int <= backup_server_major | int
-        fail_msg: >-
-          The backup comes from Postgres {{ backup_dump_major }}, and this server runs
-          Postgres {{ backup_server_major }}, which cannot restore it. Restore it onto a
-          server with Postgres {{ backup_dump_major }} or newer.
-        quiet: true
-      vars:
-        backup_dump_major: >-
-          {{ (backup_dump_versions.stdout | from_json).values() | select | map('regex_search', '^[0-9]+') | select
-             | map('int') | max | default(0, true) }}
-        backup_server_major: "{{ (backup_server_version.stdout | int) // 10000 }}"
-
-    # Owned by the instance's role, which alone may connect to it, as on deploy.
-    - name: Create a database for the backup
-      become: true
-      become_user: postgres
-      ansible.builtin.command:
-        argv:
-          - psql
-          - -v
-          - ON_ERROR_STOP=1
-          - -c
-          - DROP DATABASE IF EXISTS {{ backup_restore_database }} WITH (FORCE)
-          - -c
-          - DROP DATABASE IF EXISTS {{ backup_replaced_database }} WITH (FORCE)
-          - -c
-          - CREATE DATABASE {{ backup_restore_database }} OWNER {{ odoo_instance_database }} TEMPLATE template0 ENCODING 'UTF8'
-          - -c
-          - REVOKE ALL ON DATABASE {{ backup_restore_database }} FROM PUBLIC
-      changed_when: true
-
-    # As the instance's role, which can do nothing a backup asks beyond its own database.
-    - name: Restore the backup's database (takes a while for a large database)
-      ansible.builtin.shell:
-        cmd: |
-          set -o pipefail
-          rclone cat {{ (backup_remote ~ '/database.dump') | quote }} \
-            | runuser -u {{ odoo_instance_user }} -- pg_restore --no-owner --no-privileges --exit-on-error \
-                --dbname={{ backup_restore_database }}
-        executable: /bin/bash
-        chdir: /
-      changed_when: true
-
-    - name: Read the backup's Odoo version
-      become: true
-      become_user: "{{ odoo_instance_user }}"
-      ansible.builtin.command:
-        argv: [psql, "--dbname={{ backup_restore_database }}", -tAc, "SELECT latest_version FROM ir_module_module WHERE name = 'base'"]
-      register: backup_restored_base
-      changed_when: false
-
-    - name: Check the backup is of Odoo {{ backup_odoo_version }}
-      ansible.builtin.assert:
-        that: backup_restored_base.stdout.startswith(backup_odoo_version ~ '.')
-        fail_msg: >-
-          The backup holds a database of Odoo {{ backup_restored_base.stdout.split('.')[:2] | join('.') }};
-          this instance runs Odoo {{ backup_odoo_version }}.
-        quiet: true
-
-    - name: Remove filestores an earlier restore left behind
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop: ["{{ backup_restore_filestore }}", "{{ backup_replaced_filestore }}"]
-
-    - name: Create a folder for the backup's filestore
-      ansible.builtin.file:
-        path: "{{ backup_restore_filestore }}"
-        state: directory
-        owner: "{{ odoo_instance_user }}"
-        group: "{{ odoo_instance_user }}"
-        mode: "0750"
-
-    # As the instance user, so every file belongs to it and none lands outside its home.
-    - name: Restore the backup's filestore
-      ansible.builtin.shell:
-        cmd: |
-          set -o pipefail
-          rclone cat {{ (backup_remote ~ '/filestore.tar.gz') | quote }} \
-            | runuser -u {{ odoo_instance_user }} -- tar --extract --gzip --directory={{ backup_restore_filestore | quote }}
-        executable: /bin/bash
-        chdir: /
-      changed_when: true
+    - name: Unpack the backup beside the instance's own data
+      ansible.builtin.import_tasks: unpack.yml
 
     # instance_stop disables the unit: a stopped instance stays stopped after a restore.
     - name: Check whether the instance is stopped
@@ -194,11 +67,13 @@
           changed_when: true
 
         - name: Move the instance's filestore aside
+          when: backup_with_filestore
           ansible.builtin.command:
             argv: [mv, "{{ backup_filestore }}", "{{ backup_replaced_filestore }}"]
             removes: "{{ backup_filestore }}"
 
         - name: Put the backup's filestore in place
+          when: backup_with_filestore
           ansible.builtin.command:
             argv: [mv, "{{ backup_restore_filestore }}", "{{ backup_filestore }}"]
           changed_when: true
@@ -209,6 +84,11 @@
           ansible.builtin.systemd_service:
             name: "{{ odoo_instance_unit }}"
             state: started
+
+    - name: Keep the instance's own filestore
+      when: not backup_with_filestore
+      ansible.builtin.debug:
+        msg: The backup holds the database only, so instance {{ zill_instance_id }} keeps its own filestore.
 
     - name: Leave the stopped instance stopped
       when: backup_unit_enabled.stdout | trim == 'disabled'
@@ -249,23 +129,5 @@
         path: "{{ backup_secrets.path }}"
         state: absent
 
-    - name: Drop the database the restore no longer needs
-      become: true
-      become_user: postgres
-      ansible.builtin.command:
-        argv:
-          - psql
-          - -v
-          - ON_ERROR_STOP=1
-          - -c
-          - DROP DATABASE IF EXISTS {{ backup_restore_database }} WITH (FORCE)
-          - -c
-          - DROP DATABASE IF EXISTS {{ backup_replaced_database }} WITH (FORCE)
-      register: backup_drop
-      changed_when: backup_drop.stderr.count('does not exist') < 2
-
-    - name: Remove the filestore the restore no longer needs
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop: ["{{ backup_restore_filestore }}", "{{ backup_replaced_filestore }}"]
+    - name: Drop what the restore no longer needs
+      ansible.builtin.import_tasks: unpacked_absent.yml

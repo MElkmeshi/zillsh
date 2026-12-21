@@ -1,5 +1,6 @@
-# Backs up an instance's database and filestore to a backup storage: S3-compatible, or
-# SFTP. Contract: docs/architecture/playbook-contract.md, section instance_backup.
+# Backs up an instance's database, and its filestore unless told not to, to a backup
+# storage: S3-compatible, or SFTP. Contract: docs/architecture/playbook-contract.md,
+# section instance_backup.
 - name: Back up an Odoo instance
   hosts: target
   become: true
@@ -26,6 +27,8 @@
             {{ zill_instance_id | default('') is match('^[a-z0-9]{8}$') }}
           zill_backup_key must be an object prefix such as acme/addons/k3x9m2pa/20261208T020000Z: >-
             {{ zill_backup_key | default('') is match('^(?!(.*/)?[.]{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') }}
+          zill_backup_filestore, when given, must be true or false: >-
+            {{ zill_backup_filestore | default(true) is boolean }}
         instance_backup_problems: "{{ instance_backup_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
 
     # zill_storage_kind, s3 unless given, and that kind's variables.
@@ -49,7 +52,8 @@
       vars:
         instance_backup_result:
           database_bytes: "{{ backup_sizes['database.dump'] }}"
-          filestore_bytes: "{{ backup_sizes['filestore.tar.gz'] }}"
+          # null for a database-only backup.
+          filestore_bytes: "{{ backup_sizes['filestore.tar.gz'] if backup_with_filestore else none }}"
           odoo_version: "{{ backup_odoo_version }}"
       delegate_to: localhost
       become: false

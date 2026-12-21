@@ -1,0 +1,85 @@
+# The database step of a deploy with zill_database restore (decision 0015): a backup
+# becomes the instance's database and filestore. It is unpacked beside them as
+# instance_restore unpacks one, checked to be of the deploy's Odoo version, and
+# neutralized as a copy is unless the instance is production (zill_mail_catcher
+# false); only then is it put in place. A failure drops what was unpacked, so the
+# instance never has a half-made database. The instance is stopped.
+- name: Create a private folder for the storage credentials
+  ansible.builtin.import_role:
+    name: backup
+    tasks_from: secrets_folder
+
+# rclone reads the credentials from a file: anything in a task's environment would be
+# on the command line Ansible runs on the server.
+- name: Restore from {{ backup_where }}
+  environment:
+    RCLONE_CONFIG: "{{ backup_secrets.path }}/rclone.conf"
+  vars:
+    backup_odoo_version: "{{ zill_odoo_version }}" # unpack.yml checks the backup is of it
+  block:
+    - name: Write the storage credentials
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: credentials
+
+    # The storage and the backup were checked before anything changed (main.yml).
+    - name: Unpack the backup beside the instance's database
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: unpack
+
+    - name: Neutralize the backup's database, as a copy is
+      when: zill_mail_catcher
+      ansible.builtin.include_tasks: neutralize.yml
+      vars:
+        odoo_instance_neutralized_database: "{{ backup_restore_database }}"
+
+    - name: Keep the production database as backed up
+      when: not zill_mail_catcher
+      ansible.builtin.debug:
+        msg: Instance {{ zill_instance_id }} is production, so its database stays as backed up, not neutralized.
+
+    # Whatever database the instance had goes, as with create.
+    - name: Put the backup's database in place
+      become: true
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -v
+          - ON_ERROR_STOP=1
+          - -c
+          - DROP DATABASE IF EXISTS {{ odoo_instance_database }} WITH (FORCE)
+          - -c
+          - ALTER DATABASE {{ backup_restore_database }} RENAME TO {{ odoo_instance_database }}
+      changed_when: true
+
+    - name: Remove the files of the replaced database
+      ansible.builtin.file:
+        path: "{{ backup_filestore }}"
+        state: absent
+
+    - name: Put the backup's filestore in place
+      when: backup_with_filestore
+      ansible.builtin.command:
+        argv: [mv, "{{ backup_restore_filestore }}", "{{ backup_filestore }}"]
+      changed_when: true
+
+    - name: Start with an empty filestore
+      when: not backup_with_filestore
+      ansible.builtin.debug:
+        msg: >-
+          The backup holds the database only, so instance {{ zill_instance_id }} starts with an empty
+          filestore: its attachments are missing, and Odoo builds its CSS and JavaScript again.
+
+  # After a failure, the backup's database and filestore.
+  always:
+    - name: Remove the storage credentials
+      ansible.builtin.file:
+        path: "{{ backup_secrets.path }}"
+        state: absent
+
+    - name: Drop what the restore no longer needs
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: unpacked_absent
