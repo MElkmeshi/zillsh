@@ -420,6 +420,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/backups/{backupId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BackupsController_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/backups/{backupId}/instance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BackupsController_instance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/backups/{backupId}/files/{file}": {
         parameters: {
             query?: never;
@@ -1652,14 +1684,29 @@ export interface components {
             storageName: string;
             /** @enum {string} */
             kind: "scheduled" | "manual";
+            /** @description Its contents: true, the database and the filestore; false, the database only (decision 0015). Scheduled backups and final ones are always true */
+            filestore: boolean;
+            /**
+             * @description The instance's Odoo version, as recorded when the backup was queued. Null for some backups from before T-124
+             * @enum {string|null}
+             */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0" | null;
             /** @enum {string} */
             status: "queued" | "running" | "success" | "failed";
             /** Format: uuid */
             runId: string | null;
             databaseBytes: number | null;
+            /** @description Null until it succeeded, and always for a database-only one */
             filestoreBytes: number | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        BackUpDto: {
+            /**
+             * @description false: the database only, as Odoo's database manager backs up without the filestore. Restored into an instance, it keeps that instance's own filestore
+             * @default true
+             */
+            filestore: boolean;
         };
         RestoreDto: {
             /**
@@ -1675,14 +1722,70 @@ export interface components {
             runId: string;
         };
         DownloadDto: {
-            /** @description S3: a pre-signed URL. SFTP and server folders: the API's own path that streams the file, `/teams/…/backups/:backupId/files/database.dump`, to put after the API's base (the dashboard's `/api`) */
+            /** @description database.dump, pg_dump's custom format, which Odoo's database manager also restores. S3: a pre-signed URL. SFTP and server folders: the API's own path that streams the file, `/teams/…/backups/:backupId/files/database.dump`, to put after the API's base (the dashboard's `/api`) */
             database: string;
-            /** @description As database, for filestore.tar.gz */
-            filestore: string;
+            /** @description As database, for filestore.tar.gz. Null for a database-only backup */
+            filestore: string | null;
+            /** @description As database, for odoo.zip: Odoo's own backup (dump.sql, filestore/, manifest.json), which Odoo's database manager and odoo.sh restore. Null until POST …/export built it, and always for a database-only backup */
+            zip: string | null;
+            /** @description odoo.zip's size once built */
+            zipBytes: number | null;
+            /**
+             * Format: uuid
+             * @description The latest backup_export run: its log is GET /teams/:teamId/servers/:serverId/runs/:runId. Null before the first
+             */
+            zipRunId: string | null;
+            /**
+             * Format: uuid
+             * @description The server zipRunId runs on
+             */
+            zipServerId: string | null;
+            /** @description zipRunId is queued or running: odoo.zip is being built */
+            zipBuilding: boolean;
             /** @description S3: the links' lifetime, 900 seconds. Null for the API's paths, which take the session */
             expiresInSeconds: number | null;
             /** @description true: the links are the API's paths, streamed through it from an SFTP storage or a server folder */
             streamed: boolean;
+        };
+        ExportDto: {
+            /**
+             * Format: uuid
+             * @description The backup_export run: the one queued now, the one already queued or running, or, once built, the one that built it (null if that run is gone)
+             */
+            runId: string | null;
+            /** @description true: odoo.zip is built (200), and GET …/download links to it. false: it is being built (202) */
+            built: boolean;
+        };
+        BackupRepositoryDto: {
+            /** @example acme/addons */
+            name: string;
+            /** @example git@github.com:acme/addons.git */
+            url: string;
+            /** @enum {string} */
+            kind: "addons" | "enterprise";
+            /** @example main */
+            branch: string;
+            /** @description The full commit the backup's instance last deployed, which the new instance deploys; '' for the branch's head */
+            commit: string;
+            /** @description No repository of the team has this SSH URL any more, so no deploy key: it is left out. Attach it afterwards. An HTTPS one is never missing: it needs no key */
+            missing: boolean;
+        };
+        BackupInstanceDto: {
+            /** Format: uuid */
+            backupId: string;
+            /**
+             * @description Its Odoo version, which the new instance runs. Null only for an old backup whose instance is removed: POST /instances must then name one in odooVersion, which the run checks once the backup's database is unpacked
+             * @enum {string|null}
+             */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0" | null;
+            /** @description false: database only. The new instance starts with an empty filestore: attachments will be missing */
+            filestore: boolean;
+            /** @description false: a backup from before T-124, which recorded nothing. Its instance's version, repositories at their deployed commits and settings are taken as they are now, if it still exists; else nothing */
+            recorded: boolean;
+            /** @description Its repositories in addons path order, each at the recorded commit. The missing ones are left out */
+            repositories: components["schemas"]["BackupRepositoryDto"][];
+            /** @description It brings odoo.conf lines or a requirements.txt of its own, which the new instance gets */
+            settings: boolean;
         };
         S3DetailsDto: {
             endpoint: string;
@@ -2237,10 +2340,15 @@ export interface components {
              */
             serverId: string;
             /**
-             * @description Never changes
+             * @description Never changes. Required, except with backupId, whose Odoo version it is: one that names another is 400. A backup that says none (GET …/backups/:backupId/instance has odooVersion null) needs it
              * @enum {string}
              */
-            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
+            odooVersion?: "16.0" | "17.0" | "18.0" | "19.0";
+            /**
+             * Format: uuid
+             * @description Start from one of the team's successful backups instead of a new database (decision 0015): its database and filestore, its repositories at its commits, and its odoo.conf lines and requirements.txt. Not with language, country or demo (400): its users and data are the backup's, and no admin password is made. Neutralized, its mail caught, unless production
+             */
+            backupId?: string;
             /**
              * @description Its main domain, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have. Later, domains are managed under /domains
              * @example shop.example.com
@@ -2314,12 +2422,17 @@ export interface components {
              */
             upgrade: ("none" | "all") | string[];
             /**
-             * @description What it does to the database: create it (only base), keep it, or copy another instance's
+             * @description What it does to the database: create it (only base), keep it, copy another instance's, or restore a backup as a new instance's (decision 0015)
              * @enum {string}
              */
-            database: "create" | "keep" | "copy";
+            database: "create" | "keep" | "copy" | "restore";
             /** @description For a copy: the source instance */
             copyFromId: string | null;
+            /**
+             * Format: uuid
+             * @description For a restore: the backup it restores. Null once that backup is deleted
+             */
+            backupId: string | null;
             /** @description What it deploys, in addons path order: set when it starts, with the commits once it succeeds */
             repositories: components["schemas"]["UpdateRepositoryDto"][];
             /** @description Modules found in more than one repository */
@@ -2421,10 +2534,12 @@ export interface components {
         };
         CreatedInstanceDto: {
             instance: components["schemas"]["InstanceDetailDto"];
-            /** @description The queued update that creates its database */
+            /** @description The queued update that creates its database, or with backupId restores the backup (database `restore`) */
             update: components["schemas"]["UpdateDto"];
-            /** @description The password of the database's admin user. Shown only here, never stored */
-            adminPassword: string;
+            /** @description The password of the database's admin user. Shown only here, never stored. Null from a backup: its users and passwords are the backup's */
+            adminPassword: string | null;
+            /** @description From a backup: its repositories left out because no repository of the team has their SSH URL any more (`missing` true). Attach them afterwards. Empty otherwise */
+            missingRepositories: components["schemas"]["BackupRepositoryDto"][];
         };
         UpdateInstanceDto: {
             /** @description Owners only. Queues an update */
@@ -2728,12 +2843,17 @@ export interface components {
              */
             upgrade: ("none" | "all") | string[];
             /**
-             * @description What it does to the database: create it (only base), keep it, or copy another instance's
+             * @description What it does to the database: create it (only base), keep it, copy another instance's, or restore a backup as a new instance's (decision 0015)
              * @enum {string}
              */
-            database: "create" | "keep" | "copy";
+            database: "create" | "keep" | "copy" | "restore";
             /** @description For a copy: the source instance */
             copyFromId: string | null;
+            /**
+             * Format: uuid
+             * @description For a restore: the backup it restores. Null once that backup is deleted
+             */
+            backupId: string | null;
             /** @description What it deploys, in addons path order: set when it starts, with the commits once it succeeds */
             repositories: components["schemas"]["UpdateRepositoryDto"][];
             /** @description Modules found in more than one repository */
@@ -4458,7 +4578,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackUpDto"];
+            };
+        };
         responses: {
             /** @description The queued backup, to the storage the instance picked, else the default */
             202: {
@@ -4549,7 +4673,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description From its own storage. S3: pre-signed links, valid 15 minutes. SFTP and server folders: the API's paths that stream each file (`streamed`) */
+            /** @description From its own storage: its files, the zip once built, and the zip's latest run. S3: pre-signed links, valid 15 minutes. SFTP and server folders: the API's paths that stream each file (`streamed`) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4580,20 +4704,116 @@ export interface operations {
             };
         };
     };
-    BackupsController_file: {
+    BackupsController_export: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 backupId: string;
-                file: "database.dump" | "filestore.tar.gz";
                 teamId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description An SFTP or server folder backup's file, streamed from its storage through the API (Content-Disposition: attachment; filename="<name>-<UTC time>-<file>") */
+            /** @description Built already: nothing queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportDto"];
+                };
+            };
+            /** @description Odoo's zip is being built: the backup_export run queued now, or the one already queued or running. Its log is the server's run; GET …/download gives the link once it succeeded */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not finished, database only (no zip: download its .dump), its storage isn't ready, the team has no ready server to build it on, or that server waits for its bootstrap (`server_not_ready`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupsController_instance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a new instance from this backup would get (POST /instances with backupId): its Odoo version, its repositories with the missing ones marked, whether it brings settings, and its contents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupInstanceDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupsController_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupId: string;
+                file: "database.dump" | "filestore.tar.gz" | "odoo.zip";
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An SFTP or server folder backup's file, streamed from its storage through the API (Content-Disposition: attachment; filename="<name>-<UTC time>-<file>"). 404 for filestore.tar.gz of a database-only backup */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4613,7 +4833,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not finished, or on S3, whose links `…/download` gives */
+            /** @description Not finished, on S3, whose links `…/download` gives, or odoo.zip before it's built */
             409: {
                 headers: {
                     [name: string]: unknown;
