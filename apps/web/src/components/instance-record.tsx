@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { BackUpNowDialog } from "@/components/back-up-now-dialog";
 import { CopyDatabaseDialog } from "@/components/copy-database-dialog";
 import type { MenuItem } from "@/components/kit/actions-menu";
 import { usePageActions } from "@/components/kit/commands";
@@ -96,18 +97,17 @@ export function InstanceRecord({
   instance: Instance;
   /** Where and why its latest update failed, when it did. */
   failure?: RunFailure | null;
-  /** Where a final backup before a removal goes: its storage, else the team's default. */
+  /** Where its backups go, a final one before a removal too: its storage, else the team's default. */
   backupStorage?: FinalBackupStorage;
   children: ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const backUp = useApiCall();
   const restart = useApiCall();
   const start = useApiCall();
   // Shown on the tab it was raised on only, so it does not follow the user around.
   const [notice, setNoticeOn] = useState<{ text: string; on: string }>();
-  const [open, setOpen] = useState<"update" | "login" | "restart" | "stop" | "copy" | "remove" | null>(null);
+  const [open, setOpen] = useState<"update" | "login" | "backup" | "restart" | "stop" | "copy" | "remove" | null>(null);
   const dialog = (name: NonNullable<typeof open>) => ({
     open: open === name,
     onOpenChange: (next: boolean) => setOpen(next ? name : null),
@@ -123,18 +123,11 @@ export function InstanceRecord({
   const retry = useUpdateNow(teamId, instance);
   const failed = instance.latestUpdate?.status === "failed" ? instance.latestUpdate : null;
 
-  function startBackup() {
-    setNoticeOn(undefined);
-    backUp.run(
-      () =>
-        api.POST("/teams/{teamId}/instances/{instanceId}/backups", {
-          params: { path: { teamId, instanceId: instance.id } },
-        }),
-      () => {
-        setNoticeOn({ text: `A backup of ${instance.name} is queued.`, on: pathname });
-        router.refresh();
-      },
-    );
+  /** After Back up now…: says what was queued, on this tab. */
+  function backupQueued(backup: { filestore: boolean }) {
+    const what = backup.filestore ? "A backup" : "A database-only backup";
+    setNoticeOn({ text: `${what} of ${instance.name} is queued.`, on: pathname });
+    router.refresh();
   }
 
   const restartPath = { params: { path: { teamId, instanceId: instance.id } } };
@@ -191,7 +184,17 @@ export function InstanceRecord({
       ? [{ label: "Copy database from…", icon: Copy, onClick: () => setOpen("copy"), disabled: removing, ...whileStopped }]
       : []),
     ...(canBackUp(role)
-      ? [{ label: "Back up now", icon: DatabaseBackup, onClick: startBackup, disabled: backUp.pending || removing }]
+      ? [
+          {
+            label: "Back up now…",
+            icon: DatabaseBackup,
+            onClick: () => {
+              setNoticeOn(undefined);
+              setOpen("backup");
+            },
+            disabled: removing,
+          },
+        ]
       : []),
     ...(canRemoveInstance(role, instance.production)
       ? [
@@ -304,9 +307,9 @@ export function InstanceRecord({
           }
         />
       )}
-      {(retry.error ?? backUp.error ?? restart.error ?? start.error) && (
+      {(retry.error ?? restart.error ?? start.error) && (
         <Alert variant="destructive">
-          <AlertDescription>{retry.error ?? backUp.error ?? restart.error ?? start.error}</AlertDescription>
+          <AlertDescription>{retry.error ?? restart.error ?? start.error}</AlertDescription>
         </Alert>
       )}
       {notice?.on === pathname && (
@@ -341,6 +344,15 @@ export function InstanceRecord({
             router.refresh();
           }}
           {...dialog("stop")}
+        />
+      )}
+      {canBackUp(role) && (
+        <BackUpNowDialog
+          teamId={teamId}
+          instance={instance}
+          storage={backupStorage}
+          onQueued={backupQueued}
+          {...dialog("backup")}
         />
       )}
       {manage && !instance.production && <CopyDatabaseDialog teamId={teamId} instance={instance} {...dialog("copy")} />}
