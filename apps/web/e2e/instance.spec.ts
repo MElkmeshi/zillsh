@@ -130,7 +130,7 @@ test("an update's page keeps its address, under the History tab, and shows its c
   await expect(page.getByLabel("Update log").filter({ visible: true })).not.toBeEmpty();
 });
 
-test('the "⋯" menu lists Restart, Stop…, Copy database from… and Back up now, then Remove instance last, in red', async ({
+test('the "⋯" menu lists Restart, Stop…, Copy database from… and Back up now…, then Remove instance last, in red', async ({
   page,
 }) => {
   await page.goto(instancePath);
@@ -145,7 +145,7 @@ test('the "⋯" menu lists Restart, Stop…, Copy database from… and Back up n
     "Restart",
     "Stop…",
     "Copy database from…",
-    "Back up now",
+    "Back up now…",
     "Remove instance…",
   ]);
   const remove = menu.getByRole("menuitem", { name: "Remove instance…" });

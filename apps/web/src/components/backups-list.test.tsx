@@ -214,6 +214,8 @@ test("the zip is prepared first: Prepare starts its run, whose log opens, and it
   // Asked again: it is being prepared, with its run's log.
   await vi.waitFor(() => expect(dialog.textContent).toContain("Preparing"));
   expect(dialog.querySelector("[data-status]")!.textContent).toBe("Preparing");
+  // Focus moves from Prepare, gone, to its run's log.
+  await vi.waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "View log" })));
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "View log" })));
   const log = await screen.findByRole("dialog", { name: `Log of Odoo's zip of the backup of ${label}` });
   await vi.waitFor(() => expect(log.querySelector("pre")!.textContent).toContain("Write dump.sql"));

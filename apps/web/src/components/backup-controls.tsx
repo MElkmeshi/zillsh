@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { useLiveEvents } from "@/components/live/use-live-events";
@@ -78,6 +78,15 @@ function DownloadChoices({ teamId, backup }: { teamId: string; backup: BackupRef
   const [asked, setAsked] = useState(0);
   const [logOf, setLogOf] = useState<RunLogRef | null>(null);
   const prepare = useApiCall();
+  // After Prepare, focus goes to its run's View log, which takes Prepare's place at the left.
+  const logButton = useRef<HTMLButtonElement>(null);
+  const [focusLog, setFocusLog] = useState(false);
+
+  useEffect(() => {
+    if (!focusLog || !logButton.current) return;
+    logButton.current.focus();
+    setFocusLog(false);
+  }, [focusLog, links]);
 
   useEffect(() => {
     let stopped = false;
@@ -105,7 +114,10 @@ function DownloadChoices({ teamId, backup }: { teamId: string; backup: BackupRef
   function startPrepare() {
     prepare.run(
       () => api.POST("/teams/{teamId}/backups/{backupId}/export", { params: { path: { teamId, backupId: backup.id } } }),
-      () => setAsked((count) => count + 1),
+      () => {
+        setFocusLog(true);
+        setAsked((count) => count + 1);
+      },
     );
   }
 
@@ -123,39 +135,36 @@ function DownloadChoices({ teamId, backup }: { teamId: string; backup: BackupRef
   const viewLog = (current: Links) =>
     current.zipRunId &&
     current.zipServerId && (
-      <Button type="button" variant="ghost" onClick={() => openLog(current)}>
+      <Button ref={logButton} type="button" variant="ghost" onClick={() => openLog(current)}>
         View log
       </Button>
     );
 
-  /** The zip's action: its link once built, its run while it is built, else Prepare. */
+  /**
+   * The zip's action: its link once built, its run's status while it is built,
+   * else Prepare; its last run's log first, always in the same place, so focus
+   * comes back to it from the log even after the zip got ready meanwhile.
+   */
   function zipAction(current: Links) {
-    if (current.zip) {
-      return (
-        <a
-          href={downloadHref(current, current.zip)}
-          download
-          aria-label="Download Odoo backup (.zip)"
-          className={linkLook}
-        >
-          Download
-        </a>
-      );
-    }
-    if (current.zipBuilding) {
-      return (
-        <>
-          <StatusPill status={statusWords.zip.running} />
-          {viewLog(current)}
-        </>
-      );
-    }
     return (
       <>
         {viewLog(current)}
-        <Button type="button" variant="outline" disabled={!hydrated || prepare.pending} onClick={startPrepare}>
-          {prepare.pending ? "Preparing…" : current.zipRunId ? "Prepare again" : "Prepare"}
-        </Button>
+        {current.zip ? (
+          <a
+            href={downloadHref(current, current.zip)}
+            download
+            aria-label="Download Odoo backup (.zip)"
+            className={linkLook}
+          >
+            Download
+          </a>
+        ) : current.zipBuilding ? (
+          <StatusPill status={statusWords.zip.running} />
+        ) : (
+          <Button type="button" variant="outline" disabled={!hydrated || prepare.pending} onClick={startPrepare}>
+            {prepare.pending ? "Preparing…" : current.zipRunId ? "Prepare again" : "Prepare"}
+          </Button>
+        )}
       </>
     );
   }
@@ -247,7 +256,12 @@ function Choice({
       <div className="grid min-w-0 gap-1">
         <p className="font-medium">{title}</p>
         <p className="text-sm text-muted-foreground">{description}</p>
-        {state && <p className="text-sm text-muted-foreground">{state}</p>}
+        {/* Said as it changes: preparing, then ready or failed. */}
+        {state && (
+          <p aria-live="polite" className="text-sm text-muted-foreground">
+            {state}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
