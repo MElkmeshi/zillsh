@@ -18,6 +18,7 @@ const expected: Record<string, { tone: string; shape: string }> = {
   stopped: { tone: "neutral", shape: "stopped" },
   restoring: { tone: "warning", shape: "busy" },
   "backing up": { tone: "warning", shape: "busy" },
+  preparing: { tone: "warning", shape: "busy" },
   "in progress": { tone: "warning", shape: "busy" },
   applying: { tone: "warning", shape: "busy" },
   failed: { tone: "critical", shape: "failed" },

@@ -20,6 +20,7 @@ const databaseWords: Record<Update["database"], string> = {
   create: "Created by this update",
   keep: "Kept",
   copy: "Replaced by a copy",
+  restore: "Restored from a backup",
 };
 
 /**

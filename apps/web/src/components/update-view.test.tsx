@@ -21,6 +21,7 @@ const update = (fields: Partial<Update>): Update => ({
   upgrade: ["sale_custom", "stock_extra"],
   database: "keep",
   copyFromId: null,
+  backupId: null,
   repositories: [
     { id: "r1", name: "acme/addons", branch: "main", commit: "a1b2c3d4e5f6a7b8", commitMessage: "Add the sale report" },
     { id: "r2", name: "odoo/enterprise", branch: "17.0", commit: "0f9e8d7c6b5a4321", commitMessage: null },

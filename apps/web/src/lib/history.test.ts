@@ -34,6 +34,8 @@ const backup = (fields: Partial<Backup> = {}): Backup => ({
   storageId: "st1",
   storageName: "Backups",
   kind: "manual",
+  filestore: true,
+  odooVersion: "17.0",
   status: "success",
   runId: "r2",
   databaseBytes: 1024,
@@ -52,6 +54,7 @@ const update = item({
     upgrade: "none",
     database: "keep",
     copyFromId: null,
+    backupId: null,
     repositories: [{ id: "r1", name: "acme/addons", branch: "main", commit: "a1b2c3d4e5f6", commitMessage: "Add the sale report" }],
     duplicates: [],
     skippedUpgrades: [],
@@ -118,4 +121,17 @@ test("a restore names its backup, another instance's by name, and says so when i
   // Not a blank: the restore outlives its backup.
   expect(gone.detail.text).toBe("Its backup has been deleted since");
   expect(gone.run?.description).toBe("Restore of a backup deleted since, run on web-1.");
+});
+
+test("a database-only backup, and a restore of one, say so after their words (decision 0015)", () => {
+  const [made, restored] = historyRows(
+    [
+      item({ kind: "backup", id: "b2", runId: "r6", backup: backup({ id: "b2", filestore: false, filestoreBytes: null }) }),
+      item({ kind: "restore", id: "x4", runId: "r7", restoredBackup: backup({ id: "b2", filestore: false, filestoreBytes: null }) }),
+    ],
+    context,
+  );
+  expect(made.detail).toEqual({ text: "Manual backup to Backups", more: "Database only" });
+  expect(made.run?.description).toBe("Manual backup to Backups, database only, run on web-1.");
+  expect(restored.detail).toEqual({ text: "From the backup of Dec 8, 2026, 10:00 AM UTC, in Backups", more: "Database only" });
 });
