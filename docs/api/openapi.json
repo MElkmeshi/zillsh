@@ -1727,6 +1727,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackUpDto"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "The queued backup, to the storage the instance picked, else the default",
@@ -1845,7 +1855,7 @@
         ],
         "responses": {
           "200": {
-            "description": "From its own storage. S3: pre-signed links, valid 15 minutes. SFTP and server folders: the API's paths that stream each file (`streamed`)",
+            "description": "From its own storage: its files, the zip once built, and the zip's latest run. S3: pre-signed links, valid 15 minutes. SFTP and server folders: the API's paths that stream each file (`streamed`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1856,6 +1866,122 @@
           },
           "403": {
             "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "Not finished"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backups/{backupId}/export": {
+      "post": {
+        "operationId": "BackupsController_export",
+        "parameters": [
+          {
+            "name": "backupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Built already: nothing queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDto"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Odoo's zip is being built: the backup_export run queued now, or the one already queued or running. Its log is the server's run; GET …/download gives the link once it succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "Not finished, database only (no zip: download its .dump), its storage isn't ready, the team has no ready server to build it on, or that server waits for its bootstrap (`server_not_ready`)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backups/{backupId}/instance": {
+      "get": {
+        "operationId": "BackupsController_instance",
+        "parameters": [
+          {
+            "name": "backupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a new instance from this backup would get (POST /instances with backupId): its Odoo version, its repositories with the missing ones marked, whether it brings settings, and its contents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupInstanceDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
           },
           "404": {
             "description": "Not in your team"
@@ -1893,7 +2019,8 @@
             "schema": {
               "enum": [
                 "database.dump",
-                "filestore.tar.gz"
+                "filestore.tar.gz",
+                "odoo.zip"
               ],
               "type": "string"
             }
@@ -1910,7 +2037,7 @@
         ],
         "responses": {
           "200": {
-            "description": "An SFTP or server folder backup's file, streamed from its storage through the API (Content-Disposition: attachment; filename=\"<name>-<UTC time>-<file>\")"
+            "description": "An SFTP or server folder backup's file, streamed from its storage through the API (Content-Disposition: attachment; filename=\"<name>-<UTC time>-<file>\"). 404 for filestore.tar.gz of a database-only backup"
           },
           "403": {
             "description": ""
@@ -1919,7 +2046,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "Not finished, or on S3, whose links `…/download` gives"
+            "description": "Not finished, on S3, whose links `…/download` gives, or odoo.zip before it's built"
           },
           "503": {
             "description": "The storage could not be read; the message says why"
@@ -7467,6 +7594,21 @@
               "manual"
             ]
           },
+          "filestore": {
+            "type": "boolean",
+            "description": "Its contents: true, the database and the filestore; false, the database only (decision 0015). Scheduled backups and final ones are always true"
+          },
+          "odooVersion": {
+            "type": "string",
+            "enum": [
+              "16.0",
+              "17.0",
+              "18.0",
+              "19.0"
+            ],
+            "nullable": true,
+            "description": "The instance's Odoo version, as recorded when the backup was queued. Null for some backups from before T-124"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -7487,7 +7629,8 @@
           },
           "filestoreBytes": {
             "type": "number",
-            "nullable": true
+            "nullable": true,
+            "description": "Null until it succeeded, and always for a database-only one"
           },
           "createdAt": {
             "format": "date-time",
@@ -7502,12 +7645,24 @@
           "storageId",
           "storageName",
           "kind",
+          "filestore",
+          "odooVersion",
           "status",
           "runId",
           "databaseBytes",
           "filestoreBytes",
           "createdAt"
         ]
+      },
+      "BackUpDto": {
+        "type": "object",
+        "properties": {
+          "filestore": {
+            "type": "boolean",
+            "default": true,
+            "description": "false: the database only, as Odoo's database manager backs up without the filestore. Restored into an instance, it keeps that instance's own filestore"
+          }
+        }
       },
       "RestoreDto": {
         "type": "object",
@@ -7544,11 +7699,38 @@
         "properties": {
           "database": {
             "type": "string",
-            "description": "S3: a pre-signed URL. SFTP and server folders: the API's own path that streams the file, `/teams/…/backups/:backupId/files/database.dump`, to put after the API's base (the dashboard's `/api`)"
+            "description": "database.dump, pg_dump's custom format, which Odoo's database manager also restores. S3: a pre-signed URL. SFTP and server folders: the API's own path that streams the file, `/teams/…/backups/:backupId/files/database.dump`, to put after the API's base (the dashboard's `/api`)"
           },
           "filestore": {
             "type": "string",
-            "description": "As database, for filestore.tar.gz"
+            "nullable": true,
+            "description": "As database, for filestore.tar.gz. Null for a database-only backup"
+          },
+          "zip": {
+            "type": "string",
+            "nullable": true,
+            "description": "As database, for odoo.zip: Odoo's own backup (dump.sql, filestore/, manifest.json), which Odoo's database manager and odoo.sh restore. Null until POST …/export built it, and always for a database-only backup"
+          },
+          "zipBytes": {
+            "type": "number",
+            "nullable": true,
+            "description": "odoo.zip's size once built"
+          },
+          "zipRunId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The latest backup_export run: its log is GET /teams/:teamId/servers/:serverId/runs/:runId. Null before the first"
+          },
+          "zipServerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The server zipRunId runs on"
+          },
+          "zipBuilding": {
+            "type": "boolean",
+            "description": "zipRunId is queued or running: odoo.zip is being built"
           },
           "expiresInSeconds": {
             "type": "number",
@@ -7563,8 +7745,119 @@
         "required": [
           "database",
           "filestore",
+          "zip",
+          "zipBytes",
+          "zipRunId",
+          "zipServerId",
+          "zipBuilding",
           "expiresInSeconds",
           "streamed"
+        ]
+      },
+      "ExportDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The backup_export run: the one queued now, the one already queued or running, or, once built, the one that built it (null if that run is gone)"
+          },
+          "built": {
+            "type": "boolean",
+            "description": "true: odoo.zip is built (200), and GET …/download links to it. false: it is being built (202)"
+          }
+        },
+        "required": [
+          "runId",
+          "built"
+        ]
+      },
+      "BackupRepositoryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "acme/addons"
+          },
+          "url": {
+            "type": "string",
+            "example": "git@github.com:acme/addons.git"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "addons",
+              "enterprise"
+            ]
+          },
+          "branch": {
+            "type": "string",
+            "example": "main"
+          },
+          "commit": {
+            "type": "string",
+            "description": "The full commit the backup's instance last deployed, which the new instance deploys; '' for the branch's head"
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "No repository of the team has this SSH URL any more, so no deploy key: it is left out. Attach it afterwards. An HTTPS one is never missing: it needs no key"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "kind",
+          "branch",
+          "commit",
+          "missing"
+        ]
+      },
+      "BackupInstanceDto": {
+        "type": "object",
+        "properties": {
+          "backupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "odooVersion": {
+            "type": "string",
+            "enum": [
+              "16.0",
+              "17.0",
+              "18.0",
+              "19.0"
+            ],
+            "nullable": true,
+            "description": "Its Odoo version, which the new instance runs. Null only for an old backup whose instance is removed: POST /instances must then name one in odooVersion, which the run checks once the backup's database is unpacked"
+          },
+          "filestore": {
+            "type": "boolean",
+            "description": "false: database only. The new instance starts with an empty filestore: attachments will be missing"
+          },
+          "recorded": {
+            "type": "boolean",
+            "description": "false: a backup from before T-124, which recorded nothing. Its instance's version, repositories at their deployed commits and settings are taken as they are now, if it still exists; else nothing"
+          },
+          "repositories": {
+            "description": "Its repositories in addons path order, each at the recorded commit. The missing ones are left out",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupRepositoryDto"
+            }
+          },
+          "settings": {
+            "type": "boolean",
+            "description": "It brings odoo.conf lines or a requirements.txt of its own, which the new instance gets"
+          }
+        },
+        "required": [
+          "backupId",
+          "odooVersion",
+          "filestore",
+          "recorded",
+          "repositories",
+          "settings"
         ]
       },
       "S3DetailsDto": {
@@ -8926,7 +9219,12 @@
               "18.0",
               "19.0"
             ],
-            "description": "Never changes"
+            "description": "Never changes. Required, except with backupId, whose Odoo version it is: one that names another is 400. A backup that says none (GET …/backups/:backupId/instance has odooVersion null) needs it"
+          },
+          "backupId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Start from one of the team's successful backups instead of a new database (decision 0015): its database and filestore, its repositories at its commits, and its odoo.conf lines and requirements.txt. Not with language, country or demo (400): its users and data are the backup's, and no admin password is made. Neutralized, its mail caught, unless production"
           },
           "domain": {
             "type": "string",
@@ -8959,8 +9257,7 @@
         },
         "required": [
           "name",
-          "serverId",
-          "odooVersion"
+          "serverId"
         ]
       },
       "LoginLinksStateDto": {
@@ -9096,14 +9393,21 @@
             "enum": [
               "create",
               "keep",
-              "copy"
+              "copy",
+              "restore"
             ],
-            "description": "What it does to the database: create it (only base), keep it, or copy another instance's"
+            "description": "What it does to the database: create it (only base), keep it, copy another instance's, or restore a backup as a new instance's (decision 0015)"
           },
           "copyFromId": {
             "type": "string",
             "nullable": true,
             "description": "For a copy: the source instance"
+          },
+          "backupId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "For a restore: the backup it restores. Null once that backup is deleted"
           },
           "repositories": {
             "description": "What it deploys, in addons path order: set when it starts, with the commits once it succeeds",
@@ -9168,6 +9472,7 @@
           "upgrade",
           "database",
           "copyFromId",
+          "backupId",
           "repositories",
           "duplicates",
           "skippedUpgrades",
@@ -9383,7 +9688,7 @@
             "$ref": "#/components/schemas/InstanceDetailDto"
           },
           "update": {
-            "description": "The queued update that creates its database",
+            "description": "The queued update that creates its database, or with backupId restores the backup (database `restore`)",
             "allOf": [
               {
                 "$ref": "#/components/schemas/UpdateDto"
@@ -9392,13 +9697,22 @@
           },
           "adminPassword": {
             "type": "string",
-            "description": "The password of the database's admin user. Shown only here, never stored"
+            "nullable": true,
+            "description": "The password of the database's admin user. Shown only here, never stored. Null from a backup: its users and passwords are the backup's"
+          },
+          "missingRepositories": {
+            "description": "From a backup: its repositories left out because no repository of the team has their SSH URL any more (`missing` true). Attach them afterwards. Empty otherwise",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupRepositoryDto"
+            }
           }
         },
         "required": [
           "instance",
           "update",
-          "adminPassword"
+          "adminPassword",
+          "missingRepositories"
         ]
       },
       "UpdateInstanceDto": {
@@ -10115,14 +10429,21 @@
             "enum": [
               "create",
               "keep",
-              "copy"
+              "copy",
+              "restore"
             ],
-            "description": "What it does to the database: create it (only base), keep it, or copy another instance's"
+            "description": "What it does to the database: create it (only base), keep it, copy another instance's, or restore a backup as a new instance's (decision 0015)"
           },
           "copyFromId": {
             "type": "string",
             "nullable": true,
             "description": "For a copy: the source instance"
+          },
+          "backupId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "For a restore: the backup it restores. Null once that backup is deleted"
           },
           "repositories": {
             "description": "What it deploys, in addons path order: set when it starts, with the commits once it succeeds",
@@ -10195,6 +10516,7 @@
           "upgrade",
           "database",
           "copyFromId",
+          "backupId",
           "repositories",
           "duplicates",
           "skippedUpgrades",
