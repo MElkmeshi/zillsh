@@ -316,6 +316,7 @@ test("New instance from this backup…: shop's full backup becomes a new instanc
   await page.setViewportSize({ width: 1440, height: 900 });
   const shop = sharedInstance("shop");
   const name = "shop-restored";
+  instancePath ||= shop.path; // the first test sets it; run alone, this test finds it here
   const { serverName } = (await (await page.request.get(`/api${instancePath}`)).json()) as { serverName: string };
 
   await test.step("the backup's ⋯ opens New instance with it chosen, saying what it brings", async () => {
@@ -341,7 +342,12 @@ test("New instance from this backup…: shop's full backup becomes a new instanc
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await expect(page.getByRole("textbox", { name: "Domain", exact: true })).toHaveValue(`${name}.zill.test`);
     await page.getByRole("combobox", { name: "Server" }).selectOption({ label: serverName });
-    if (screenshots) await shoot(page, "new-instance-from-a-backup-1440", true);
+    if (screenshots) {
+      // As tall as the form, so its footer, sticky at the window's bottom, covers none of it.
+      await page.setViewportSize({ width: 1440, height: 1300 });
+      await shoot(page, "new-instance-from-a-backup-1440");
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
   });
 
   const id = await test.step("create it: no admin password, as its users are shop's; it reaches Running", async () => {
@@ -373,17 +379,14 @@ test("New instance from this backup…: shop's full backup becomes a new instanc
   });
 });
 
-/**
- * Photographs the page in light and dark, into test-results/<ZILL_E2E_SCREENSHOTS>/<name>-<scheme>.png;
- * the whole page, beyond the window, when `fullPage`.
- */
-async function shoot(page: Page, name: string, fullPage = false) {
-  await page.mouse.move(1439, 899); // no hover on what the shot shows
+/** Photographs the page in light and dark, into test-results/<ZILL_E2E_SCREENSHOTS>/<name>-<scheme>.png. */
+async function shoot(page: Page, name: string) {
+  await page.mouse.move(1439, (page.viewportSize()?.height ?? 900) - 1); // no hover on what the shot shows
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${scheme}\\b`));
     await page.waitForTimeout(250); // colors change with a 150ms transition
-    await page.screenshot({ path: `test-results/${screenshots}/${name}-${scheme}.png`, animations: "disabled", fullPage });
+    await page.screenshot({ path: `test-results/${screenshots}/${name}-${scheme}.png`, animations: "disabled" });
   }
   await page.emulateMedia({ colorScheme: "light" });
 }
