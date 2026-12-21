@@ -31,13 +31,16 @@
       changed_when: backup_zip.rc == 0
       failed_when: false
 
-    # Its last line says why; a terminal may carry it on standard output.
+    # The failing tool's lines, then odoo_zip.py's own, "Could not build odoo.zip: <why>".
     - name: Report a zip that could not be built
       when: backup_zip.rc != 0
       ansible.builtin.fail:
-        msg: >-
-          {{ (backup_zip.stdout_lines | default([]) + backup_zip.stderr_lines | default([])) | select | last
-             | default('Could not build odoo.zip: odoo_zip.py ended with status ' ~ backup_zip.rc) }}
+        msg: "{{ backup_zip_lines[-20:] if backup_zip_lines else ['Could not build odoo.zip: odoo_zip.py ended with status ' ~ backup_zip.rc] }}"
+      vars:
+        # Through a terminal, standard error comes on standard output, and ssh adds a line.
+        backup_zip_lines: >-
+          {{ (backup_zip.stdout_lines | default([]) + backup_zip.stderr_lines | default([])) | map('trim') | select
+             | reject('match', '^Shared connection to .* closed[.]$') | list }}
 
     - name: Read the zip's size
       ansible.builtin.command:

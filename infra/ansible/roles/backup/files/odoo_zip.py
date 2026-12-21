@@ -191,6 +191,7 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
     upload = start(["rclone", "rcat", backup + "/odoo.zip"], stdin=subprocess.PIPE)
+    zipped = None
     try:
         zipped = zipfile.ZipFile(upload.stdin, "w", zipfile.ZIP_DEFLATED, allowZip64=True)
         modules = add_dump(zipped, backup)
@@ -202,6 +203,8 @@ def main():
         if upload.wait() != 0:
             raise Failed("rclone could not store odoo.zip")
     except BaseException as error:
+        if zipped is not None:
+            zipped.fp = None  # no end of the zip, not even when Python cleans up
         # Stopped before its input ends, rclone completes no upload: S3 gets no object, and
         # what SFTP got is deleted.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
