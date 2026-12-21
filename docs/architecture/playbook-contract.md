@@ -554,7 +554,7 @@ What it does:
    - **`filestore/`:** the filestore's files, `filestore/3f/3f2a…`, plain files only.
 
    Deflated, with ZIP64, as Odoo's zip is. A zip already at `<key>/odoo.zip` is replaced.
-3. **A failure** while building deletes the incomplete `odoo.zip` and fails "Report a zip that could not be built" with `Could not build odoo.zip: <why>`, for example `pg_restore could not read database.dump`, after the failing tool's own lines in the log. A run killed outright may leave part of a zip there: the engine offers a zip only after a run that succeeded, and deletes `odoo.zip` with its backup.
+3. **A failure** while building deletes the incomplete `odoo.zip` and fails "Report a zip that could not be built". Its message is a list of lines, at most the last 20: the failing tool's own, then `Could not build odoo.zip: <why>`, for example `["pg_restore: error: input file does not appear to be a valid archive (too short?)", "Could not build odoo.zip: pg_restore could not read database.dump"]`. A run killed outright may leave part of a zip there: the engine offers a zip only after a run that succeeded, and deletes `odoo.zip` with its backup.
 
 Running it again builds the zip again: the same result.
 
