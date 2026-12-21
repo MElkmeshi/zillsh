@@ -6,6 +6,10 @@ odoo_instance_unit: "zill-odoo@{{ zill_instance_id }}"
 odoo_instance_vhost: "zill-{{ zill_instance_id }}.conf"
 odoo_instance_source: "/opt/zill/src/{{ zill_odoo_version }}/odoo"
 
+# The database neutralize.yml neutralizes: the instance's, after a copy; a backup's
+# unpacked beside it, before a deploy from a backup puts it in place.
+odoo_instance_neutralized_database: "{{ odoo_instance_database }}"
+
 # The Python of the instance's Odoo version, from odoo_deps (the playbook loads its defaults).
 odoo_instance_python: "{{ odoo_deps_python_versions[zill_odoo_version] }}"
 

@@ -110,8 +110,10 @@ Variables. Every one is required unless the table says otherwise; variables of t
 | `zill_hostname` | `acme.zill.test` | The instance's host name, lowercase |
 | `zill_tls` | `none` or `letsencrypt` | |
 | `zill_tls_email` | `ops@acme.test` | Required for `letsencrypt`; may be `""` otherwise |
-| `zill_database` | `create`, `keep` or `copy` | What happens to the database; see below |
+| `zill_database` | `create`, `keep`, `copy` or `restore` | What happens to the database; see below |
 | `zill_copy_from` | `p7r2c4zt` | With `copy`: the instance to copy, on the same server and the same Odoo version. Not needed otherwise |
+| `zill_backup_key`, `zill_storage_kind` and the storage's variables | | With `restore`: the backup to restore and the storage that holds it, as for [`instance_backup`](#instance_backup), S3 or SFTP. Secrets: `no_log`. Not needed otherwise |
+| `zill_backup_filestore` | `true` | Optional, `true` without it. With `restore`: `false` says the backup holds the database only, as [`instance_restore`](#instance_restore) takes it |
 | `zill_language` | `en_US` | With `create`: an Odoo language code (`fr_FR`, `es_419`, `sr@latin`). Not needed otherwise |
 | `zill_country` | `BE` or `""` | With `create`: an ISO 3166 alpha-2 code, either case, or `""` to leave the company's country empty. Not needed otherwise |
 | `zill_demo` | `false` | With `create`: `true` loads Odoo's demo data. Not needed otherwise |
@@ -143,13 +145,19 @@ The order of the list is the order of the Addons repositories in the addons path
 - **`create`** stops the instance, drops its database and the files of the dropped one, creates the database and installs only `base`, with demo data when `zill_demo` (Odoo 16.0 to 18.0 load it unless told `--without-demo=all`; 19.0 only with `--with-demo`). Like Odoo's own database manager, it loads `zill_language` with `base` (`--load-language`, except for `en_US`, which is always there) and makes it the `admin` user's language, sets the main company's country from `zill_country` and its currency to that country's, and sets the `admin` user's password from `zill_admin_password`. A language Odoo cannot load or a country it does not know fails the deploy, naming the code.
 - **`keep`** keeps the database and its data. A missing database fails the deploy before anything changes, with "Instance … has no database on this server to keep; deploy it with zill_database create": the api passes `create` only for an instance that never had a successful `create`, and `keep` on a missing database fails the update.
 - **`copy`** drops the database, copies in `zill_copy_from`'s database (owned by this instance's role) and filestore (renamed for this database), runs Odoo's `neutralize` on it, and gives it its own database secret and UUID. With `zill_mail_catcher`, the copy's mail goes to Mailpit; its copied mail servers stay disabled. The source keeps running and is only read. A source that does not exist, or runs another Odoo version, fails the deploy before anything changes.
+- **`restore`** makes a backup the instance's database and filestore, for a new instance from a backup ([decision 0015](../decisions/0015-backups-like-odoo.md)). Everything else is as for `create`; no language, country, demo data or admin password: the backup's users and passwords stay.
+  - **Before anything changes,** the storage, the backup's files and this server's Postgres are checked as `instance_restore` checks them, with its messages ("Report a storage that cannot be read", "Check the backup is complete", "Check this server's Postgres can restore the backup"). A full backup missing `filestore.tar.gz` fails as incomplete.
+  - **At the database step,** the backup is unpacked beside the instance's database and filestore, as `instance_restore` does (`zill_<id>_restore`, [server-layout.md](server-layout.md#backups)), and must be of `zill_odoo_version` ("Check the backup is of Odoo …"). With `zill_mail_catcher` (not production) it is neutralized as `copy` neutralizes: Odoo's `neutralize`, its mail to Mailpit, its own database secret and UUID. Without it (production) it stays as backed up. Only then does it replace whatever database and filestore the instance had.
+  - **A database-only backup** (`zill_backup_filestore: false`): the instance starts with an empty filestore, and Odoo's asset bundles are cleared (their `ir_attachment` rows, `res_model` `ir.ui.view` with a `/web/assets/` URL) so Odoo builds its CSS and JavaScript again. Other attachments are missing.
+  - **A failure** drops what was unpacked: the instance has its previous database, or none, never a half-made one. The storage credentials are removed at the end, success or failure.
+  - The engine passes `zill_upgrade: none`: modules are not upgraded, the backup's code being deployed at the backup's commits.
 - **None of them installs the repositories' modules.** Users install modules from Odoo's Apps.
 
 **`zill_upgrade`**, after the database step, while the instance is stopped: `none` upgrades nothing, so the update only restarts Odoo. `all` runs `-u all`. A list of module names (letters, digits and `_`, may be empty) runs `-u` on those that are installed (state `installed` or `to upgrade`); the others are skipped and reported in `skipped_upgrades`. Nothing is ever installed by an upgrade.
 
 What it does, in order:
 
-1. **Checks** every variable, then the `keep` database or the `copy` source, and fails before anything changes with a message that names each problem. Messages name variables, list positions, lines and keys, never a value. The old contract's `zill_repo_url`, `zill_repo_branch`, `zill_repo_commit`, `zill_deploy_key`, `zill_odoo_options` and `zill_python_packages` are refused by name, and `zill_database: fresh` as not one of the three modes, so an outdated caller fails at once instead of half-working.
+1. **Checks** every variable, then the `keep` database, the `copy` source or the `restore` backup, and fails before anything changes with a message that names each problem. Messages name variables, list positions, lines and keys, never a value. The old contract's `zill_repo_url`, `zill_repo_branch`, `zill_repo_commit`, `zill_deploy_key`, `zill_odoo_options` and `zill_python_packages` are refused by name, and `zill_database: fresh` as not one of the four modes, so an outdated caller fails at once instead of half-working.
 2. **Fetches every repository before anything else changes,** as the instance user: a new one is cloned (`--no-checkout`, its branch only), a checked-out one fetches its branch. Each uses its own key only, written beside the stored one for the fetch; the git host's key is accepted on first contact. A repository that cannot be read fails the run here, with "Could not read repository <url>: <git's error>" for each, or "Repository <url> has no commit <commit>". The running instance is untouched: stored keys and checkouts stay as they were, and checkouts this run started are removed. Only a first deploy leaves the instance's new user and home, and a first deploy of a version the shared Odoo source.
 3. **Checks out** each repository at its commit, discarding local changes to tracked files, with submodules; then stores each key at `.ssh/repo_<id>`, mode 0600. If a checkout fails (a submodule that cannot be fetched, say), every checkout goes back to its previous commit and the run fails with "Could not check out repository <url>: <git's error>".
 4. **Modules:** in each repository, every folder that holds a `__manifest__.py`, except folders inside modules, hidden folders and symbolic links. The addons path is each Addons repository's folders that directly hold modules, in the list's order, then the Enterprise repository's, then Odoo's own addons. A module in more than one repository loads from the first in that order and is reported in `duplicates`.
@@ -166,7 +174,7 @@ Result:
 |---|---|
 | `repositories` | One object per repository, in the order of `zill_repositories`, `[]` for none. Fields below |
 | `duplicates` | `[{"module": "sale_custom", "repositories": ["r4n8q2xd", "m2k7c9wa"]}]`: each module found in more than one repository, sorted by name, with the repositories' ids in addons path order. The first one's copy is the one Odoo loads. `[]` for none |
-| `database` | `"created"`, `"kept"` or `"copied"`: what the update did to the database |
+| `database` | `"created"`, `"kept"`, `"copied"` or `"restored"`: what the update did to the database |
 | `skipped_upgrades` | `["sale_extra"]`: the modules of a `zill_upgrade` list that are not installed, so not upgraded, in the list's order. `[]` for `none` and `all` |
 | `url` | `"http://acme.zill.test"`, or `https://` once the main domain, `zill_hostname`, has its certificate |
 | `odoo_conf_managed` | Zillsh's lines of `odoo.conf`, from `; Managed by Zillsh…` to the last line before the instance's own, joined by line feeds, without a final one, with the database manager password as `admin_passwd = ********`. When `zill_odoo_conf` sets `workers`, the `workers` line is left out, so these lines followed by `zill_odoo_conf` show each key once; the `odoo.conf` on the server still has the text's `workers` line in Zillsh's place. Otherwise it holds `workers = 0`. With the [login lines](#login-links), the same goes for `server_wide_modules`. Never holds a secret of the instance's own lines |
@@ -183,7 +191,7 @@ Each object of `repositories`:
 | `modules` | `["zill_sample"]`: the modules found in the repository, sorted |
 | `requirements` | `"tabulate==0.9.0"`: the repository's `requirements.txt` as text, its first 64 KB, without its final line break. `""` when it has none. Read as the instance user, so the text is the repository's to choose: show it as text, never as markup |
 
-A wrong deploy key fails at "Check every repository could be read", naming the repository's URL, before anything changes; the key never appears in the output. Neither does `zill_admin_password`, nor `zill_cloudflare_token`.
+A wrong deploy key fails at "Check every repository could be read", naming the repository's URL, before anything changes; the key never appears in the output. Neither does `zill_admin_password`, nor `zill_cloudflare_token`, nor a storage's secret.
 
 ### `instance_configure`
 
@@ -441,7 +449,7 @@ A removal that fails after keeping a part, and runs again, reports `null` for th
 
 ### `instance_backup`
 
-Copies an instance's database and filestore from its server straight to a backup storage, S3-compatible or SFTP, as "Backups" in [server-layout.md](server-layout.md) describes. The instance keeps running, or stays stopped.
+Copies an instance's database, and its filestore unless told not to, from its server straight to a backup storage, S3-compatible or SFTP, as "Backups" in [server-layout.md](server-layout.md) describes. The instance keeps running, or stays stopped.
 
 Variables, the same for `instance_restore`:
 
@@ -449,6 +457,7 @@ Variables, the same for `instance_restore`:
 |---|---|---|
 | `zill_instance_id` | `k3x9m2pa` | The instance to back up |
 | `zill_backup_key` | `zill/<team id>/addons/k3x9m2pa/20261208T020000Z` | The backup's object prefix: letters, digits, `.`, `_` and `-` in parts separated by `/`, no `/` at either end, no part `.` or `..` |
+| `zill_backup_filestore` | `true` | Optional, `true` without it, so a caller from before works unchanged. `false`: a **database-only backup**, as Odoo's database manager makes without the filestore ([decision 0015](../decisions/0015-backups-like-odoo.md)): `database.dump` alone. Anything but `true` or `false` fails the checks |
 | `zill_storage_kind` | `s3` or `sftp` | Optional, `s3` without it, so a caller from before SFTP works unchanged. Says which of the two sets of variables below names the storage; the other set isn't needed, and is ignored if passed |
 
 **S3-compatible storage,** `zill_storage_kind` `s3`:
@@ -482,7 +491,7 @@ Exactly one of `zill_sftp_key` and `zill_sftp_password` is given: the other is l
 What it does with them:
 
 - **`<key>/database.dump`:** the instance's database, by `pg_dump --format=custom` as the instance's role.
-- **`<key>/filestore.tar.gz`:** a gzip tar of the instance's filestore (`data/filestore/zill_<id>/`), its entries relative to that folder (`./3f/3f2a…`). An empty archive when the instance has no filestore yet.
+- **`<key>/filestore.tar.gz`:** a gzip tar of the instance's filestore (`data/filestore/zill_<id>/`), its entries relative to that folder (`./3f/3f2a…`). An empty archive when the instance has no filestore yet. Not written for a database-only backup.
 - **Streaming:** both go from `pg_dump` and `tar` straight to the storage; the server's disk never holds a copy. Each object may be up to about 312 GiB on S3.
 - **S3:** the storage is addressed path-style (`<endpoint>/<bucket>/<key>/…`), as the api does. The bucket is never created, and objects already at the key are overwritten.
 - **SFTP:** the two files are `<path>/<key>/database.dump` and `<path>/<key>/filestore.tar.gz`, the same names under the same key. The run first creates the folder `<path>/<key>`, with the folders above it, which also checks the host key, the login and that the path is writable before anything is dumped. Files already at the key are overwritten.
@@ -492,10 +501,10 @@ Result:
 | Field | Example |
 |---|---|
 | `database_bytes` | `2463918`: the size of `database.dump` in the storage |
-| `filestore_bytes` | `5120731`: the size of `filestore.tar.gz` in the storage |
+| `filestore_bytes` | `5120731`: the size of `filestore.tar.gz` in the storage. `null` for a database-only backup |
 | `odoo_version` | `"17.0"`: the instance's Odoo version. `instance_restore` accepts the backup only into an instance of the same version |
 
-The result is the same for both kinds.
+The result is the same for both kinds of storage.
 
 Wrong credentials, a wrong endpoint or an unreachable storage fail at "Report a storage that cannot be reached", before anything is dumped. For S3 the message is `Could not reach bucket <bucket> at <endpoint>: <the storage's error>`. For SFTP it is `Could not reach SFTP storage <user>@<host>:<port>: <why>`, the why in plain words:
 
@@ -512,11 +521,13 @@ Neither secret ever appears in the output. A backup that fails later may leave i
 
 Replaces an instance's database and filestore with a backup's, and starts it again, unless it is stopped. The instance may be another than the one backed up, if it runs the same Odoo version. Its configuration, repositories and venv stay. Its modules are not upgraded: after restoring a backup taken at other commits, deploy with `keep` and `zill_upgrade: all` to upgrade them.
 
-Variables: those of `instance_backup`, S3 or SFTP. `zill_instance_id` is the instance to restore into. The backup is read from the storage that holds it.
+Variables: those of `instance_backup`, S3 or SFTP. `zill_instance_id` is the instance to restore into. The backup is read from the storage that holds it. `zill_backup_filestore` says which kind of backup it is, as the engine recorded it, rather than the run guessing from what it finds: `false` for a database-only backup.
+
+**A database-only backup** replaces the database alone: **the instance keeps its own filestore** ([decision 0015](../decisions/0015-backups-like-odoo.md), point 3), and the log says so ("Keep the instance's own filestore"). Odoo's asset bundles are cleared in the restored database, as a deploy from a database-only backup clears them, since the files they name may not be in the instance's filestore: Odoo builds its CSS and JavaScript again. Everything else is as for a full backup.
 
 What it does:
 
-1. Checks both of the backup's objects are in the storage. If the storage cannot be read ("Report a storage that cannot be read") or an object is missing ("Check the backup is complete"), it fails here, before it changes anything.
+1. Checks the backup's objects are in the storage: both, or `database.dump` alone for a database-only backup. A full backup without `filestore.tar.gz` is incomplete. If the storage cannot be read ("Report a storage that cannot be read") or an object is missing ("Check the backup is complete"), it fails here, before it changes anything.
    - **For SFTP,** the first says `Could not read SFTP storage <user>@<host>:<port>: <why>`, the why as for a backup, with `<user> can't read <path>` when the path can't be read. The second says `SFTP storage <user>@<host>:<port> has no database.dump or filestore.tar.gz under <path>/<key>.`, naming what is missing. For S3, both messages are as before.
    - Then checks the server's Postgres can restore the backup: the same Postgres version as the backup's or a newer one, read from the header of `database.dump`. A backup from a newer Postgres, such as one taken on Ubuntu 26.04 (Postgres 18) restored onto 24.04 (Postgres 16), fails here too ("Check this server's Postgres can restore the backup"), with a message naming both versions.
 2. Unpacks the backup beside the instance's own database and filestore while the instance keeps running: `pg_restore` as the instance's role, `tar` as its user. The server needs free disk for a second copy of both.
@@ -527,6 +538,31 @@ What it does:
 Any failure before step 4 leaves the instance running on its own data, and removes what the restore unpacked.
 
 Result: `{}`.
+
+### `backup_export`
+
+Builds **Odoo's own backup zip** from a full backup, beside it in the same storage: `<key>/odoo.zip` ([decision 0015](../decisions/0015-backups-like-odoo.md), point 5). Odoo's database manager of the backup's version, and odoo.sh, restore it. It runs on any bootstrapped server that can reach the storage: it needs rclone, Postgres's `pg_restore` and Python, and no instance.
+
+Variables: `zill_backup_key`, `zill_storage_kind` and the storage's variables, as for [`instance_backup`](#instance_backup), S3 or SFTP. Secrets are `no_log`, and removed from the server at the end, success or failure.
+
+What it does:
+
+1. Checks the backup as `instance_restore` does, before anything is written, with its messages: the storage can be read, the backup holds `database.dump` and `filestore.tar.gz` (a database-only backup has no zip: it fails here as incomplete), and this server's Postgres is as new as the backup's ("Check this server's Postgres can restore the backup"), since its `pg_restore` reads the dump.
+2. **Builds the zip, streaming** (`roles/backup/files/odoo_zip.py`): `database.dump` and `filestore.tar.gz` come from the storage through `pg_restore` and the tar, and the zip goes back to the storage as it is written (`rclone rcat`). The server's disk holds none of them; its memory holds rclone's upload buffers (128 MiB for S3) and the rows of `ir_module_module`. The zip holds, in this order, as Odoo's `dump_db` writes them (16.0 to 19.0):
+   - **`dump.sql`:** the database as plain SQL without owners, what Odoo's `pg_dump --no-owner` writes: `pg_restore --no-owner` from `database.dump`, run as `nobody` (it connects to no database).
+   - **`manifest.json`:** the keys of Odoo's `dump_db_manifest`, indented by 4 as Odoo writes it: `odoo_dump` (`"1"`), `db_name` (the dumped database's name, from the dump's header: `zill_<id>`), `version` and `major_version` (`"17.0"`, from `base`'s version), `version_info` (`[17, 0, 0, "final", 0, ""]`, a stable release's), `pg_version` (`"16.0"`: Odoo's `"%d.%d"` of the server's version, which is `<major>.0` from Postgres 10 on, from the dump's header) and `modules` (each installed module's `latest_version`, read from `ir_module_module`'s rows as `dump.sql` streams by).
+   - **`filestore/`:** the filestore's files, `filestore/3f/3f2a…`, plain files only.
+
+   Deflated, with ZIP64, as Odoo's zip is. A zip already at `<key>/odoo.zip` is replaced.
+3. **A failure** while building deletes the incomplete `odoo.zip` and fails "Report a zip that could not be built". Its message is a list of lines, at most the last 20: the failing tool's own, then `Could not build odoo.zip: <why>`, for example `["pg_restore: error: input file does not appear to be a valid archive (too short?)", "Could not build odoo.zip: pg_restore could not read database.dump"]`. A run killed outright may leave part of a zip there: the engine offers a zip only after a run that succeeded, and deletes `odoo.zip` with its backup.
+
+Running it again builds the zip again: the same result.
+
+Result:
+
+| Field | Example |
+|---|---|
+| `zip_bytes` | `7603381`: the size of `odoo.zip` in the storage |
 
 ### `backup_folder`
 

@@ -1,6 +1,7 @@
-"""Prints the Postgres versions a backup's database.dump names, as JSON:
-{"server": "18.1 (Ubuntu 18.1-1)", "pg_dump": "18.1 (Ubuntu 18.1-1)"}, the server it
-was dumped from and the pg_dump that dumped it, or {} when its header names none.
+"""Prints what the header of a backup's database.dump names, as JSON:
+{"server": "18.1 (Ubuntu 18.1-1)", "pg_dump": "18.1 (Ubuntu 18.1-1)", "database":
+"zill_k3x9m2pa"}, the Postgres it was dumped from, the pg_dump that dumped it and the
+database's name, or {} when its header names no versions.
 
 Only the header is read, with rclone, so the backup is not downloaded.
 
@@ -51,8 +52,8 @@ def versions(head):
         read_int()  # the compression level
     for _ in range(7):
         read_int()  # the creation time
-    read_str()  # the database name
-    return {"server": read_str(), "pg_dump": read_str()}
+    database = read_str()
+    return {"server": read_str(), "pg_dump": read_str(), "database": database}
 
 
 def main():

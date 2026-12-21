@@ -1,0 +1,23 @@
+# The end of a restore or a deploy from a backup, whatever happened: drops what
+# unpack.yml unpacked and a restore replaced. After a swap that is the replaced
+# database and filestore; after a failure, the backup's.
+- name: Drop the database the restore no longer needs
+  become: true
+  become_user: postgres
+  ansible.builtin.command:
+    argv:
+      - psql
+      - -v
+      - ON_ERROR_STOP=1
+      - -c
+      - DROP DATABASE IF EXISTS {{ backup_restore_database }} WITH (FORCE)
+      - -c
+      - DROP DATABASE IF EXISTS {{ backup_replaced_database }} WITH (FORCE)
+  register: backup_drop
+  changed_when: backup_drop.stderr.count('does not exist') < 2
+
+- name: Remove the filestore the restore no longer needs
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: ["{{ backup_restore_filestore }}", "{{ backup_replaced_filestore }}"]

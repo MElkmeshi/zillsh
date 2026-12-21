@@ -63,6 +63,36 @@
           ({{ odoo_instance_source_env.content | b64decode | trim }}); a copy needs the same version.
         quiet: true
 
+# Before anything changes, so a backup that can't be restored here leaves the server as
+# it was: the storage can be read, the backup holds its files, and this server's
+# Postgres can read its dump. Its Odoo version is checked once it is unpacked.
+- name: Check the backup to restore
+  when: zill_database == 'restore'
+  block:
+    - name: Create a private folder for the storage credentials
+      ansible.builtin.import_role:
+        name: backup
+        tasks_from: secrets_folder
+
+    - name: Look for the backup in its storage
+      environment:
+        RCLONE_CONFIG: "{{ backup_secrets.path }}/rclone.conf"
+      block:
+        - name: Write the storage credentials
+          ansible.builtin.import_role:
+            name: backup
+            tasks_from: credentials
+
+        - name: Find the backup
+          ansible.builtin.import_role:
+            name: backup
+            tasks_from: find
+      always:
+        - name: Remove the storage credentials
+          ansible.builtin.file:
+            path: "{{ backup_secrets.path }}"
+            state: absent
+
 - name: Create the instance's group
   ansible.builtin.group:
     name: "{{ odoo_instance_user }}"
@@ -199,7 +229,7 @@
 
 - name: Note what happens to the database
   ansible.builtin.set_fact:
-    odoo_instance_database_action: "{{ {'create': 'created', 'keep': 'kept', 'copy': 'copied'}[zill_database] }}"
+    odoo_instance_database_action: "{{ {'create': 'created', 'keep': 'kept', 'copy': 'copied', 'restore': 'restored'}[zill_database] }}"
 
 - name: Stop the instance
   ansible.builtin.systemd_service:
@@ -258,6 +288,10 @@
     - name: Copy the database and files of instance {{ zill_copy_from | default('') }}
       when: zill_database == 'copy'
       ansible.builtin.include_tasks: copy.yml
+
+    - name: Restore the backup as the instance's database and files
+      when: zill_database == 'restore'
+      ansible.builtin.include_tasks: from_backup.yml
 
     # en_US is always there; Odoo loads another language with base, as its own
     # database manager does.

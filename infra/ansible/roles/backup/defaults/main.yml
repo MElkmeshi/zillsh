@@ -16,12 +16,16 @@ backup_rclone_chunk_size: 32Mi
 # The storage's kind: s3 unless the engine says sftp (playbook contract).
 backup_storage_kind: "{{ zill_storage_kind | default('s3') }}"
 
-# Where a backup's two objects are: the remote "zill" is written for each run. S3: in
-# the bucket. SFTP: under the path, absolute or from the login's folder.
+# Where a backup's objects are: the remote "zill" is written for each run. S3: in the
+# bucket. SFTP: under the path, absolute or from the login's folder.
 backup_remote: >-
   zill:{{ (zill_s3_bucket ~ '/' ~ zill_backup_key) if backup_storage_kind == 's3'
           else ((zill_sftp_path | regex_replace('/$', '')) ~ '/' ~ zill_backup_key) }}
-backup_files: [database.dump, filestore.tar.gz]
+# A backup holds the filestore unless the engine says zill_backup_filestore: false, a
+# database-only backup (decision 0015): then database.dump alone. A restore is told
+# which kind it restores, so a full backup missing its filestore still fails.
+backup_with_filestore: "{{ zill_backup_filestore | default(true) }}"
+backup_files: "{{ ['database.dump', 'filestore.tar.gz'] if backup_with_filestore else ['database.dump'] }}"
 
 # The storage and the backup's place in it, as the log and errors name them.
 backup_where: "{{ ('' if backup_storage_kind == 's3' else zill_sftp_host ~ ':') ~ backup_remote[5:] }}"
@@ -71,7 +75,7 @@ backup_sftp_known_host: >-
 
 # The instance's filestore. A restore unpacks the backup beside the instance's
 # database and filestore, then swaps them, moving the replaced ones aside until it
-# ends (server-layout.md, Backups).
+# ends (server-layout.md, Backups). A deploy from a backup unpacks it the same way.
 backup_filestore: "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
 backup_restore_database: "{{ odoo_instance_database }}_restore"
 backup_restore_filestore: "{{ odoo_instance_home }}/data/filestore/{{ backup_restore_database }}"

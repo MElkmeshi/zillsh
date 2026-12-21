@@ -1,0 +1,100 @@
+# Unpacks a backup that find.yml found beside an instance's own database and filestore
+# (server-layout.md, Backups): database zill_<id>_restore and, for a full backup, folder
+# data/filestore/zill_<id>_restore/. Checks the backup is of Odoo backup_odoo_version.
+# For instance_restore (restore.yml) and a deploy from a backup. The caller drops what
+# this unpacked when it ends (unpacked_absent.yml).
+
+# Owned by the instance's role, which alone may connect to it, as on deploy.
+- name: Create a database for the backup
+  become: true
+  become_user: postgres
+  ansible.builtin.command:
+    argv:
+      - psql
+      - -v
+      - ON_ERROR_STOP=1
+      - -c
+      - DROP DATABASE IF EXISTS {{ backup_restore_database }} WITH (FORCE)
+      - -c
+      - DROP DATABASE IF EXISTS {{ backup_replaced_database }} WITH (FORCE)
+      - -c
+      - CREATE DATABASE {{ backup_restore_database }} OWNER {{ odoo_instance_database }} TEMPLATE template0 ENCODING 'UTF8'
+      - -c
+      - REVOKE ALL ON DATABASE {{ backup_restore_database }} FROM PUBLIC
+  changed_when: true
+
+# As the instance's role, which can do nothing a backup asks beyond its own database.
+- name: Restore the backup's database (takes a while for a large database)
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      rclone cat {{ (backup_remote ~ '/database.dump') | quote }} \
+        | runuser -u {{ odoo_instance_user }} -- pg_restore --no-owner --no-privileges --exit-on-error \
+            --dbname={{ backup_restore_database }}
+    executable: /bin/bash
+    chdir: /
+  changed_when: true
+
+- name: Read the backup's Odoo version
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv: [psql, "--dbname={{ backup_restore_database }}", -tAc, "SELECT latest_version FROM ir_module_module WHERE name = 'base'"]
+  register: backup_restored_base
+  changed_when: false
+
+- name: Check the backup is of Odoo {{ backup_odoo_version }}
+  ansible.builtin.assert:
+    that: backup_restored_base.stdout.startswith(backup_odoo_version ~ '.')
+    fail_msg: >-
+      The backup holds a database of Odoo {{ backup_restored_base.stdout.split('.')[:2] | join('.') }};
+      this instance runs Odoo {{ backup_odoo_version }}.
+    quiet: true
+
+# Odoo keeps its built CSS and JavaScript as attachments, files in the filestore. A
+# database-only backup restores without the files they name, so Odoo would serve them
+# empty: without their rows, it builds them again, as ir.attachment's
+# regenerate_assets_bundles has it do.
+- name: Clear Odoo's asset bundles, which Odoo builds again without the filestore
+  when: not backup_with_filestore
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv:
+      - psql
+      - --dbname={{ backup_restore_database }}
+      - -v
+      - ON_ERROR_STOP=1
+      - -c
+      - DELETE FROM ir_attachment WHERE res_model = 'ir.ui.view' AND url LIKE '/web/assets/%'
+  register: backup_assets
+  changed_when: "'DELETE 0' not in backup_assets.stdout"
+
+- name: Remove filestores an earlier restore left behind
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: ["{{ backup_restore_filestore }}", "{{ backup_replaced_filestore }}"]
+
+- name: Unpack the backup's filestore
+  when: backup_with_filestore
+  block:
+    - name: Create a folder for the backup's filestore
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ odoo_instance_user }}"
+        group: "{{ odoo_instance_user }}"
+        mode: "0750"
+      loop: ["{{ backup_restore_filestore | dirname }}", "{{ backup_restore_filestore }}"]
+
+    # As the instance user, so every file belongs to it and none lands outside its home.
+    - name: Restore the backup's filestore
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          rclone cat {{ (backup_remote ~ '/filestore.tar.gz') | quote }} \
+            | runuser -u {{ odoo_instance_user }} -- tar --extract --gzip --directory={{ backup_restore_filestore | quote }}
+        executable: /bin/bash
+        chdir: /
+      changed_when: true

@@ -173,17 +173,19 @@ An instance's database can be made a copy of another instance's on the same serv
 
 ## Backups
 
-A backup goes from the server straight to a backup storage, S3-compatible or SFTP, copied by rclone; the control plane never holds it. A backup is two objects under its key: `database.dump`, the database in `pg_dump`'s custom format, and `filestore.tar.gz`, the contents of `data/filestore/zill_<id>/`. On SFTP they are two files in the folder `<path>/<key>/`.
+A backup goes from the server straight to a backup storage, S3-compatible or SFTP, copied by rclone; the control plane never holds it. A backup is two objects under its key: `database.dump`, the database in `pg_dump`'s custom format, and `filestore.tar.gz`, the contents of `data/filestore/zill_<id>/`. A database-only backup is `database.dump` alone ([decision 0015](../decisions/0015-backups-like-odoo.md)). On SFTP they are files in the folder `<path>/<key>/`.
+
+Beside them, `odoo.zip` is Odoo's own backup zip of a full backup (`dump.sql`, `filestore/`, `manifest.json`), once [`backup_export`](playbook-contract.md#backup_export) has built it. It streams from the storage, through the server, back to the storage, so it needs no disk on the server that builds it.
 
 | Thing | Where |
 |---|---|
-| Storage credentials, during a backup or restore only | `/run/zill-rclone.<random>/rclone.conf`: root's, mode 0600 in a 0700 folder, in memory, removed when the run ends. A run that is killed cannot remove it: the first backup or restore on the server more than a day later does, or a restart. For SFTP, the same folder also holds `known_hosts`, the SFTP server's recorded host key, and `sftp_key`, the storage's private key, both 0600. With a password, `sftp_password` (0600) is there only until `rclone obscure` has read it; `rclone.conf` then holds the password obscured |
-| The backup being restored | Database `zill_<id>_restore` and folder `data/filestore/zill_<id>_restore/`, owned like the instance's own, until they are swapped in |
+| Storage credentials, during a backup, a restore, a deploy from a backup or an export only | `/run/zill-rclone.<random>/rclone.conf`: root's, mode 0600 in a 0700 folder, in memory, removed when the run ends. A run that is killed cannot remove it: the first such run on the server more than a day later does, or a restart. For SFTP, the same folder also holds `known_hosts`, the SFTP server's recorded host key, and `sftp_key`, the storage's private key, both 0600. With a password, `sftp_password` (0600) is there only until `rclone obscure` has read it; `rclone.conf` then holds the password obscured |
+| The backup being restored, or deployed from | Database `zill_<id>_restore` and folder `data/filestore/zill_<id>_restore/` (none for a database-only backup), owned like the instance's own, until they are swapped in |
 | What a restore replaced | Database `zill_<id>_old` and folder `data/filestore/zill_<id>_old/`, until the restore ends |
 
-`pg_dump`, `pg_restore` and `tar` run as the instance's user and role, so a backup can neither read nor write anything outside its instance. rclone runs as root, so no instance can read the credentials. Nothing passes them on a command line or in an environment Ansible sets, since both are visible to other processes.
+`pg_dump`, `pg_restore` and `tar` run as the instance's user and role, so a backup can neither read nor write anything outside its instance. rclone runs as root, so no instance can read the credentials. Nothing passes them on a command line or in an environment Ansible sets, since both are visible to other processes. An export, which belongs to no instance, runs `pg_restore` as `nobody`: it only turns the dump into SQL, and connects to no database.
 
-**A backup restores onto the same Postgres version or a newer one.** One taken on 26.04 (Postgres 18) doesn't restore onto a 24.04 server (Postgres 16); one taken on 24.04 restores onto 26.04. The restore reads the backup's version from the header of `database.dump` first, and on an older Postgres it stops before it changes anything, naming both versions.
+**A backup restores onto the same Postgres version or a newer one.** One taken on 26.04 (Postgres 18) doesn't restore onto a 24.04 server (Postgres 16); one taken on 24.04 restores onto 26.04. The same holds for a deploy from a backup and an export. The restore reads the backup's version from the header of `database.dump` first, and on an older Postgres it stops before it changes anything, naming both versions.
 
 **Over SFTP,** rclone checks the SFTP server's host key on every connection, against the one Zillsh recorded, and runs no command there: SFTP alone.
 
@@ -194,7 +196,7 @@ A managed server can hold a folder that instances on any server, this one includ
 | Thing | Where |
 |---|---|
 | The backup folder | `zill_backup_folder`, for example `/srv/zillsh-backups/`: root's, mode 0755. It and every folder above it are root's and writable by root alone, as sshd requires of the folder it locks a user into. The SFTP user sees it as `/` |
-| The backups | `<folder>/backups/`, which the SFTP user sees as `/backups`: the user's, mode 0700, so no other user on the server, instance users included, can read a backup. A backup is `backups/<key>/database.dump` and `backups/<key>/filestore.tar.gz`. New files are 0600 and folders 0700 |
+| The backups | `<folder>/backups/`, which the SFTP user sees as `/backups`: the user's, mode 0700, so no other user on the server, instance users included, can read a backup. A backup is `backups/<key>/database.dump` and `backups/<key>/filestore.tar.gz`, with `odoo.zip` once exported. New files are 0600 and folders 0700 |
 | The SFTP user | `zillsh-backup`, a system user in its own group: no shell (`/usr/sbin/nologin`), no password |
 | Its home | `/var/lib/zillsh-backup/`, root's, mode 0755. It holds only `.ssh/` (root's, 0755) and `.ssh/authorized_keys` (root's, 0644): the storage's public key, one line, after `restrict`. Root's, so the user can't change which keys log in as it |
 | The sshd drop-in | `/etc/ssh/sshd_config.d/zillsh-backup.conf`, root's, mode 0644: a `Match User zillsh-backup` block, see below |

@@ -16,18 +16,5 @@
   ansible.builtin.set_fact:
     backup_odoo_version: "{{ backup_instance_env.content | b64decode | regex_search('(?<=/opt/zill/src/)[0-9]+[.][0-9]+(?=/odoo)') }}"
 
-# A run that is killed cannot remove its credentials; no run lasts a day.
-- name: Remove storage credentials that killed runs left behind
-  ansible.builtin.command:
-    argv: [find, /run, -maxdepth, 1, -name, zill-rclone.*, -mmin, "+1440", -print, -exec, rm, -rf, "{}", +]
-  register: backup_stale
-  changed_when: backup_stale.stdout | length > 0
-
-# /run is in memory, so the credentials never reach the disk. The folder is root's
-# alone (0700) and its file 0600.
 - name: Create a private folder for the storage credentials
-  ansible.builtin.tempfile:
-    state: directory
-    path: /run
-    prefix: zill-rclone.
-  register: backup_secrets
+  ansible.builtin.import_tasks: secrets_folder.yml

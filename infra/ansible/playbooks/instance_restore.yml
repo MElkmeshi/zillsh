@@ -1,6 +1,6 @@
 # Replaces an instance's database and filestore with a backup's from a backup storage:
-# S3-compatible, or SFTP. Contract: docs/architecture/playbook-contract.md, section
-# instance_restore.
+# S3-compatible, or SFTP. A database-only backup replaces the database alone. Contract:
+# docs/architecture/playbook-contract.md, section instance_restore.
 - name: Restore an Odoo instance from a backup
   hosts: target
   become: true
@@ -27,6 +27,8 @@
             {{ zill_instance_id | default('') is match('^[a-z0-9]{8}$') }}
           zill_backup_key must be an object prefix such as acme/addons/k3x9m2pa/20261208T020000Z: >-
             {{ zill_backup_key | default('') is match('^(?!(.*/)?[.]{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') }}
+          zill_backup_filestore, when given, must be true or false: >-
+            {{ zill_backup_filestore | default(true) is boolean }}
         instance_restore_problems: "{{ instance_restore_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
 
     # zill_storage_kind, s3 unless given, and that kind's variables.
