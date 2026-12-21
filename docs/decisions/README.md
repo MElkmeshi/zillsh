@@ -16,6 +16,7 @@ Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 - [0012-owner-batch-2026-12-14.md](0012-owner-batch-2026-12-14.md): the owner's list of 2026-12-14, as M20 to M24.
 - [0013-cloudflare-style-dashboard.md](0013-cloudflare-style-dashboard.md): the dashboard looks like Cloudflare's, with Zillsh's own top bar and colors: cards on a gray ground, 14px text, a title per page that scrolls away, a grouped sidebar; it replaces 0007's look and keeps its top bar, ⌘K and status glyphs (M26).
 - [0014-prebuilt-images.md](0014-prebuilt-images.md): releases come with prebuilt images: GitHub Actions builds them on a release tag for amd64 and arm64 and pushes them to Docker Hub as `herawais/zillsh-api` and `herawais/zillsh-web`; installs and updates pull them and build only if the pull fails; branches and native mode build (M27).
+- [0015-backups-like-odoo.md](0015-backups-like-odoo.md): Back up now offers a backup with or without the filestore (scheduled ones are full); a full backup downloads as Odoo's own zip, a database-only one as its `.dump`; any backup can start a new instance on any server, with its Odoo version, repositories at the backup's commits and settings, neutralized unless Production (M29).
 - [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
 
 ## Who decides
