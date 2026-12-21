@@ -25,6 +25,7 @@ import { Integrations1797519737908 } from '../migrations/1797519737908-Integrati
 import { LoginLinks1797529920237 } from '../migrations/1797529920237-LoginLinks.js';
 import { CloudProviders1797612000000 } from '../migrations/1797612000000-CloudProviders.js';
 import { Restores1797708666675 } from '../migrations/1797708666675-Restores.js';
+import { BackupsLikeOdoo1797879184704 } from '../migrations/1797879184704-BackupsLikeOdoo.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
@@ -108,6 +109,7 @@ const migrations = [
   LoginLinks1797529920237,
   CloudProviders1797612000000,
   Restores1797708666675,
+  BackupsLikeOdoo1797879184704,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).

@@ -18,6 +18,8 @@ import {
   type InstanceUpdateJob,
 } from '../../engine/jobs.js';
 import { ActivityService } from '../activity/activity.service.js';
+import { Backup } from '../backups/entities.js';
+import { notReady } from '../backups/stores.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run } from '../servers/entities.js';
 import type {
@@ -77,6 +79,8 @@ export interface UpdateRequest {
   /** Every repository to its head; true for Update now and creating the database. */
   toHeads?: boolean;
   copyFrom?: Instance | null;
+  /** For a restore: the backup a new instance starts from (decision 0015). */
+  backup?: Backup | null;
   userId: string | null;
 }
 
@@ -193,6 +197,7 @@ export class UpdatesService {
         database: request.database,
         toHeads: request.toHeads ?? request.database === 'create',
         copyFromId: request.copyFrom?.id ?? null,
+        backupId: request.backup?.id ?? null,
         createdBy: request.userId,
         adminPassword: adminPassword && this.secrets.encrypt(adminPassword),
       }),
@@ -210,7 +215,7 @@ export class UpdatesService {
     const subject = updateSubject(
       update,
       instance.name,
-      request.copyFrom?.name,
+      request.copyFrom?.name ?? request.backup?.sourceName,
     );
     await this.activity.record({
       teamId: instance.teamId,
@@ -218,7 +223,8 @@ export class UpdatesService {
       message: `${subject} queued${detail ? `: ${detail}` : ''}`,
       link: updateLink(instance.teamId, instance.id, update.id),
       instanceId: instance.id,
-      relatedInstanceId: request.copyFrom?.id ?? null,
+      relatedInstanceId:
+        request.copyFrom?.id ?? request.backup?.sourceInstanceId ?? null,
       serverId: instance.serverId,
       actorId: request.userId,
     });
@@ -240,10 +246,16 @@ export class UpdatesService {
     const inserted = await this.dataSource.transaction(async (manager) => {
       const instance = await this.lock(manager, teamId, instanceId);
       this.notRemoving(instance);
+      // An instance started from a backup restores it again until one succeeds.
+      const backup = instance.currentUpdateId
+        ? null
+        : await this.startedFrom(manager, instance);
       const database: DatabaseMode = instance.currentUpdateId
         ? 'keep'
-        : 'create';
-      if (database === 'create' && (await this.busy(manager, instance.id)))
+        : backup
+          ? 'restore'
+          : 'create';
+      if (database !== 'keep' && (await this.busy(manager, instance.id)))
         throw new ConflictException(
           "This instance's database is being created: wait for that update to finish",
         );
@@ -253,9 +265,11 @@ export class UpdatesService {
       });
       return this.insert(manager, instance, {
         trigger: database === 'keep' && undeployed ? 'repository' : 'manual',
-        upgrade: toUpgrade(upgrade, 'none'),
+        // A restore deploys the backup's code at its commits, upgrading nothing.
+        upgrade: backup ? 'none' : toUpgrade(upgrade, 'none'),
         database,
-        toHeads: true,
+        toHeads: !backup,
+        backup,
         userId,
       });
     });
@@ -263,6 +277,35 @@ export class UpdatesService {
     return inserted.adminPassword
       ? { update, adminPassword: inserted.adminPassword }
       : { update };
+  }
+
+  /**
+   * The backup an instance without a database was started from (decision
+   * 0015): its latest restore's, or null for an instance created empty.
+   * 409 when that backup is gone or its storage can't be read now.
+   */
+  private async startedFrom(
+    manager: EntityManager,
+    instance: Instance,
+  ): Promise<Backup | null> {
+    const restore = await manager.findOne(Update, {
+      where: { instanceId: instance.id, database: 'restore' },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+    if (!restore) return null;
+    const backup =
+      restore.backupId &&
+      (await manager.findOne(Backup, {
+        where: { id: restore.backupId },
+        relations: { storage: true },
+      }));
+    if (!backup)
+      throw new ConflictException(
+        'The backup this instance starts from was deleted: remove the instance, and start a new one from another backup',
+      );
+    const problem = notReady(backup.storage);
+    if (problem) throw new ConflictException(problem);
+    return backup;
   }
 
   /** Makes this instance's database a neutralized copy of another's. */

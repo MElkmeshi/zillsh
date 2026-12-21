@@ -3,7 +3,10 @@ import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { DataSource, In } from 'typeorm';
 import { ActivityService } from '../../modules/activity/activity.service.js';
-import { BackupsService } from '../../modules/backups/backups.service.js';
+import {
+  backupNoun,
+  BackupsService,
+} from '../../modules/backups/backups.service.js';
 import {
   Backup,
   type BackupStatus,
@@ -17,6 +20,7 @@ import { Server } from '../../modules/servers/entities.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
 import {
   BACKUP_SCHEDULE,
+  type BackupExportJob,
   type InstanceBackupJob,
   type InstanceRestoreJob,
 } from '../jobs.js';
@@ -79,6 +83,7 @@ export class InstanceBackup {
       async () => ({
         zill_instance_id: instance.id,
         zill_backup_key: backup.key,
+        zill_backup_filestore: backup.filestore,
         ...(await this.stores.playbookVars(storage, server)),
       }),
     );
@@ -170,7 +175,7 @@ export class InstanceBackup {
     return this.activity.record({
       teamId: backup.teamId,
       kind: `backup.${outcome}`,
-      message: `${backup.kind === 'scheduled' ? 'Scheduled backup' : 'Backup'} of ${instance.name} ${outcome}`,
+      message: `${backupNoun(backup)} of ${instance.name} ${outcome}`,
       link: `${instanceLink(backup.teamId, instance.id)}/backups`,
       instanceId: instance.id,
       serverId: instance.serverId,
@@ -276,6 +281,8 @@ export class InstanceRestore {
       async () => ({
         zill_instance_id: instance.id,
         zill_backup_key: backup.key,
+        // Its recorded kind: a database-only one keeps the instance's filestore.
+        zill_backup_filestore: backup.filestore,
         ...(await this.stores.playbookVars(backup.storage, server)),
       }),
     );
@@ -339,6 +346,64 @@ export class InstanceRestore {
           : null,
       serverId: instance.serverId,
       actorId,
+    });
+  }
+}
+
+/**
+ * backup.export: builds Odoo's zip of a full backup beside it in its storage
+ * (backup_export, decision 0015), on the run's server, and records its size.
+ * Nothing goes to Activity: the run's log is the story, and `changed` tells
+ * the pages to read the backup's download again.
+ */
+@Injectable()
+export class BackupExport {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly runs: PlaybookRuns,
+    private readonly stores: BackupStores,
+    private readonly activity: ActivityService,
+  ) {}
+
+  async run({ backupId, runId }: BackupExportJob): Promise<void> {
+    const claimed = await this.runs.claim(runId);
+    if (!claimed) return;
+    const db = this.dataSource.manager;
+    const backup = await db.findOne(Backup, {
+      where: { id: backupId },
+      relations: { storage: true },
+    });
+    const [run] = (await this.dataSource.query(
+      'SELECT server_id FROM runs WHERE id = $1',
+      [runId],
+    )) as { server_id: string }[];
+    const server = run && (await db.findOneBy(Server, { id: run.server_id }));
+    if (!backup || !server) {
+      await this.dataSource.query(
+        'UPDATE runs SET log = log || $2 WHERE id = $1',
+        [runId, 'Zillsh: the backup was deleted, so its zip was not built.\n'],
+      );
+      await this.runs.finish(runId, { ok: false, unreachable: false });
+      return;
+    }
+    const outcome = await this.runs.execute(
+      runId,
+      server,
+      'backup_export',
+      async () => ({
+        zill_backup_key: backup.key,
+        ...(await this.stores.playbookVars(backup.storage, server)),
+      }),
+    );
+    await this.runs.finish(runId, outcome);
+    // Only a run that succeeded built a whole zip (playbook-contract.md).
+    if (outcome.ok)
+      await db.update(Backup, backup.id, {
+        zipBytes: bytes(outcome.result?.zip_bytes) ?? '0',
+      });
+    await this.activity.changed(backup.teamId, {
+      kind: 'backup',
+      id: backup.id,
     });
   }
 }

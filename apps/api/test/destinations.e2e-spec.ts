@@ -172,7 +172,7 @@ describe('destinations', () => {
 
   it('moves an existing team webhook into the list, with its secret, and it still delivers', async () => {
     const migrations = ctx.dataSource.migrations.map((m) => m.name);
-    expect(migrations.slice(-9)).toEqual([
+    expect(migrations.slice(-10)).toEqual([
       'Destinations1796970712176',
       'Domains1797096299326',
       'DomainAlerts1797106988950',
@@ -182,9 +182,10 @@ describe('destinations', () => {
       'LoginLinks1797529920237',
       'CloudProviders1797612000000',
       'Restores1797708666675',
+      'BackupsLikeOdoo1797879184704',
     ]);
     // Back to before M14: a team with a webhook, as T-038 stored it.
-    for (let i = 0; i < 9; i++) await ctx.dataSource.undoLastMigration();
+    for (let i = 0; i < 10; i++) await ctx.dataSource.undoLastMigration();
     const secret = 'a'.repeat(64);
     const stored = ctx.app.get(SecretBox).encrypt(secret);
     const url = `${base}/legacy/MIGRATED-PATH-1234`;
@@ -259,8 +260,8 @@ describe('destinations', () => {
   });
 
   it('gives every destination stored before M17 its two new kinds, each once, and takes them off going down', async () => {
-    // T-089's InstanceSizes, T-093's BackupStorages, T-104's Integrations, T-107's LoginLinks, T-110's CloudProviders and T-121's Restores come after it: each undo below takes all seven.
-    expect(ctx.dataSource.migrations.slice(-7).map((m) => m.name)).toEqual([
+    // T-089's InstanceSizes, T-093's BackupStorages, T-104's Integrations, T-107's LoginLinks, T-110's CloudProviders, T-121's Restores and T-124's BackupsLikeOdoo come after it: each undo below takes all eight.
+    expect(ctx.dataSource.migrations.slice(-8).map((m) => m.name)).toEqual([
       'DomainAlerts1797106988950',
       'InstanceSizes1797113200612',
       'BackupStorages1797252602580',
@@ -268,9 +269,10 @@ describe('destinations', () => {
       'LoginLinks1797529920237',
       'CloudProviders1797612000000',
       'Restores1797708666675',
+      'BackupsLikeOdoo1797879184704',
     ]);
     const undoDomainAlerts = async () => {
-      for (let i = 0; i < 7; i++) await ctx.dataSource.undoLastMigration();
+      for (let i = 0; i < 8; i++) await ctx.dataSource.undoLastMigration();
     };
     const events = async () =>
       Object.fromEntries((await list()).map((d) => [d.name, d.events]));

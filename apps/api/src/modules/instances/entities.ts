@@ -11,7 +11,7 @@ import {
   type Relation,
   Unique,
 } from 'typeorm';
-import { BackupStorage } from '../backups/entities.js';
+import { Backup, BackupStorage } from '../backups/entities.js';
 import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import { User } from '../users/user.entity.js';
@@ -50,8 +50,12 @@ export type UpdateTrigger = (typeof UPDATE_TRIGGERS)[number];
 /** What an update upgrades: nothing, everything, or these modules. */
 export type Upgrade = 'none' | 'all' | string[];
 
-/** What an update does to the database, chosen when it is queued (playbook-contract.md). */
-export const DATABASE_MODES = ['create', 'keep', 'copy'] as const;
+/**
+ * What an update does to the database, chosen when it is queued
+ * (playbook-contract.md). `restore`: a new instance's database and filestore
+ * from a backup (decision 0015), until one succeeded.
+ */
+export const DATABASE_MODES = ['create', 'keep', 'copy', 'restore'] as const;
 export type DatabaseMode = (typeof DATABASE_MODES)[number];
 
 /** One Odoo installation on a server. Its id names everything there (server-layout.md). */
@@ -320,6 +324,14 @@ export class Update {
     nullable: true,
   })
   copyFromId: string | null;
+
+  /** For a restore: the backup it restores. Null once that backup is deleted. */
+  @Column({ name: 'backup_id', type: 'uuid', nullable: true })
+  backupId: string | null;
+
+  @ManyToOne(() => Backup, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'backup_id' })
+  backup: Relation<Backup> | null;
 
   /** Set when the run starts, then filled with the commits the run reports. */
   @Column({ type: 'jsonb', default: () => "'[]'" })

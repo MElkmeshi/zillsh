@@ -8,7 +8,11 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
-import { Instance } from '../instances/entities.js';
+import {
+  Instance,
+  type OdooVersion,
+  type RepositoryKind,
+} from '../instances/entities.js';
 import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import { User } from '../users/user.entity.js';
@@ -160,7 +164,23 @@ export class BackupStorage {
 
 export type BackupStatus = 'queued' | 'running' | 'success' | 'failed';
 
-/** A copy of an instance's database and filestore in one of its team's storages. */
+/**
+ * One repository as a backup recorded it (decision 0015, point 9): what the
+ * instance's last successful update deployed, in addons path order.
+ */
+export interface BackupRepository {
+  /** The repository's id when it was recorded: it may be gone since. */
+  id: string;
+  /** `acme/addons`, from the URL. */
+  name: string;
+  url: string;
+  kind: RepositoryKind;
+  branch: string;
+  /** The full commit last deployed; '' when none was reported. */
+  commit: string;
+}
+
+/** A copy of an instance's database, and its filestore unless database only, in one of its team's storages. */
 @Entity('backups')
 @Index(['instanceId', 'createdAt'])
 @Index(['storageId'])
@@ -207,9 +227,54 @@ export class Backup {
   @Column({ type: 'varchar', length: 16 })
   kind: 'scheduled' | 'manual';
 
-  /** The objects are <key>/database.dump and <key>/filestore.tar.gz, in the bucket or under the SFTP path. */
+  /**
+   * The objects are <key>/database.dump and <key>/filestore.tar.gz, in the
+   * bucket or under the SFTP path; <key>/odoo.zip too once exported.
+   */
   @Column()
   key: string;
+
+  /**
+   * Its contents (decision 0015): true, the database and the filestore;
+   * false, the database only (`database.dump` alone). Scheduled backups and
+   * a removal's final one hold both.
+   */
+  @Column({ default: true })
+  filestore: boolean;
+
+  // What the instance ran when the backup was queued (decision 0015, point 9).
+  // Null for backups from before it; the migration filled the version of
+  // those whose run reported it.
+
+  @Column({ name: 'odoo_version', type: 'varchar', length: 8, nullable: true })
+  odooVersion: OdooVersion | null;
+
+  /** Its repositories, in addons path order. Null: nothing was recorded. */
+  @Column({ type: 'jsonb', nullable: true })
+  repositories: BackupRepository[] | null;
+
+  /**
+   * Its own odoo.conf lines, encrypted with SecretBox as the instance's are.
+   * Null without any. Never selected unless asked for, never in a response.
+   */
+  @Column({ name: 'odoo_conf', type: 'text', nullable: true, select: false })
+  odooConf: string | null;
+
+  /** Its own requirements.txt. Null without one. */
+  @Column({ type: 'text', nullable: true })
+  requirements: string | null;
+
+  /** The size of <key>/odoo.zip, Odoo's own zip, once a backup_export run built it. */
+  @Column({ name: 'zip_bytes', type: 'bigint', nullable: true })
+  zipBytes: string | null;
+
+  /** Its latest backup_export run, while it is queued or running and after. */
+  @Column({ name: 'export_run_id', type: 'uuid', nullable: true })
+  exportRunId: string | null;
+
+  @ManyToOne(() => Run, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'export_run_id' })
+  exportRun: Relation<Run> | null;
 
   @Column({ type: 'varchar', length: 16, default: 'queued' })
   status: BackupStatus;

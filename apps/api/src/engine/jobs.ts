@@ -31,7 +31,8 @@ export interface ServerCreateJob {
 /**
  * Run an update of an instance with the instance_deploy playbook: bring it to
  * its attached repositories, with the database mode and upgrade the update
- * holds (M12). Replaces T-019's instance.deploy.
+ * holds (M12). Replaces T-019's instance.deploy. Database `restore` (decision
+ * 0015) puts the update's backup in place, read from its storage.
  */
 export const INSTANCE_UPDATE = 'instance.update';
 
@@ -134,7 +135,11 @@ export interface InstanceRemoveJob {
   deleteBackups?: boolean;
 }
 
-/** Back up an instance's database and filestore to the backup's storage: the instance's, or its team's default (T-093). */
+/**
+ * Back up an instance's database, and its filestore unless the backup is
+ * database only (decision 0015), to the backup's storage: the instance's, or
+ * its team's default (T-093).
+ */
 export const INSTANCE_BACKUP = 'instance.backup';
 
 export interface InstanceBackupJob {
@@ -142,12 +147,29 @@ export interface InstanceBackupJob {
   runId: string;
 }
 
-/** Replace an instance's database and filestore with a backup's. */
+/**
+ * Replace an instance's database and filestore with a backup's; its database
+ * alone for a database-only backup, which keeps the instance's filestore.
+ */
 export const INSTANCE_RESTORE = 'instance.restore';
 
 export interface InstanceRestoreJob {
   backupId: string;
   instanceId: string;
+  runId: string;
+}
+
+/**
+ * Build Odoo's own zip of a full backup, <key>/odoo.zip beside it in its
+ * storage, with the backup_export playbook on the run's server (decision
+ * 0015, point 5). Its size is recorded on the backup when the run succeeds;
+ * a failed run records nothing.
+ */
+export const BACKUP_EXPORT = 'backup.export';
+
+export interface BackupExportJob {
+  backupId: string;
+  /** The queued Run (`backup_export`) that records it, also the backup's exportRunId. */
   runId: string;
 }
 

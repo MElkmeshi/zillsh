@@ -20,7 +20,15 @@ export interface StorageAccess {
   secretKey: string;
 }
 
-export const BACKUP_FILES = ['database.dump', 'filestore.tar.gz'] as const;
+/**
+ * A backup's files under its key: the database, the filestore (not in a
+ * database-only backup), and Odoo's own zip once backup_export built it.
+ */
+export const BACKUP_FILES = [
+  'database.dump',
+  'filestore.tar.gz',
+  'odoo.zip',
+] as const;
 export type BackupFile = (typeof BACKUP_FILES)[number];
 const LINK_SECONDS = 15 * 60;
 
@@ -51,12 +59,16 @@ export async function checkAccess(
   }
 }
 
-/** Pre-signed links to a backup's two files, valid 15 minutes. */
-export async function downloadLinks(s: StorageAccess, key: string) {
+/** Pre-signed links to these files of a backup, valid 15 minutes, in their order. */
+export async function downloadLinks(
+  s: StorageAccess,
+  key: string,
+  files: readonly BackupFile[],
+) {
   const s3 = client(s);
   try {
-    const [database, filestore] = await Promise.all(
-      BACKUP_FILES.map((file) =>
+    const links = await Promise.all(
+      files.map((file) =>
         getSignedUrl(
           s3,
           new GetObjectCommand({ Bucket: s.bucket, Key: `${key}/${file}` }),
@@ -66,7 +78,7 @@ export async function downloadLinks(s: StorageAccess, key: string) {
         ),
       ),
     );
-    return { database, filestore, expiresInSeconds: LINK_SECONDS };
+    return { links, expiresInSeconds: LINK_SECONDS };
   } finally {
     s3.destroy();
   }

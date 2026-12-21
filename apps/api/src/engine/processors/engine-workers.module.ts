@@ -22,6 +22,7 @@ import { MetricsCollector } from '../metrics/metrics-collector.js';
 import { SizesCollector } from '../metrics/sizes-collector.js';
 import { EngineProcessor } from './engine.processor.js';
 import {
+  BackupExport,
   BackupSchedule,
   InstanceBackup,
   InstanceRestore,
@@ -79,6 +80,7 @@ import { StaleRuns } from './stale-runs.js';
     LoginKeys,
     InstanceBackup,
     InstanceRestore,
+    BackupExport,
     BackupSchedule,
     BackupFolder,
     StaleRuns,
@@ -96,6 +98,7 @@ import { StaleRuns } from './stale-runs.js';
     CertificateProbe,
     InstanceBackup,
     InstanceRestore,
+    BackupExport,
     BackupSchedule,
     BackupFolder,
     StaleRuns,
