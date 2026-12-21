@@ -2,7 +2,7 @@
 id: T-124
 title: A backup's choice and record, Odoo's zip to download, and a new instance from a backup
 area: api
-status: todo
+status: done
 depends_on: [T-123]
 ---
 
@@ -57,3 +57,27 @@ depends_on: [T-123]
 - The playbook checks the backup's Odoo version only after building the code and venv: the API refuses a backup of another version up front.
 - A failed deploy from a backup leaves the instance with no database: its retry is `restore` again, never `keep`.
 - An export of a very large backup could pass the 60-minute playbook timeout.
+
+**From T-124, for T-125 (the dashboard):**
+
+Every path is under `/teams/:teamId`; `openapi.json` has every field.
+
+- **Back up now** — `POST /instances/:id/backups` `{"filestore": false}` (owners, admins; `true` when left out). The 202 and every backup in the lists now carry `filestore` (`false`: database only) and `odooVersion` (`"17.0"`, null for an old backup without one). Show "Database only" where `filestore` is false; `filestoreBytes` is null for those.
+- **Download** — `GET /backups/:id/download` adds `zip` (link or null), `zipBytes`, `zipRunId`, `zipServerId`, `zipBuilding`. `filestore` is null for a database-only backup. Example after an export: `{"database":"https://…/database.dump?…","filestore":"https://…/filestore.tar.gz?…","zip":"https://…/odoo.zip?…","zipBytes":48213,"zipRunId":"5b0c…","zipServerId":"8e1f…","zipBuilding":false,"expiresInSeconds":900,"streamed":false}`. For SFTP and server folders the links are `/teams/:teamId/backups/:id/files/odoo.zip` etc., fetched with the session.
+- **Odoo's zip** — `POST /backups/:id/export` (owners, admins): 202 `{"runId":"…","built":false}` while it is to be built (the same run while queued or running), 200 `{"runId":"…","built":true}` once built. Follow `zipRunId`'s run as any run (`GET /servers/:serverId/runs/:runId`, `zipServerId`); `changed backup` is sent when it is queued and when it ends, then `GET …/download` gives `zip`. 409 for a database-only backup (show "download its .dump"), an unfinished one, a storage not ready, no ready server.
+- **New instance from a backup** — preview `GET /backups/:id/instance` (owners, admins): `{"backupId":"…","odooVersion":"17.0","filestore":true,"recorded":true,"repositories":[{"name":"acme/addons","url":"git@github.com:acme/addons.git","kind":"addons","branch":"main","commit":"c0ffee…","missing":false}],"settings":true}`. `recorded` false: an old backup, filled from its instance today (or empty when that is removed, `odooVersion` null: then the form must ask for a version). `missing` true: that repository will be left out. Create with `POST /instances` `{"name","serverId","backupId","production"?,"domain"?,"odooVersion"?}`; no `language`, `country`, `demo` (400). 201 `{instance, update, adminPassword: null, missingRepositories: [{name,url,kind,branch,commit,missing:true}]}`; `update.database` is `"restore"` and `update.backupId` the backup. Show that the users and passwords are the backup's, and that it is neutralized unless Production is on.
+- **Retry** — a failed creation from a backup: `POST /instances/:id/updates` restores the same backup again (`database: "restore"`); 409 "The backup this instance starts from was deleted…" once it is gone.
+
+**How it works:**
+
+- **The record** is written by `recordOf` (`apps/api/src/modules/backups/record.ts`) inside the transaction that queues a backup (Back up now, the schedule and a removal's final backup): Odoo version, the current update's deployed repositories joined to the attached rows (URL, kind; a repository detached since is left out), the applied odoo.conf version's ciphertext copied as is (never decrypted; column `odoo_conf` is `select: false`), and requirements.txt. Columns on `backups`: `filestore`, `odoo_version`, `repositories` (jsonb), `odoo_conf`, `requirements`, `zip_bytes`, `export_run_id`; `updates.backup_id`. Migration `BackupsLikeOdoo1797879184704`; it fills `odoo_version` of old successful backups from their run's result.
+- **The export** is a `backup.export` job (`BackupExport` in `apps/api/src/engine/processors/backup-jobs.ts`) running `backup_export` with `zill_backup_key` and the storage's variables; on success it stores `zip_bytes`. The backup is row-locked while queueing, so two clicks give one run. `odoo.zip` is in `BACKUP_FILES`, so S3 deletion and the SFTP route know it.
+- **Create from a backup** (`InstancesService.create` → `fromBackup`, `bringFromBackup`): the plan (`planOf`) resolves each recorded repository by its id among the team's repositories, else by the same URL anywhere in the team, copying that repository's deploy key ciphertext (already on the git host); an HTTPS one with no source gets a new key; an SSH one with none is missing. Each new repository's `target` is the recorded commit and the update has `toHeads: false`, so `instance_deploy` checks out those commits. Settings go in as `applied` versions. The update is `trigger: create`, `database: restore`, `upgrade: none`, with `backupId`; the job adds `zill_backup_key`, `zill_backup_filestore` and the storage's variables; `zill_mail_catcher` (not production) neutralizes. The version is checked in the API before anything is stored.
+
+**What older backups do:** no record. `GET …/instance` and a creation use their instance's version, repositories and settings as they are now, if that instance still exists; else none, and the request must give `odooVersion`. Their `odooVersion` in lists comes from their run's result (null if their run never reported one). They are all full backups.
+
+**Open:**
+
+- An export of a very large backup can pass the playbooks' 60-minute timeout (as T-123 said); nothing splits it.
+- Removing a backup storage checks for backups and the storage's own runs queued or running, not for an export or a creation from one of its backups that is running: removing it then would fail those runs.
+- An S3 zip link downloads as `odoo.zip` (no `Content-Disposition` naming the instance and time), unlike the SFTP route's attachment name.
