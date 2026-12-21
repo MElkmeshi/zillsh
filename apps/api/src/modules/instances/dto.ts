@@ -13,7 +13,7 @@ import {
 } from 'class-validator';
 import { PageQuery } from '../../common/pagination.js';
 import { ActorDto } from '../activity/dto.js';
-import { BackupDto } from '../backups/dto.js';
+import { BackupDto, BackupRepositoryDto } from '../backups/dto.js';
 import { LoginLinksStateDto } from '../login-links/dto.js';
 import type { RunStatus } from '../servers/entities.js';
 import {
@@ -76,9 +76,26 @@ export class NewInstanceDto {
   @IsUUID()
   serverId: string;
 
-  @ApiProperty({ enum: ODOO_VERSIONS, description: 'Never changes' })
+  @ApiPropertyOptional({
+    enum: ODOO_VERSIONS,
+    description:
+      'Never changes. Required, except with backupId, whose Odoo version it is: one that names another is 400. A backup that says none (GET …/backups/:backupId/instance has odooVersion null) needs it',
+  })
+  @ValidateIf(
+    (o: NewInstanceDto) =>
+      o.backupId === undefined || o.odooVersion !== undefined,
+  )
   @IsIn(ODOO_VERSIONS)
-  odooVersion: OdooVersion;
+  odooVersion?: OdooVersion;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      "Start from one of the team's successful backups instead of a new database (decision 0015): its database and filestore, its repositories at its commits, and its odoo.conf lines and requirements.txt. Not with language, country or demo (400): its users and data are the backup's, and no admin password is made. Neutralized, its mail caught, unless production",
+  })
+  @IsOptional()
+  @IsUUID()
+  backupId?: string;
 
   @ApiPropertyOptional({
     type: String,
@@ -369,7 +386,7 @@ export class UpdateDto {
   @ApiProperty({
     enum: DATABASE_MODES,
     description:
-      "What it does to the database: create it (only base), keep it, or copy another instance's",
+      "What it does to the database: create it (only base), keep it, copy another instance's, or restore a backup as a new instance's (decision 0015)",
   })
   database: DatabaseMode;
 
@@ -379,6 +396,15 @@ export class UpdateDto {
     description: 'For a copy: the source instance',
   })
   copyFromId: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'For a restore: the backup it restores. Null once that backup is deleted',
+  })
+  backupId: string | null;
 
   @ApiProperty({
     type: [UpdateRepositoryDto],
@@ -644,15 +670,25 @@ export class CreatedInstanceDto {
 
   @ApiProperty({
     type: UpdateDto,
-    description: 'The queued update that creates its database',
+    description:
+      'The queued update that creates its database, or with backupId restores the backup (database `restore`)',
   })
   update: UpdateDto;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
     description:
-      "The password of the database's admin user. Shown only here, never stored",
+      "The password of the database's admin user. Shown only here, never stored. Null from a backup: its users and passwords are the backup's",
   })
-  adminPassword: string;
+  adminPassword: string | null;
+
+  @ApiProperty({
+    type: [BackupRepositoryDto],
+    description:
+      'From a backup: its repositories left out because no repository of the team has their SSH URL any more (`missing` true). Attach them afterwards. Empty otherwise',
+  })
+  missingRepositories: BackupRepositoryDto[];
 }
 
 export class InstanceChangeDto {

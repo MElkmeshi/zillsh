@@ -22,6 +22,12 @@ import {
 } from '../../engine/rclone/rclone.js';
 import { HOST } from '../../engine/ssh/rules.js';
 import {
+  ODOO_VERSIONS,
+  type OdooVersion,
+  REPOSITORY_KINDS,
+  type RepositoryKind,
+} from '../instances/entities.js';
+import {
   type BackupStatus,
   STORAGE_KINDS,
   STORAGE_STATUSES,
@@ -542,6 +548,21 @@ export class BackupDto {
   @ApiProperty({ enum: ['scheduled', 'manual'] })
   kind: 'scheduled' | 'manual';
 
+  @ApiProperty({
+    description:
+      'Its contents: true, the database and the filestore; false, the database only (decision 0015). Scheduled backups and final ones are always true',
+  })
+  filestore: boolean;
+
+  @ApiProperty({
+    type: String,
+    enum: ODOO_VERSIONS,
+    nullable: true,
+    description:
+      "The instance's Odoo version, as recorded when the backup was queued. Null for some backups from before T-124",
+  })
+  odooVersion: OdooVersion | null;
+
   @ApiProperty({ enum: BACKUP_STATUSES })
   status: BackupStatus;
 
@@ -551,11 +572,104 @@ export class BackupDto {
   @ApiProperty({ type: Number, nullable: true })
   databaseBytes: number | null;
 
-  @ApiProperty({ type: Number, nullable: true })
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Null until it succeeded, and always for a database-only one',
+  })
   filestoreBytes: number | null;
 
   @ApiProperty()
   createdAt: Date;
+}
+
+export class BackUpDto {
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      "false: the database only, as Odoo's database manager backs up without the filestore. Restored into an instance, it keeps that instance's own filestore",
+  })
+  @IsOptional()
+  @IsBoolean()
+  filestore?: boolean;
+}
+
+export class BackupRepositoryDto {
+  @ApiProperty({ example: 'acme/addons' }) name: string;
+
+  @ApiProperty({ example: 'git@github.com:acme/addons.git' }) url: string;
+
+  @ApiProperty({ enum: REPOSITORY_KINDS }) kind: RepositoryKind;
+
+  @ApiProperty({ example: 'main' }) branch: string;
+
+  @ApiProperty({
+    description:
+      "The full commit the backup's instance last deployed, which the new instance deploys; '' for the branch's head",
+  })
+  commit: string;
+
+  @ApiProperty({
+    description:
+      'No repository of the team has this SSH URL any more, so no deploy key: it is left out. Attach it afterwards. An HTTPS one is never missing: it needs no key',
+  })
+  missing: boolean;
+}
+
+/** What a new instance from a backup would get: GET …/backups/:backupId/instance. */
+export class BackupInstanceDto {
+  @ApiProperty({ format: 'uuid' }) backupId: string;
+
+  @ApiProperty({
+    type: String,
+    enum: ODOO_VERSIONS,
+    nullable: true,
+    description:
+      "Its Odoo version, which the new instance runs. Null only for an old backup whose instance is removed: POST /instances must then name one in odooVersion, which the run checks once the backup's database is unpacked",
+  })
+  odooVersion: OdooVersion | null;
+
+  @ApiProperty({
+    description:
+      'false: database only. The new instance starts with an empty filestore: attachments will be missing',
+  })
+  filestore: boolean;
+
+  @ApiProperty({
+    description:
+      "false: a backup from before T-124, which recorded nothing. Its instance's version, repositories at their deployed commits and settings are taken as they are now, if it still exists; else nothing",
+  })
+  recorded: boolean;
+
+  @ApiProperty({
+    type: [BackupRepositoryDto],
+    description:
+      'Its repositories in addons path order, each at the recorded commit. The missing ones are left out',
+  })
+  repositories: BackupRepositoryDto[];
+
+  @ApiProperty({
+    description:
+      'It brings odoo.conf lines or a requirements.txt of its own, which the new instance gets',
+  })
+  settings: boolean;
+}
+
+export class ExportDto {
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The backup_export run: the one queued now, the one already queued or running, or, once built, the one that built it (null if that run is gone)',
+  })
+  runId: string | null;
+
+  @ApiProperty({
+    description:
+      'true: odoo.zip is built (200), and GET …/download links to it. false: it is being built (202)',
+  })
+  built: boolean;
 }
 
 export class RestoreDto {
@@ -578,12 +692,54 @@ export class RestoreDto {
 export class DownloadDto {
   @ApiProperty({
     description:
-      "S3: a pre-signed URL. SFTP and server folders: the API's own path that streams the file, `/teams/…/backups/:backupId/files/database.dump`, to put after the API's base (the dashboard's `/api`)",
+      "database.dump, pg_dump's custom format, which Odoo's database manager also restores. S3: a pre-signed URL. SFTP and server folders: the API's own path that streams the file, `/teams/…/backups/:backupId/files/database.dump`, to put after the API's base (the dashboard's `/api`)",
   })
   database: string;
 
-  @ApiProperty({ description: 'As database, for filestore.tar.gz' })
-  filestore: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'As database, for filestore.tar.gz. Null for a database-only backup',
+  })
+  filestore: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "As database, for odoo.zip: Odoo's own backup (dump.sql, filestore/, manifest.json), which Odoo's database manager and odoo.sh restore. Null until POST …/export built it, and always for a database-only backup",
+  })
+  zip: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "odoo.zip's size once built",
+  })
+  zipBytes: number | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The latest backup_export run: its log is GET /teams/:teamId/servers/:serverId/runs/:runId. Null before the first',
+  })
+  zipRunId: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'The server zipRunId runs on',
+  })
+  zipServerId: string | null;
+
+  @ApiProperty({
+    description: 'zipRunId is queued or running: odoo.zip is being built',
+  })
+  zipBuilding: boolean;
 
   @ApiProperty({
     type: Number,

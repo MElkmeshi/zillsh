@@ -11,6 +11,7 @@ import { SecretBox } from '../secrets/secret-box.js';
 import { Server } from '../servers/entities.js';
 import { BackupStorage, FOLDER_USER } from './entities.js';
 import {
+  type BackupFile,
   backupKey,
   checkAccess,
   deleteBackups,
@@ -75,8 +76,9 @@ export class BackupStores {
   ) {}
 
   /**
-   * The variables instance_backup and instance_restore take for the storage
-   * (playbook-contract.md): `zill_storage_kind` and its set of variables.
+   * The variables instance_backup, instance_restore, backup_export and a
+   * deploy's restore take for the storage (playbook-contract.md):
+   * `zill_storage_kind` and its set of variables.
    * Throws StorageUnusable when it can't be used.
    * `runsOn` is the server the playbook runs on: a folder on that same server
    * is reached on 127.0.0.1, as the address Zillsh uses for it may resolve only
@@ -131,9 +133,9 @@ export class BackupStores {
     await this.rclone.purge(remote, path, keys);
   }
 
-  /** S3: links to a backup's two files, valid 15 minutes. */
-  links(storage: BackupStorage, key: string) {
-    return downloadLinks(this.s3(storage), key);
+  /** S3: links to these files of a backup, valid 15 minutes. */
+  links(storage: BackupStorage, key: string, files: readonly BackupFile[]) {
+    return downloadLinks(this.s3(storage), key, files);
   }
 
   /** SFTP: streams one of a backup's files to `out`, calling `start` before its first byte (Rclone.cat). */

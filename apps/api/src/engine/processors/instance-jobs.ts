@@ -28,6 +28,7 @@ import {
   updateSubject,
 } from '../../modules/instances/views.js';
 import { Backup } from '../../modules/backups/entities.js';
+import { BackupStores } from '../../modules/backups/stores.js';
 import {
   DomainChallenges,
   type RunChallenges,
@@ -79,6 +80,7 @@ export class InstanceUpdate {
     private readonly activity: ActivityService,
     private readonly challenges: DomainChallenges,
     private readonly loginKeys: LoginKeys,
+    private readonly stores: BackupStores,
   ) {}
 
   async run(job: InstanceUpdateJob): Promise<void> {
@@ -154,10 +156,40 @@ export class InstanceUpdate {
       return;
     }
 
+    // A new instance from a backup (decision 0015): read from its own storage.
+    const backup =
+      update.database === 'restore' && update.backupId
+        ? await db.findOne(Backup, {
+            where: { id: update.backupId },
+            relations: { storage: true },
+          })
+        : null;
+    if (update.database === 'restore' && !backup) {
+      await this.dataSource.query(
+        'UPDATE runs SET log = log || $2 WHERE id = $1',
+        [
+          runId,
+          'Zillsh: the backup this instance starts from was deleted, so it did not run. Remove the instance, and start a new one from another backup.\n',
+        ],
+      );
+      await this.runs.finish(runId, { ok: false, unreachable: false });
+      await this.dataSource.query(
+        `UPDATE instances SET status = CASE WHEN current_update_id IS NULL THEN 'failed' ELSE 'running' END
+         WHERE id = $1 AND status <> 'removing'`,
+        [instance.id],
+      );
+      await changed();
+      return;
+    }
+
     const source = update.copyFromId
       ? await db.findOneBy(Instance, { id: update.copyFromId })
       : null;
-    const subject = updateSubject(update, instance.name, source?.name);
+    const subject = updateSubject(
+      update,
+      instance.name,
+      source?.name ?? backup?.sourceName,
+    );
     const record = (
       kind:
         | 'update.started'
@@ -172,7 +204,9 @@ export class InstanceUpdate {
         message,
         link: updateLink(team.id, instance.id, update.id),
         instanceId: instance.id,
-        relatedInstanceId: update.copyFromId,
+        // The source of a copy, or the backup's instance.
+        relatedInstanceId:
+          update.copyFromId ?? backup?.sourceInstanceId ?? null,
         serverId: server.id,
         actorId: claimed.actorId,
       });
@@ -239,6 +273,15 @@ export class InstanceUpdate {
           zill_database: update.database,
           ...(update.database === 'copy'
             ? { zill_copy_from: update.copyFromId }
+            : {}),
+          // The backup's database and filestore, unpacked in place of
+          // creating one; neutralized off production (zill_mail_catcher).
+          ...(backup
+            ? {
+                zill_backup_key: backup.key,
+                zill_backup_filestore: backup.filestore,
+                ...(await this.stores.playbookVars(backup.storage, server)),
+              }
             : {}),
           ...(update.database === 'create'
             ? {
@@ -364,7 +407,7 @@ export class InstanceUpdate {
         id: r.id,
         instanceId: instance.id,
       });
-    if (update.database === 'create')
+    if (update.database === 'create' || update.database === 'restore')
       await record('instance.created', `${instance.name} created`);
     else await record('update.succeeded', `${subject} succeeded`);
     // After the update's bookkeeping. Never throws.

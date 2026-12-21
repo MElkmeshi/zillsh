@@ -5,12 +5,22 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 import { contains, type Page, paging } from '../../common/pagination.js';
+import { type KeyPair, SshTools } from '../../engine/ssh/ssh-tools.js';
 import { ActivityService } from '../activity/activity.service.js';
+import { toBackupRepository } from '../backups/backups.service.js';
 import { Backup, BackupStorage } from '../backups/entities.js';
+import {
+  type BackupPlan,
+  type PlannedRepository,
+  planOf,
+  recordOf,
+} from '../backups/record.js';
 import { newBackupKey, notReady, storageOf } from '../backups/stores.js';
 import { loginRefusal, odooDown } from '../login-links/rules.js';
+import { SecretBox } from '../secrets/secret-box.js';
 import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
@@ -27,7 +37,14 @@ import type {
   UpdateDto,
   UpdateInstanceDto,
 } from './dto.js';
-import { Domain, Instance } from './entities.js';
+import {
+  Domain,
+  Instance,
+  type OdooVersion,
+  Repository,
+  type SettingsKind,
+  SettingsVersion,
+} from './entities.js';
 import { allowed } from './permissions.js';
 import { removalChoices, removalJob, removalRefusal } from './removal.js';
 import { defaultHostname, domainProblem, newId } from './rules.js';
@@ -54,12 +71,23 @@ const SIZES_SHOWN_DAYS = 30;
 const isUniqueViolation = (error: unknown) =>
   (error as { driverError?: { code?: string } }).driverError?.code === '23505';
 
+/** A creation from a backup, prepared before its transaction. */
+interface FromBackup {
+  backup: Backup;
+  plan: BackupPlan;
+  odooVersion: OdooVersion;
+  /** A new deploy key for each HTTPS repository no repository of the team holds. */
+  keys: Map<PlannedRepository, KeyPair>;
+}
+
 @Injectable()
 export class InstancesService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly updates: UpdatesService,
     private readonly activity: ActivityService,
+    private readonly ssh: SshTools,
+    private readonly secrets: SecretBox,
   ) {}
 
   /** By name; `q` searches the name and host name. Filters apply before counting. */
@@ -121,6 +149,9 @@ export class InstancesService {
   /**
    * Stores the instance (creating) with its ports, and queues the update that
    * creates its database. The admin password is shown in the answer only.
+   * With a backup (decision 0015), the update restores it instead, and the
+   * instance gets the backup's Odoo version, repositories at its commits and
+   * settings; no admin password is made.
    */
   async create(
     teamId: string,
@@ -128,9 +159,21 @@ export class InstancesService {
     userId: string,
   ): Promise<CreatedInstanceDto> {
     const domain = this.domainOf(input.domain);
+    const from = input.backupId ? await this.fromBackup(teamId, input) : null;
+    const odooVersion = from?.odooVersion ?? input.odooVersion;
+    if (!odooVersion) throw new BadRequestException('odooVersion is required');
     let inserted: Inserted;
     try {
       inserted = await this.dataSource.transaction(async (manager) => {
+        // Again, locked: its deletion waits until the update names it.
+        if (
+          from &&
+          !(await manager.findOne(Backup, {
+            where: { id: from.backup.id, teamId, status: 'success' },
+            lock: { mode: 'pessimistic_read' },
+          }))
+        )
+          throw new NotFoundException('Backup not found');
         const server = await manager.findOneBy(Server, {
           id: input.serverId,
           teamId,
@@ -158,7 +201,7 @@ export class InstancesService {
             teamId,
             name: input.name,
             serverId: server.id,
-            odooVersion: input.odooVersion,
+            odooVersion,
             domain,
             hostname,
             production: input.production ?? false,
@@ -174,10 +217,14 @@ export class InstancesService {
           name: hostname,
           main: true,
         });
+        if (from) await this.bringFromBackup(manager, instance, from, userId);
         return this.updates.insert(manager, instance, {
           trigger: 'create',
           upgrade: 'none',
-          database: 'create',
+          database: from ? 'restore' : 'create',
+          // From a backup, each repository goes to the backup's commit, its target.
+          toHeads: !from,
+          backup: from?.backup ?? null,
           userId,
         });
       });
@@ -190,8 +237,116 @@ export class InstancesService {
     return {
       instance: await this.get(teamId, inserted.instance.id),
       update,
-      adminPassword: inserted.adminPassword as string, // a create always has one
+      adminPassword: inserted.adminPassword,
+      missingRepositories: (from?.plan.repositories ?? [])
+        .filter((r) => r.missing)
+        .map(toBackupRepository),
     };
+  }
+
+  /**
+   * A creation from a backup (decision 0015): the team's successful backup,
+   * from a storage that can be read, its plan, its Odoo version checked
+   * against the request's, and a deploy key made for each HTTPS repository no
+   * repository of the team holds (ssh-keygen, before any transaction).
+   */
+  private async fromBackup(
+    teamId: string,
+    input: NewInstanceDto,
+  ): Promise<FromBackup> {
+    if (
+      input.language !== undefined ||
+      input.country !== undefined ||
+      input.demo !== undefined
+    )
+      throw new BadRequestException(
+        "language, country and demo don't go with backupId: the database is the backup's",
+      );
+    const backup = await this.dataSource.manager.findOne(Backup, {
+      where: { id: input.backupId, teamId },
+      relations: { storage: true },
+    });
+    if (!backup) throw new NotFoundException('Backup not found');
+    if (backup.status !== 'success')
+      throw new ConflictException(
+        'Only a finished backup can start an instance',
+      );
+    const problem = notReady(backup.storage);
+    if (problem) throw new ConflictException(problem);
+    const plan = await planOf(this.dataSource.manager, backup);
+    // The playbook checks it only after building the code and venv.
+    if (
+      plan.odooVersion &&
+      input.odooVersion &&
+      input.odooVersion !== plan.odooVersion
+    )
+      throw new BadRequestException(
+        `This backup is of Odoo ${plan.odooVersion}: leave odooVersion out, or give ${plan.odooVersion}`,
+      );
+    const odooVersion = plan.odooVersion ?? input.odooVersion;
+    if (!odooVersion)
+      throw new BadRequestException(
+        'odooVersion is required: this backup recorded no Odoo version, and its instance is removed',
+      );
+    const keys = new Map<PlannedRepository, KeyPair>();
+    for (const r of plan.repositories)
+      if (!r.source && !r.missing)
+        keys.set(r, await this.ssh.generateKeyPair());
+    return { backup, plan, odooVersion, keys };
+  }
+
+  /**
+   * The new instance's repositories, in the backup's order, each targeting
+   * the backup's commit with the deploy key of the team's repository it
+   * comes from (the same key, already on the git host), and its settings as
+   * applied versions: odoo.conf's text copied still encrypted.
+   */
+  private async bringFromBackup(
+    manager: EntityManager,
+    instance: Instance,
+    { plan, keys }: FromBackup,
+    userId: string,
+  ) {
+    let position = 0;
+    for (const planned of plan.repositories) {
+      if (planned.missing) continue;
+      const { recorded, source } = planned;
+      const key = keys.get(planned);
+      let id = newId();
+      while (await manager.existsBy(Repository, { id })) id = newId();
+      await manager.insert(Repository, {
+        id,
+        instanceId: instance.id,
+        position: recorded.kind === 'addons' ? ++position : null,
+        kind: recorded.kind,
+        url: recorded.url,
+        // The Enterprise repository's branch is the instance's version.
+        branch:
+          recorded.kind === 'enterprise'
+            ? instance.odooVersion
+            : recorded.branch,
+        deployPublicKey: source?.deployPublicKey ?? (key as KeyPair).publicKey,
+        deployPrivateKey:
+          source?.deployPrivateKey ??
+          this.secrets.encrypt((key as KeyPair).privateKey),
+        webhookSecret: this.secrets.encrypt(randomBytes(32).toString('hex')),
+        updateOnPush: !instance.production,
+        target: recorded.commit || null,
+      });
+    }
+    const settings: [SettingsKind, string | null][] = [
+      ['odoo_conf', plan.odooConf],
+      ['requirements', plan.requirements],
+    ];
+    for (const [kind, text] of settings)
+      if (text !== null)
+        await manager.insert(SettingsVersion, {
+          instanceId: instance.id,
+          kind,
+          text,
+          status: 'applied',
+          createdBy: userId,
+        });
   }
 
   /**
@@ -396,6 +551,9 @@ export class InstancesService {
         storageId: storage.id,
         kind: 'manual',
         key: newBackupKey(storage, instance.teamId, instance.id),
+        // Full, and recording what it ran: the way back to a removed instance.
+        filestore: true,
+        ...(await recordOf(manager, instance)),
         status: 'queued',
         runId: run.id,
         createdBy: userId,

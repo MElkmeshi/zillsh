@@ -34,11 +34,15 @@ import {
   TeamRoles,
 } from '../teams/team.guard.js';
 import type { User } from '../users/user.entity.js';
+import { rolesFor } from '../instances/permissions.js';
 import { BackupsService } from './backups.service.js';
 import {
   BackupDto,
+  BackupInstanceDto,
   BackupsQuery,
+  BackUpDto,
   DownloadDto,
+  ExportDto,
   QueuedRunDto,
   RestoreDto,
 } from './dto.js';
@@ -97,8 +101,15 @@ export class BackupsController {
     @CurrentMembership() me: Membership,
     @CurrentUser() user: User,
     @Param('instanceId') instanceId: string,
+    @Body() body: BackUpDto,
   ): Promise<BackupDto> {
-    return this.backups.backUp(me.teamId, instanceId, user.id);
+    return this.backups.backUp(
+      me.teamId,
+      instanceId,
+      user.id,
+      'manual',
+      body.filestore ?? true,
+    );
   }
 
   @Post('backups/:backupId/restore')
@@ -130,7 +141,7 @@ export class BackupsController {
   @ApiOkResponse({
     type: DownloadDto,
     description:
-      "From its own storage. S3: pre-signed links, valid 15 minutes. SFTP and server folders: the API's paths that stream each file (`streamed`)",
+      "From its own storage: its files, the zip once built, and the zip's latest run. S3: pre-signed links, valid 15 minutes. SFTP and server folders: the API's paths that stream each file (`streamed`)",
   })
   @ApiConflictResponse({ description: 'Not finished' })
   @ApiForbiddenResponse()
@@ -141,16 +152,65 @@ export class BackupsController {
     return this.backups.download(me.teamId, backupId);
   }
 
+  @Post('backups/:backupId/export')
+  @HttpCode(202)
+  @TeamRoles(...MANAGERS)
+  @ApiAcceptedResponse({
+    type: ExportDto,
+    description:
+      "Odoo's zip is being built: the backup_export run queued now, or the one already queued or running. Its log is the server's run; GET …/download gives the link once it succeeded",
+  })
+  @ApiOkResponse({
+    type: ExportDto,
+    description: 'Built already: nothing queued',
+  })
+  @ApiConflictResponse({
+    description:
+      "Not finished, database only (no zip: download its .dump), its storage isn't ready, the team has no ready server to build it on, or that server waits for its bootstrap (`server_not_ready`)",
+  })
+  @ApiForbiddenResponse()
+  async export(
+    @CurrentMembership() me: Membership,
+    @CurrentUser() user: User,
+    @Param('backupId', ParseUUIDPipe) backupId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ExportDto> {
+    const exported = await this.backups.export(me.teamId, backupId, user.id);
+    if (exported.built) res.status(200);
+    return exported;
+  }
+
+  @Get('backups/:backupId/instance')
+  @TeamRoles(...rolesFor('create'))
+  @ApiOkResponse({
+    type: BackupInstanceDto,
+    description:
+      'What a new instance from this backup would get (POST /instances with backupId): its Odoo version, its repositories with the missing ones marked, whether it brings settings, and its contents',
+  })
+  @ApiConflictResponse({ description: 'Not finished' })
+  @ApiForbiddenResponse({ description: 'Developers' })
+  instance(
+    @CurrentMembership() me: Membership,
+    @Param('backupId', ParseUUIDPipe) backupId: string,
+  ): Promise<BackupInstanceDto> {
+    return this.backups.instancePlan(me.teamId, backupId);
+  }
+
   @Get('backups/:backupId/files/:file')
   @TeamRoles(...MANAGERS)
   @ApiParam({ name: 'file', enum: BACKUP_FILES })
-  @ApiProduces('application/octet-stream', 'application/gzip')
+  @ApiProduces(
+    'application/octet-stream',
+    'application/gzip',
+    'application/zip',
+  )
   @ApiOkResponse({
     description:
-      'An SFTP or server folder backup\'s file, streamed from its storage through the API (Content-Disposition: attachment; filename="<name>-<UTC time>-<file>")',
+      'An SFTP or server folder backup\'s file, streamed from its storage through the API (Content-Disposition: attachment; filename="<name>-<UTC time>-<file>"). 404 for filestore.tar.gz of a database-only backup',
   })
   @ApiConflictResponse({
-    description: 'Not finished, or on S3, whose links `…/download` gives',
+    description:
+      "Not finished, on S3, whose links `…/download` gives, or odoo.zip before it's built",
   })
   @ApiServiceUnavailableResponse({
     description: 'The storage could not be read; the message says why',
@@ -164,7 +224,7 @@ export class BackupsController {
   ): Promise<void> {
     if (!(BACKUP_FILES as readonly string[]).includes(file))
       throw new NotFoundException(
-        'A backup has database.dump and filestore.tar.gz',
+        'A backup has database.dump, filestore.tar.gz and, once exported, odoo.zip',
       );
     await this.backups.file(me.teamId, backupId, file as BackupFile, res);
   }

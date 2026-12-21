@@ -90,6 +90,7 @@ export function toUpdateDto(update: Update, run: Run): Fields<UpdateDto> {
     upgrade: update.upgrade,
     database: update.database,
     copyFromId: update.copyFromId,
+    backupId: update.backupId,
     repositories: update.repositories as UpdateRepositoryDto[],
     duplicates: update.duplicates,
     skippedUpgrades: update.skippedUpgrades,
@@ -151,13 +152,19 @@ export function toDomainDto(domain: Domain): Fields<DomainDto> {
   };
 }
 
-/** How activity names an update: "Creation of shop", "Copy of shop into staging", "Update of shop". */
+/**
+ * How activity names an update: "Creation of shop", "Creation of shop-copy
+ * from a backup of shop", "Copy of shop into staging", "Update of shop".
+ * `sourceName` is a copy's source, or a restored backup's instance.
+ */
 export function updateSubject(
   update: Pick<Update, 'database'>,
   instanceName: string,
   sourceName?: string | null,
 ) {
   if (update.database === 'create') return `Creation of ${instanceName}`;
+  if (update.database === 'restore')
+    return `Creation of ${instanceName} from a backup${sourceName ? ` of ${sourceName}` : ''}`;
   if (update.database === 'copy')
     return `Copy of ${sourceName ?? 'another instance'} into ${instanceName}`;
   return `Update of ${instanceName}`;
