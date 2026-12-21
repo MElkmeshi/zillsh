@@ -68,7 +68,8 @@ function duplicatesOf(value: unknown): Duplicate[] {
  * instance.update: runs one update of an instance with instance_deploy, then
  * records what it deployed. A failed update leaves an instance that has a
  * database running as it was; one that never got a database is `failed`, and
- * its next update creates it.
+ * its next update creates it, or restores its backup again for one started
+ * from a backup (decision 0015).
  */
 @Injectable()
 export class InstanceUpdate {

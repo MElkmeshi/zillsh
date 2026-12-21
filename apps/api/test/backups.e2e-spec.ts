@@ -600,22 +600,10 @@ describe('an S3 backup storage and backups', () => {
     expect(left.Contents ?? []).toEqual([]);
 
     // A removed instance's backup is built on the team's ready server.
-    await sql(
-      `INSERT INTO instances (id, team_id, name, server_id, odoo_version, hostname, status, http_port, gevent_port)
-       SELECT 'gone0002', team_id, 'gone2', server_id, odoo_version, 'gone2.zill.test', 'running', 8902, 8903
-       FROM instances WHERE id = $1`,
-      [addons.id],
-    );
-    const orphan = (
-      await request(ctx.http)
-        .post(team('/instances/gone0002/backups'))
-        .set('Cookie', owner)
-        .expect(202)
-    ).body as { id: string };
-    await sql(`UPDATE backups SET status = 'success' WHERE id = $1`, [
+    const orphan = await finishedBackup();
+    await sql(`UPDATE backups SET instance_id = NULL WHERE id = $1`, [
       orphan.id,
     ]);
-    await sql(`DELETE FROM instances WHERE id = 'gone0002'`);
     const fromOrphan = await exportOf(orphan.id).expect(202);
     expect(
       await sql('SELECT server_id FROM runs WHERE id = $1', [
