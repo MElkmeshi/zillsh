@@ -5,15 +5,16 @@ import { serverApi } from "@/lib/api/client";
 import { formatBytes, formatMoment } from "@/lib/format";
 import { getInstance } from "@/lib/instance";
 import { pageOf, totalOf } from "@/lib/paging";
-import { canBackUp, canRestore, type Role } from "@/lib/roles";
+import { canBackUp, canManageInstances, canRestore, type Role } from "@/lib/roles";
 
 /** One value of a search parameter. */
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
 /**
  * An instance's Backups tab: a page of its backups, newest first, filtered by
- * status on the server, each opening its log, to download and restore by role.
- * "Back up now" is in the record's "⋯" menu.
+ * status on the server, each opening its log, saying what it holds, to download,
+ * restore and start a new instance from by role. "Back up now…" is in the
+ * record's "⋯" menu.
  */
 export async function InstanceBackups({
   teamId,
@@ -58,6 +59,7 @@ export async function InstanceBackups({
       searching={search !== undefined || wanted !== undefined}
       canDownload={canBackUp(role)}
       canRestore={canRestore(role)}
+      canCreate={canManageInstances(role)}
     />
   );
 }

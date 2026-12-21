@@ -31,6 +31,7 @@ const toneOf: Record<string, Tone> = {
   stopped: "neutral",
   restoring: "warning",
   "backing up": "warning",
+  preparing: "warning",
   "in progress": "warning",
   applying: "warning",
   failed: "critical",
@@ -69,6 +70,7 @@ const busy = new Set([
   "removing",
   "restoring",
   "backing up",
+  "preparing",
   "in progress",
   "applying",
   "checking",
@@ -246,6 +248,13 @@ export const statusWords = {
     success: "Succeeded",
     failed: "Failed",
   } satisfies Record<Schemas["BackupDto"]["status"], string>,
+  /** Odoo's zip of a backup, built on a server before its first download (decision 0015). */
+  zip: {
+    queued: "Queued",
+    running: "Preparing",
+    success: "Ready",
+    failed: "Failed",
+  } satisfies Record<Schemas["RunDto"]["status"], string>,
   /** A restore of a backup into an instance, on its History (T-122). */
   restore: {
     queued: "Queued",

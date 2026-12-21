@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { instanceTab, onTestServer, sharedInstance } from "./helpers";
+import { backUpNow, instanceTab, onTestServer, sharedInstance } from "./helpers";
 
 // Runs in the "storages" project, after "backups" (T-094, decision 0011): e2e/backups.spec.ts
 // has added T-029's S3 store as "Backups", the team's first storage, so its default, and
@@ -109,8 +109,7 @@ test("shop picks the folder, and a backup lands there, which downloads through Z
   await pickStorage(page, "Folder");
   await expect(page.getByText("shop's next backups go to Folder.")).toBeVisible();
 
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Back up now" }).click();
+  await backUpNow(page);
   await expect(page.getByText("A backup of shop is queued.").filter({ visible: true })).toBeVisible();
   await instanceTab(page, "Backups").click();
   await expect(instanceTab(page, "Backups")).toHaveAttribute("aria-current", "page");
@@ -123,16 +122,15 @@ test("shop picks the folder, and a backup lands there, which downloads through Z
   // Streamed from the folder through the API, with the session: the dashboard's /api.
   await newest.getByRole("button", { name: /^Actions for / }).click();
   await page.getByRole("menuitem", { name: "Download" }).click();
-  const links = page.getByRole("alertdialog", { name: /^Download the backup of / });
-  await expect(links).toContainText("which Zillsh streams from the backup's storage");
-  const database = await links.getByRole("link", { name: "Database" }).getAttribute("href");
-  const files = await links.getByRole("link", { name: "Files" }).getAttribute("href");
+  const links = page.getByRole("dialog", { name: /^Download the backup of / });
+  await expect(links).toContainText("Zillsh streams them from the backup's storage");
+  const database = await links.getByRole("link", { name: "Download database only (.dump)" }).getAttribute("href");
   expect(database).toMatch(/^\/api\/teams\/[^/]+\/backups\/[^/]+\/files\/database\.dump$/);
   const dump = await page.request.get(database!);
   expect(dump.ok()).toBe(true);
   expect((await dump.body()).subarray(0, 5).toString()).toBe("PGDMP"); // pg_dump's custom format
-  const tarball = await (await page.request.get(files!)).body();
-  expect([tarball[0], tarball[1]]).toEqual([0x1f, 0x8b]); // gzip
+  // Odoo's zip is prepared first, when asked for (e2e/backups.spec.ts prepares one on S3).
+  await expect(links.getByRole("button", { name: "Prepare" })).toBeVisible();
   await links.getByRole("button", { name: "Close" }).click();
 });
 
@@ -154,8 +152,7 @@ test("a backup the folder refuses fails, and its row opens its log, live, then a
   onTestServer(`sudo mv ${folderPath}/backups ${folderPath}/backups.away`);
   try {
     await test.step("back up now, and open its log at once, while it runs", async () => {
-      await page.getByRole("button", { name: "More actions" }).click();
-      await page.getByRole("menuitem", { name: "Back up now" }).click();
+      await backUpNow(page);
       await expect(page.getByText("A backup of shop is queued.").filter({ visible: true })).toBeVisible();
       await expect(manual).toHaveCount(before + 1);
       await expect(manual.first()).toContainText("Folder");

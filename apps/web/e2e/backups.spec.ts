@@ -1,12 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
-import { instanceTab, newMember, odoo, sharedInstance } from "./helpers";
+import { backUpNow, instanceStatus, instanceTab, newMember, odoo, sharedInstance } from "./helpers";
 import { teamUrl } from "./test-user";
 
 // Runs in the "backups" project, after "production": e2e/production.spec.ts has made
 // "shop", which e2e/instances.spec.ts created, the production instance this spec backs
 // up and restores, and no other playbook runs on the test server meanwhile. Then shop's
 // History (T-122) lists that backup and that restore beside its updates and opens their
-// logs; with ZILL_E2E_SCREENSHOTS set, it photographs History and the backup's log.
+// logs; with ZILL_E2E_SCREENSHOTS set, it photographs History and the backup's log. Then
+// (decision 0015, T-125) it backs shop's database up alone, and starts a new instance
+// from shop's full backup, follows it to Running and removes it, so the projects after
+// this one find the instances they did before. With ZILL_E2E_SCREENSHOTS set, it also
+// photographs Back up now's choice, the Download dialog and New instance from a backup.
 
 const instanceHost = "shop.zill.test";
 const screenshots = process.env.ZILL_E2E_SCREENSHOTS;
@@ -30,7 +34,9 @@ async function openBackups(page: Page) {
   await expect(backups).toHaveAttribute("aria-current", "page");
 }
 
-const manualBackup = (page: Page) => page.getByRole("row").filter({ hasText: "Manual" }).first();
+/** shop's newest manual backup with its filestore: the one this spec restores, downloads and starts an instance from. */
+const manualBackup = (page: Page) =>
+  page.getByRole("row").filter({ hasText: "Manual" }).filter({ hasText: "With filestore" }).first();
 
 /** Picks `item` in the row's "⋯" menu. */
 async function rowAction(page: Page, item: string) {
@@ -38,10 +44,11 @@ async function rowAction(page: Page, item: string) {
   await page.getByRole("menuitem", { name: item }).click();
 }
 
-test("an owner backs up production, changes it, restores it and sees the earlier data; download fetches both files", async ({
+test("an owner backs up production, changes it, restores it and sees the earlier data; Download gives its .dump and Odoo's zip, prepared first", async ({
   page,
 }) => {
-  test.setTimeout(25 * 60_000);
+  test.setTimeout(35 * 60_000);
+  await page.setViewportSize({ width: 1440, height: 900 }); // for the screenshots
   const partner = `Made after the backup ${Date.now()}`;
 
   await test.step("add T-029's storage, the team's first, so its default", async () => {
@@ -80,9 +87,10 @@ test("an owner backs up production, changes it, restores it and sees the earlier
 
   await test.step("back up now", async () => {
     expect(instance().count("res.partner", [["name", "=", partner]])).toBe(0);
-    // The record's actions are in its page header; "Back up now" is in the "⋯".
-    await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Back up now" }).click();
+    // The record's actions are in its page header; "Back up now…" is in the "⋯", and asks
+    // with filestore, the default, or the database only.
+    await backUpNow(page, "With filestore", screenshots ? () => shoot(page, "back-up-now-1440") : undefined);
+    await expect(page.getByText("A backup of shop is queued.").filter({ visible: true })).toBeVisible();
     // Runs on a server go one at a time: the backup waits for any still running.
     await expect(manualBackup(page)).toContainText("Succeeded", { timeout: 10 * 60_000 });
   });
@@ -110,19 +118,43 @@ test("an owner backs up production, changes it, restores it and sees the earlier
     });
   });
 
-  await test.step("download offers two links that fetch the files", async () => {
+  const links = page.getByRole("dialog", { name: /^Download the backup of / });
+  await test.step("Download gives the database alone, in pg_dump's custom format", async () => {
     await openBackups(page);
     await rowAction(page, "Download");
-    const links = page.getByRole("alertdialog", { name: /^Download the backup of / });
     await expect(links).toContainText("15 minutes");
-    const database = await links.getByRole("link", { name: "Database" }).getAttribute("href");
-    const files = await links.getByRole("link", { name: "Files" }).getAttribute("href");
-
+    const database = await links.getByRole("link", { name: "Download database only (.dump)" }).getAttribute("href");
     // Pre-signed for http://s3:7070, which only the services reach: fetched from here.
     const dump = Buffer.from(await (await fetch(database!)).arrayBuffer());
     expect(dump.subarray(0, 5).toString()).toBe("PGDMP"); // pg_dump's custom format
-    const tarball = Buffer.from(await (await fetch(files!)).arrayBuffer());
-    expect([tarball[0], tarball[1]]).toEqual([0x1f, 0x8b]); // gzip
+  });
+
+  await test.step("Odoo's zip is prepared first: its run's log follows it, and its link shows once it is ready", async () => {
+    const zip = links.locator('[data-format="Odoo backup (.zip)"]');
+    await expect(zip).toContainText("Restore it there or on odoo.sh.");
+    await expect(links.getByRole("link", { name: "Download Odoo backup (.zip)" })).toHaveCount(0);
+    await links.getByRole("button", { name: "Prepare" }).click();
+    await expect(zip.locator("[data-status]")).toHaveText("Preparing");
+    await zip.getByRole("button", { name: "View log" }).click();
+    const log = page.getByRole("dialog", { name: /^Log of Odoo's zip of the backup of / });
+    // Followed to its end: runs on a server go one at a time.
+    await expect(log.locator("[data-status]")).toHaveText("Ready", { timeout: 10 * 60_000 });
+    await expect(log.locator("pre")).toContainText("PLAY RECAP");
+    await log.getByRole("button", { name: "Close" }).click();
+    await expect(log).toBeHidden();
+    await expect(zip.getByRole("button", { name: "View log" })).toBeFocused();
+
+    // The API says the backup changed when the run ended: the link shows without opening again.
+    const link = links.getByRole("link", { name: "Download Odoo backup (.zip)" });
+    await expect(link).toBeVisible();
+    await expect(zip).toContainText(/Ready, [\d.]+ [KM]B\./);
+    if (screenshots) await shoot(page, "download-1440");
+    const archive = Buffer.from(await (await fetch((await link.getAttribute("href"))!)).arrayBuffer());
+    expect(archive.subarray(0, 2).toString()).toBe("PK"); // a zip
+    // Odoo's own: its names are in the archive's directory, in plain text.
+    for (const name of ["dump.sql", "manifest.json", "filestore/"]) expect(archive.includes(name), name).toBe(true);
+    await links.getByRole("button", { name: "Close" }).click();
+    await expect(links).toBeHidden();
   });
 });
 
@@ -224,9 +256,132 @@ test("History lists the backup and the restore beside shop's updates, newest fir
   });
 });
 
+
+test("Back up now… of the database only: marked on Backups and History, no Files size, Restore keeps the filestore, Download gives its .dump alone", async ({
+  page,
+}) => {
+  test.setTimeout(15 * 60_000);
+  await page.goto(instancePath);
+  await backUpNow(page, "Database only");
+  await expect(page.getByText("A database-only backup of shop is queued.").filter({ visible: true })).toBeVisible();
+  await instanceTab(page, "Backups").click();
+  await expect(instanceTab(page, "Backups")).toHaveAttribute("aria-current", "page");
+  const row = page.getByRole("row").filter({ hasText: "Database only" }).first();
+  await expect(row).toContainText("Manual");
+  // Runs on a server go one at a time: the backup waits for any still running.
+  await expect(row).toContainText("Succeeded", { timeout: 10 * 60_000 });
+  // Time, Kind, Contents, Storage, Database, Files, Status: its Files empty, not 0.
+  await expect(row.locator("td").nth(2)).toHaveText("Database only");
+  await expect(row.locator("td").nth(5)).toHaveText("–");
+
+  await test.step("Restore… says the instance keeps its own filestore", async () => {
+    await row.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Restore…" }).click();
+    const dialog = page.getByRole("alertdialog", { name: /^Restore the backup of / });
+    await expect(dialog).toContainText("which is database only: the instance keeps its own filestore");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  await test.step("Download gives its .dump, and no zip", async () => {
+    await row.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Download" }).click();
+    const links = page.getByRole("dialog", { name: /^Download the backup of / });
+    const database = links.getByRole("link", { name: "Download database only (.dump)" });
+    await expect(database).toBeVisible();
+    await expect(links).toContainText("this backup holds no filestore");
+    await expect(links.getByRole("link")).toHaveCount(1);
+    await expect(links.getByRole("button", { name: /Prepare/ })).toHaveCount(0);
+    const dump = Buffer.from(await (await fetch((await database.getAttribute("href"))!)).arrayBuffer());
+    expect(dump.subarray(0, 5).toString()).toBe("PGDMP");
+    await links.getByRole("button", { name: "Close" }).click();
+  });
+
+  await test.step("History says so after its storage", async () => {
+    await instanceTab(page, "History").click();
+    const backup = page
+      .locator('[data-list="primary"] tbody tr')
+      .filter({ visible: true })
+      .filter({ has: page.locator('[data-kind="backup"]') })
+      .first();
+    await expect(backup).toContainText(/BackupManual backup to BackupsDatabase onlySucceeded/);
+  });
+});
+
+test("New instance from this backup…: shop's full backup becomes a new instance, with its code, neutralized, that reaches Running; then it is removed", async ({
+  page,
+}) => {
+  // A new instance takes 4 to 6 minutes once the server has Odoo 17.0; its removal one or two.
+  test.setTimeout(30 * 60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const shop = sharedInstance("shop");
+  const name = "shop-restored";
+  instancePath ||= shop.path; // the first test sets it; run alone, this test finds it here
+  const { serverName } = (await (await page.request.get(`/api${instancePath}`)).json()) as { serverName: string };
+
+  await test.step("the backup's ⋯ opens New instance with it chosen, saying what it brings", async () => {
+    await openBackups(page);
+    await rowAction(page, "New instance from this backup…");
+    await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^A backup/ })).toBeChecked();
+    const picker = page.getByRole("combobox", { name: "Backup" });
+    await expect(picker.locator("option:checked")).toContainText("Odoo 17.0");
+    await expect(picker.locator("option:checked")).not.toContainText("database only");
+    const brings = page.getByRole("list", { name: "What it brings" });
+    await expect(brings).toContainText("Odoo 17.0, which the new instance runs.");
+    await expect(brings).toContainText("Its database and filestore.");
+    // The version is shown, not chosen; the database is the backup's, so nothing of Odoo's to create.
+    await expect(page.getByRole("textbox", { name: "Odoo version" })).toHaveValue("17.0");
+    await expect(page.getByRole("checkbox", { name: "Demo data" })).toHaveCount(0);
+    // shop's repositories, at the backup's commits, none missing.
+    const repositories = page.getByRole("list", { name: "Repositories" });
+    await expect(repositories.getByRole("listitem").first()).toContainText(/ at [0-9a-f]{7}/);
+    await expect(repositories).not.toContainText("Missing");
+    await expect(page.getByText(/^From a backup, off: Odoo neutralizes the copy/)).toBeVisible();
+
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await expect(page.getByRole("textbox", { name: "Domain", exact: true })).toHaveValue(`${name}.zill.test`);
+    await page.getByRole("combobox", { name: "Server" }).selectOption({ label: serverName });
+    if (screenshots) {
+      // As tall as the form, so its footer, sticky at the window's bottom, covers none of it.
+      await page.setViewportSize({ width: 1440, height: 1300 });
+      await shoot(page, "new-instance-from-a-backup-1440");
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  });
+
+  const id = await test.step("create it: no admin password, as its users are shop's; it reaches Running", async () => {
+    await page.getByRole("button", { name: "Create instance" }).click();
+    const dialog = page.getByRole("alertdialog", { name: `${name} starts from the backup` });
+    await expect(dialog).toContainText("Its users and passwords are the backup's");
+    await expect(dialog.getByRole("textbox", { name: "Password" })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+    await instanceStatus(page, "Running", 20);
+    return new URL(page.url()).pathname.split("/").pop()!;
+  });
+
+  await test.step("its Odoo takes shop's admin password, and is neutralized", async () => {
+    const copy = odoo(`${name}.zill.test`, id, shop.adminPassword);
+    expect(copy.param("database.is_neutralized")).toBe("true");
+    expect(copy.count("res.users", [["login", "=", "admin"]])).toBe(1);
+  });
+
+  await test.step("remove it, so the projects after this one find the instances they did", async () => {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Remove instance…" }).click();
+    const dialog = page.getByRole("alertdialog", { name: `Remove ${name}?` });
+    await expect(dialog.getByRole("checkbox", { name: "Take a final backup first" })).toHaveAttribute("aria-checked", "false");
+    await dialog.getByRole("button", { name: `Remove ${name}`, exact: true }).click();
+    await expect(page).toHaveURL(/\/instances$/);
+    const row = page.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+    await expect(row).toHaveCount(0, { timeout: 10 * 60_000 });
+  });
+});
+
 /** Photographs the page in light and dark, into test-results/<ZILL_E2E_SCREENSHOTS>/<name>-<scheme>.png. */
 async function shoot(page: Page, name: string) {
-  await page.mouse.move(1439, 899); // no hover on what the shot shows
+  await page.mouse.move(1439, (page.viewportSize()?.height ?? 900) - 1); // no hover on what the shot shows
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${scheme}\\b`));

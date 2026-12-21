@@ -1,5 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { emitLiveEvent } from "@/components/live/use-live-events";
+import type { components } from "@/lib/api/schema";
 import { BackupsList, type BackupRow } from "./backups-list";
 
 const { get, post, refresh } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), refresh: vi.fn() }));
@@ -25,6 +27,8 @@ const backup = (overrides: Partial<BackupRow> = {}): BackupRow => ({
   storageId: "st1",
   storageName: "Backups",
   kind: "manual",
+  filestore: true,
+  odooVersion: "17.0",
   status: "success",
   runId: "r1",
   databaseBytes: 1024,
@@ -37,9 +41,17 @@ const backup = (overrides: Partial<BackupRow> = {}): BackupRow => ({
 });
 const instance = { id: "k3x9m2pa", hostname: "main-acme.zill.test", serverId: "s1", serverName: "web-1" };
 
-function list(rights: { canDownload: boolean; canRestore: boolean }, rows = [backup()]) {
+function list(rights: { canDownload: boolean; canRestore: boolean; canCreate?: boolean }, rows = [backup()]) {
   render(
-    <BackupsList teamId="t1" instance={instance} backups={rows} total={rows.length} searching={false} {...rights} />,
+    <BackupsList
+      teamId="t1"
+      instance={instance}
+      backups={rows}
+      total={rows.length}
+      searching={false}
+      canCreate={false}
+      {...rights}
+    />,
   );
 }
 
@@ -52,12 +64,20 @@ async function choose(item: string) {
   await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: item })));
 }
 
-test("a finished backup's ⋯ has Download and, for owners, Restore…; an unfinished one has none", async () => {
-  list({ canDownload: true, canRestore: true }, [backup(), backup({ id: "b2", status: "running", label: "later" })]);
+test("a finished backup's ⋯ has Download, Restore… for owners and New instance from this backup…; an unfinished one has none", async () => {
+  list({ canDownload: true, canRestore: true, canCreate: true }, [backup(), backup({ id: "b2", status: "running", label: "later" })]);
   expect(screen.getByRole("row", { name: /later/ }).textContent).toContain("Backing up");
   expect(screen.queryByRole("button", { name: "Actions for later" })).toBeNull();
   await openMenu();
-  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Download", "Restore…"]);
+  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    "Download",
+    "Restore…",
+    "New instance from this backup…",
+  ]);
+  // New instance, with this backup chosen.
+  expect(screen.getByRole("menuitem", { name: "New instance from this backup…" }).getAttribute("href")).toBe(
+    "/teams/t1/instances/new?backup=b1",
+  );
 });
 
 test("admins may download but not restore; developers get no menu", async () => {
@@ -71,61 +91,162 @@ test("admins may download but not restore; developers get no menu", async () => 
   expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
 });
 
-test("each backup shows the storage that holds it", () => {
+test("each backup shows what it holds and the storage that holds it; a database-only one has no Files size", () => {
   list({ canDownload: false, canRestore: false }, [
     backup(),
-    backup({ id: "b2", storageId: "st2", storageName: "Folder", label: "later" }),
+    backup({
+      id: "b2",
+      storageId: "st2",
+      storageName: "Folder",
+      label: "later",
+      filestore: false,
+      filestoreBytes: null,
+      files: "–",
+    }),
   ]);
   const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
-  expect(headers).toEqual(["Time", "Kind", "Storage", "Database", "Files", "Status"]);
-  expect(screen.getByRole("row", { name: new RegExp(label) }).textContent).toContain("Backups");
-  expect(screen.getByRole("row", { name: /later/ }).textContent).toContain("Folder");
+  expect(headers).toEqual(["Time", "Kind", "Contents", "Storage", "Database", "Files", "Status"]);
+  const cells = (name: RegExp) =>
+    within(screen.getByRole("row", { name })).getAllByRole("cell").map((cell) => cell.textContent);
+  expect(cells(new RegExp(label)).slice(0, 6)).toEqual([label, "Manual", "With filestore", "Backups", "1 KB", "2 KB"]);
+  // Empty, not 0: it holds no filestore.
+  expect(cells(/later/).slice(0, 6)).toEqual(["later", "Manual", "Database only", "Folder", "1 KB", "–"]);
 });
 
-test("an SFTP or server folder backup downloads through the dashboard's /api, streamed", async () => {
-  get.mockResolvedValue({
-    data: {
-      database: "/teams/t1/backups/b1/files/database.dump",
-      filestore: "/teams/t1/backups/b1/files/filestore.tar.gz",
-      expiresInSeconds: null,
-      streamed: true,
-    },
-    response: { ok: true, status: 200 },
-  });
-  list({ canDownload: true, canRestore: false });
-  await choose("Download");
-
-  const dialog = screen.getByRole("alertdialog", { name: `Download the backup of ${label}` });
-  expect((await screen.findByRole("link", { name: "Database" })).getAttribute("href")).toBe(
-    "/api/teams/t1/backups/b1/files/database.dump",
-  );
-  expect(screen.getByRole("link", { name: "Files" }).getAttribute("href")).toBe(
-    "/api/teams/t1/backups/b1/files/filestore.tar.gz",
-  );
-  expect(dialog.textContent).toContain("streams");
-  expect(dialog.textContent).not.toContain("15 minutes");
+/** The API's download answer, here with Odoo's zip built. */
+const links = (fields: Partial<components["schemas"]["DownloadDto"]> = {}) => ({
+  data: {
+    database: "http://s3:7070/db?sig",
+    filestore: "http://s3:7070/fs?sig",
+    zip: "http://s3:7070/zip?sig",
+    zipBytes: 48213,
+    zipRunId: "x1",
+    zipServerId: "s2",
+    zipBuilding: false,
+    expiresInSeconds: 900,
+    streamed: false,
+    ...fields,
+  },
+  response: { ok: true, status: 200 },
 });
+const downloadTitle = `Download the backup of ${label}`;
 
-test("Download asks for the two links and offers both", async () => {
-  get.mockResolvedValue({
-    data: {
-      database: "http://s3:7070/db?sig",
-      filestore: "http://s3:7070/fs?sig",
-      expiresInSeconds: 900,
-      streamed: false,
-    },
-    response: { ok: true, status: 200 },
-  });
+test("Download offers Odoo's zip and the database alone, never the filestore by itself", async () => {
+  get.mockResolvedValue(links());
   list({ canDownload: true, canRestore: false });
   await choose("Download");
 
   expect(get).toHaveBeenCalledWith("/teams/{teamId}/backups/{backupId}/download", {
     params: { path: { teamId: "t1", backupId: "b1" } },
   });
-  const dialog = screen.getByRole("alertdialog", { name: `Download the backup of ${label}` });
-  expect((await screen.findByRole("link", { name: "Database" })).getAttribute("href")).toBe("http://s3:7070/db?sig");
-  expect(screen.getByRole("link", { name: "Files" }).getAttribute("href")).toBe("http://s3:7070/fs?sig");
+  const dialog = screen.getByRole("dialog", { name: downloadTitle });
+  const zip = await within(dialog).findByRole("link", { name: "Download Odoo backup (.zip)" });
+  expect(zip.getAttribute("href")).toBe("http://s3:7070/zip?sig");
+  expect(within(dialog).getByRole("link", { name: "Download database only (.dump)" }).getAttribute("href")).toBe(
+    "http://s3:7070/db?sig",
+  );
+  expect(within(dialog).getAllByRole("link")).toHaveLength(2);
   expect(dialog.textContent).toContain("15 minutes");
+  // Where each restores: Odoo's database manager, and odoo.sh for the zip.
+  expect(dialog.textContent).toContain("dump.sql, the filestore and manifest.json");
+  expect(dialog.textContent).toContain("Restore it there or on odoo.sh.");
+  expect(dialog.textContent).toContain("Ready, 47 KB.");
+});
+
+test("an SFTP or server folder backup downloads through the dashboard's /api, streamed", async () => {
+  get.mockResolvedValue(
+    links({
+      database: "/teams/t1/backups/b1/files/database.dump",
+      filestore: "/teams/t1/backups/b1/files/filestore.tar.gz",
+      zip: "/teams/t1/backups/b1/files/odoo.zip",
+      expiresInSeconds: null,
+      streamed: true,
+    }),
+  );
+  list({ canDownload: true, canRestore: false });
+  await choose("Download");
+
+  const dialog = screen.getByRole("dialog", { name: downloadTitle });
+  expect((await within(dialog).findByRole("link", { name: /\.zip/ })).getAttribute("href")).toBe(
+    "/api/teams/t1/backups/b1/files/odoo.zip",
+  );
+  expect(within(dialog).getByRole("link", { name: /\.dump/ }).getAttribute("href")).toBe(
+    "/api/teams/t1/backups/b1/files/database.dump",
+  );
+  expect(dialog.textContent).toContain("streams");
+  expect(dialog.textContent).not.toContain("15 minutes");
+});
+
+test("a database-only backup offers its .dump alone", async () => {
+  get.mockResolvedValue(links({ filestore: null, zip: null, zipBytes: null, zipRunId: null, zipServerId: null }));
+  list({ canDownload: true, canRestore: false }, [backup({ filestore: false, filestoreBytes: null, files: "–" })]);
+  await choose("Download");
+
+  const dialog = screen.getByRole("dialog", { name: downloadTitle });
+  await within(dialog).findByRole("link", { name: "Download database only (.dump)" });
+  expect(within(dialog).getAllByRole("link")).toHaveLength(1);
+  expect(within(dialog).queryByRole("button", { name: /Prepare/ })).toBeNull();
+  expect(dialog.textContent).toContain("this backup holds no filestore");
+});
+
+test("the zip is prepared first: Prepare starts its run, whose log opens, and its link shows once the backup changes", async () => {
+  const notBuilt = links({ zip: null, zipBytes: null, zipRunId: null, zipServerId: null });
+  const building = links({ zip: null, zipBytes: null, zipBuilding: true });
+  get
+    .mockResolvedValueOnce(notBuilt)
+    .mockResolvedValueOnce(building)
+    .mockImplementation(async (path: string) =>
+      path.includes("/runs/") ? runAnswer("running", "TASK [backup_export : Write dump.sql] ****\n") : links(),
+    );
+  post.mockResolvedValue({ data: { runId: "x1", built: false }, response: { ok: true, status: 202 } });
+  list({ canDownload: true, canRestore: false });
+  await choose("Download");
+
+  const dialog = screen.getByRole("dialog", { name: downloadTitle });
+  const prepare = await within(dialog).findByRole("button", { name: "Prepare" });
+  expect(dialog.textContent).toContain("Zillsh prepares it once, on a server, and keeps it beside the backup.");
+  expect(within(dialog).queryByRole("link", { name: /\.zip/ })).toBeNull();
+  await act(async () => fireEvent.click(prepare));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/backups/{backupId}/export", {
+    params: { path: { teamId: "t1", backupId: "b1" } },
+  });
+
+  // Asked again: it is being prepared, with its run's log.
+  await vi.waitFor(() => expect(dialog.textContent).toContain("Preparing"));
+  expect(dialog.querySelector("[data-status]")!.textContent).toBe("Preparing");
+  // Focus moves from Prepare, gone, to its run's log.
+  await vi.waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "View log" })));
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "View log" })));
+  const log = await screen.findByRole("dialog", { name: `Log of Odoo's zip of the backup of ${label}` });
+  await vi.waitFor(() => expect(log.querySelector("pre")!.textContent).toContain("Write dump.sql"));
+  expect(get).toHaveBeenCalledWith("/teams/{teamId}/servers/{serverId}/runs/{runId}", {
+    params: { path: { teamId: "t1", serverId: "s2", runId: "x1" }, query: { logOffset: 0 } },
+  });
+  await act(async () => fireEvent.click(within(log).getByRole("button", { name: "Close" })));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: /^Log of/ })).toBeNull());
+
+  // Its run ended: the API says the backup changed, and the link shows.
+  await act(async () => emitLiveEvent({ type: "changed", kind: "backup", id: "b1" }));
+  expect((await within(dialog).findByRole("link", { name: "Download Odoo backup (.zip)" })).getAttribute("href")).toBe(
+    "http://s3:7070/zip?sig",
+  );
+});
+
+test("a failed preparation offers its log and another try; a refusal shows under the zip", async () => {
+  get.mockResolvedValue(links({ zip: null, zipBytes: null }));
+  post.mockResolvedValue({
+    error: { statusCode: 409, message: "The team has no ready server to build the zip on" },
+    response: { ok: false, status: 409 },
+  });
+  list({ canDownload: true, canRestore: false });
+  await choose("Download");
+
+  const dialog = screen.getByRole("dialog", { name: downloadTitle });
+  const again = await within(dialog).findByRole("button", { name: "Prepare again" });
+  expect(dialog.textContent).toContain("The last try failed: its log says why.");
+  expect(within(dialog).getByRole("button", { name: "View log" })).toBeDefined();
+  await act(async () => fireEvent.click(again));
+  expect((await within(dialog).findByRole("alert")).textContent).toBe("The team has no ready server to build the zip on");
 });
 
 test("Restore waits for the instance's host name, then restores into it", async () => {
@@ -144,6 +265,18 @@ test("Restore waits for the instance's host name, then restores into it", async 
     body: { instanceId: "k3x9m2pa", confirm: "main-acme.zill.test" },
   });
   await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+});
+
+test("Restore… of a database-only backup says the instance keeps its own filestore", async () => {
+  list({ canDownload: true, canRestore: true }, [backup({ filestore: false, filestoreBytes: null, files: "–" })]);
+  await choose("Restore…");
+  const dialog = screen.getByRole("alertdialog", { name: `Restore the backup of ${label}?` });
+  expect(dialog.textContent).toContain("which is database only: the instance keeps its own filestore");
+  cleanup();
+
+  list({ canDownload: true, canRestore: true });
+  await choose("Restore…");
+  expect(screen.getByRole("alertdialog").textContent).toContain("The instance's database and files are replaced");
 });
 
 // The end of a backup its storage refused (the owner's, v0.13.0), after the tasks before it.

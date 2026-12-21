@@ -72,7 +72,9 @@ export default defineConfig({
     },
     // After "production", which leaves shop production: it backs shop up and restores
     // it, while no other playbook runs on the test server, then reads both on shop's
-    // History and opens their logs (T-122).
+    // History and opens their logs (T-122). Then (T-125) it prepares Odoo's zip, backs
+    // shop's database up alone, and starts a new instance from shop's backup, which it
+    // removes once Running, so the projects after it find the instances they did.
     {
       name: "backups",
       testMatch: /backups\.spec\.ts/,

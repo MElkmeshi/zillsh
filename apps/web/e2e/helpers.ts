@@ -205,6 +205,27 @@ export async function longestRemoval(dialog: Locator, name: string) {
   return confirm;
 }
 
+/**
+ * On an instance's record: Back up now… from its "⋯", with its filestore or the
+ * database only (decision 0015). Returns the dialog, open, when `shoot` is
+ * given, which runs before the choice is sent.
+ */
+export async function backUpNow(
+  page: Page,
+  contents: "With filestore" | "Database only" = "With filestore",
+  shoot?: () => Promise<void>,
+) {
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Back up now…" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Back up .+ now$/ });
+  await expect(dialog.getByRole("radio", { name: /^With filestore/ })).toBeChecked();
+  await dialog.getByRole("radio", { name: new RegExp(`^${contents}`) }).click();
+  await expect(dialog.getByRole("radio", { name: new RegExp(`^${contents}`) })).toBeChecked();
+  if (shoot) await shoot();
+  await dialog.getByRole("button", { name: "Back up now" }).click();
+  await expect(dialog).toBeHidden();
+}
+
 /** On an instance's record: waits for its status pill to read `status`. */
 export async function instanceStatus(page: Page, status: string, minutes: number) {
   await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText(status, {

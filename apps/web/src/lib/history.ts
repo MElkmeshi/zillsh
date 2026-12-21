@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import { contentsWords } from "@/lib/backups";
 import { duration, formatMoment, timeAgo } from "@/lib/format";
 import { commitOf, triggerWords } from "@/lib/update";
 
@@ -26,7 +27,8 @@ export type HistoryRow = {
   moment: string;
   /**
    * What it did: an update's trigger, then its short commit and message (`commit`
-   * and `more`); a backup's kind and storage; a restore's backup.
+   * and `more`); a backup's kind and storage, and "Database only" in `more` for one
+   * without its filestore; a restore's backup.
    */
   detail: { text: string; commit?: string; more?: string };
   took: string | null;
@@ -69,6 +71,10 @@ export function historyRows(
       item.runId && item.serverId ? { serverId: item.serverId, runId: item.runId, description } : undefined;
     if (item.kind === "backup" && item.backup) {
       const text = `${item.backup.kind === "manual" ? "Manual" : "Scheduled"} backup to ${item.backup.storageName}`;
+      // A database-only one says so, after its storage (decision 0015).
+      if (!item.backup.filestore) {
+        return { ...row, detail: { text, more: contentsWords.database }, run: run(`${text}, database only${ranOn}.`) };
+      }
       return { ...row, detail: { text }, run: run(`${text}${ranOn}.`) };
     }
     // A restore. Another instance's backup, restored into this one, says whose.
@@ -78,7 +84,11 @@ export function historyRows(
       `${backup.instanceId === instance.id ? "the backup" : `${backup.name}'s backup`} of ${formatMoment(backup.createdAt)}, in ${backup.storageName}`;
     return {
       ...row,
-      detail: { text: from ? `From ${from}` : "Its backup has been deleted since" },
+      detail: {
+        text: from ? `From ${from}` : "Its backup has been deleted since",
+        // Its database alone: the instance kept its own filestore.
+        more: backup?.filestore === false ? contentsWords.database : undefined,
+      },
       run: run(`Restore of ${from ?? "a backup deleted since"}${ranOn}.`),
     };
   });

@@ -144,19 +144,19 @@ test("the page header: crumbs without the team, the name with its pills, Update 
   expect(screen.getByText("The tab")).toBeDefined();
 
   // On production: no copy into it; an owner may remove it.
-  expect(await openMenu()).toEqual(["Restart", "Stop…", "Back up now", "---", "Remove instance…"]);
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "Back up now…", "---", "Remove instance…"]);
   expect(screen.getByRole("menuitem", { name: "Remove instance…" }).hasAttribute("data-destructive")).toBe(true);
 });
 
 test("off production the menu offers Restart and Stop…, then Copy database from…, and Remove last", async () => {
   renderRecord("admin");
   expect(within(document.querySelector("[data-page-header]") as HTMLElement).getByText("Community")).toBeDefined();
-  expect(await openMenu()).toEqual(["Restart", "Stop…", "Copy database from…", "Back up now", "---", "Remove instance…"]);
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "Copy database from…", "Back up now…", "---", "Remove instance…"]);
 });
 
 test("an admin on production can't remove it; a developer gets Open Odoo only", async () => {
   renderRecord("admin", { production: true });
-  expect(await openMenu()).toEqual(["Restart", "Stop…", "Back up now"]);
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "Back up now…"]);
   cleanup();
 
   renderRecord("developer");
@@ -191,15 +191,59 @@ test("Log in as… is disabled with the API's reason until the instance can make
   expect(get).not.toHaveBeenCalled();
 });
 
-test("Back up now queues a backup and says so", async () => {
-  post.mockResolvedValue({ data: { id: "bk1" }, response: { ok: true, status: 202 } });
-  renderRecord("owner");
+/** Opens Back up now…'s dialog from the record's menu. */
+async function openBackUpNow() {
   await openMenu();
-  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Back up now" })));
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Back up now…" })));
+  return screen.getByRole("dialog", { name: "Back up shop now" });
+}
+
+test("Back up now… asks: with filestore, the default, or database only, each saying what it holds", async () => {
+  renderRecord("owner", {}, { name: "Backups", ready: true });
+  const dialog = await openBackUpNow();
+  expect(dialog.textContent).toContain("To Backups.");
+  expect(within(dialog).getByRole("radiogroup", { name: "Contents" })).toBeDefined();
+  const full = within(dialog).getByRole("radio", { name: /^With filestore/ });
+  const database = within(dialog).getByRole("radio", { name: /^Database only/ });
+  expect(full.getAttribute("aria-checked")).toBe("true");
+  expect(database.getAttribute("aria-checked")).toBe("false");
+  // In Odoo's terms: the zip includes the filestore; pg_dump's custom format doesn't.
+  expect(dialog.textContent).toContain("Downloads as Odoo's zip, which includes the filestore.");
+  expect(dialog.textContent).toContain("Downloads in pg_dump's custom format.");
+  expect(dialog.textContent).toContain("Restored, an instance keeps its own filestore.");
+  expect(post).not.toHaveBeenCalled();
+});
+
+test("Back up now… queues a backup with its filestore and says so", async () => {
+  post.mockResolvedValue({ data: { id: "bk1", filestore: true }, response: { ok: true, status: 202 } });
+  renderRecord("owner");
+  const dialog = await openBackUpNow();
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Back up now" })));
   expect(post).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/backups", {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
+    body: { filestore: true },
   });
   expect((await screen.findByRole("status")).textContent).toBe("A backup of shop is queued.");
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(refresh).toHaveBeenCalled();
+});
+
+test("Back up now… of the database only sends filestore false; a refusal stays in the dialog", async () => {
+  post
+    .mockResolvedValueOnce({
+      error: { statusCode: 409, message: "The instance's backup storage isn't ready" },
+      response: { ok: false, status: 409 },
+    })
+    .mockResolvedValueOnce({ data: { id: "bk2", filestore: false }, response: { ok: true, status: 202 } });
+  renderRecord("admin");
+  const dialog = await openBackUpNow();
+  fireEvent.click(within(dialog).getByRole("radio", { name: /^Database only/ }));
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Back up now" })));
+  expect(post.mock.lastCall![1].body).toEqual({ filestore: false });
+  expect((await within(dialog).findByRole("alert")).textContent).toBe("The instance's backup storage isn't ready");
+
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Back up now" })));
+  expect((await screen.findByRole("status")).textContent).toBe("A database-only backup of shop is queued.");
 });
 
 const restartCall = [
@@ -418,7 +462,7 @@ test("a stopped instance: its status, a banner with Start, Start in the menu at 
     "RestartStart the instance first",
     "Start",
     "Copy database from…Start the instance first",
-    "Back up now",
+    "Back up now…",
     "---",
     "Remove instance…",
   ]);
@@ -449,10 +493,10 @@ test.each([
   [
     "owner",
     false,
-    "Update now, Log in as…, Open Odoo, Restart, Stop…, Copy database from…, Back up now, Open shell, Remove instance…",
+    "Update now, Log in as…, Open Odoo, Restart, Stop…, Copy database from…, Back up now…, Open shell, Remove instance…",
   ],
-  ["owner", true, "Update now, Log in as…, Open Odoo, Restart, Stop…, Back up now, Open shell, Remove instance…"],
-  ["admin", true, "Update now, Log in as…, Open Odoo, Restart, Stop…, Back up now, Open shell"],
+  ["owner", true, "Update now, Log in as…, Open Odoo, Restart, Stop…, Back up now…, Open shell, Remove instance…"],
+  ["admin", true, "Update now, Log in as…, Open Odoo, Restart, Stop…, Back up now…, Open shell"],
   ["developer", false, "Open Odoo, Open shell"],
   ["developer", true, "Open Odoo"],
 ] as const)("the command menu's actions for an %s (production: %s): its header's, for the role, and Open shell", (role, production, offered) => {
@@ -498,6 +542,7 @@ const failedUpdate = (trigger: "manual" | "create", upgrade: components["schemas
     upgrade,
     database: trigger === "create" ? "create" : "keep",
     copyFromId: null,
+    backupId: null,
     repositories: [],
     duplicates: [],
     skippedUpgrades: [],
