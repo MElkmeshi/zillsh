@@ -632,7 +632,7 @@ describe('domains', () => {
   });
 
   it('migrates every instance: its host name becomes its main domain', async () => {
-    expect(ctx.dataSource.migrations.slice(-8).map((m) => m.name)).toEqual([
+    expect(ctx.dataSource.migrations.slice(-9).map((m) => m.name)).toEqual([
       'Domains1797096299326',
       'DomainAlerts1797106988950',
       'InstanceSizes1797113200612',
@@ -641,13 +641,14 @@ describe('domains', () => {
       'LoginLinks1797529920237',
       'CloudProviders1797612000000',
       'Restores1797708666675',
+      'BackupsLikeOdoo1797879184704',
     ]);
     await request(ctx.http)
       .patch(`/teams/${teamId}`)
       .set('Cookie', owner)
       .send({ tls: 'letsencrypt' })
       .expect(200);
-    for (let i = 0; i < 8; i++) await ctx.dataSource.undoLastMigration();
+    for (let i = 0; i < 9; i++) await ctx.dataSource.undoLastMigration();
     await ctx.dataSource.runMigrations();
     const rows = await ctx.dataSource.query(
       `SELECT i.name AS instance, d.name, d.main, d.redirect, d.certificate, d.certificate_challenge

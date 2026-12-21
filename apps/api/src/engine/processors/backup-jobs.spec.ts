@@ -9,6 +9,7 @@ import { Test } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Job, Queue } from 'bullmq';
 import { lookup } from 'node:dns/promises';
+import { inflateRawSync } from 'node:zlib';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import {
@@ -64,6 +65,27 @@ const objects = async (prefix: string) =>
   ).map((o) => ({ key: o.Key!, size: o.Size! }));
 const password = 'a long enough password';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** A zip's members by name, read from its central directory (no Zip64: small test data). */
+const unzip = (zip: Buffer) => {
+  const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const members = new Map<string, () => Buffer>();
+  let at = zip.readUInt32LE(end + 16);
+  for (let n = zip.readUInt16LE(end + 10); n > 0; n--) {
+    const deflated = zip.readUInt16LE(at + 10) === 8;
+    const size = zip.readUInt32LE(at + 20);
+    const nameLength = zip.readUInt16LE(at + 28);
+    const local = zip.readUInt32LE(at + 42);
+    const start =
+      local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    const data = zip.subarray(start, start + size);
+    members.set(zip.toString('utf8', at + 46, at + 46 + nameLength), () =>
+      deflated ? inflateRawSync(data) : data,
+    );
+    at +=
+      46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+  }
+  return members;
+};
 
 describe('backup and restore jobs', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
@@ -346,10 +368,11 @@ describe('backup and restore jobs', () => {
       const deployed = await settled(shop.runId, 20);
       expect(deployed.status, deployed.log.slice(-3000)).toBe('success');
       const { id, hostname } = shop;
-      const sql = (query: string) =>
+      const psql = (instanceId: string, query: string) =>
         onServer(
-          `sudo -n -u zill_${id} psql -d zill_${id} -tAc ${JSON.stringify(query).replace(/\$/g, '\\$')}`,
+          `sudo -n -u zill_${instanceId} psql -d zill_${instanceId} -tAc ${JSON.stringify(query).replace(/\$/g, '\\$')}`,
         );
+      const sql = (query: string) => psql(id, query);
       const filestore = `/opt/zill/instances/${id}/data/filestore/zill_${id}`;
       await sql(
         `UPDATE res_company SET name = 'Before the backup' WHERE id = 1`,
@@ -470,6 +493,88 @@ describe('backup and restore jobs', () => {
             },
           ]),
         { timeout: 10_000, interval: 200 },
+      );
+
+      // T-124: a database-only backup writes the dump alone, and its restore
+      // leaves the filestore as it is.
+      await sql(`UPDATE res_company SET name = 'Database only' WHERE id = 1`);
+      const dbOnly = (
+        await request(ctx.http)
+          .post(team(`/instances/${id}/backups`))
+          .set('Cookie', owner)
+          .send({ filestore: false })
+          .expect(202)
+      ).body as { id: string; runId: string; filestore: boolean };
+      expect(dbOnly.filestore).toBe(false);
+      const dbOnlyDone = await settled(dbOnly.runId, 10);
+      expect(dbOnlyDone.status, dbOnlyDone.log.slice(-3000)).toBe('success');
+      const [dbOnlyRow] = await db.query(
+        'SELECT key, filestore_bytes FROM backups WHERE id = $1',
+        [dbOnly.id],
+      );
+      expect(dbOnlyRow.filestore_bytes).toBeNull();
+      expect((await objects(`${dbOnlyRow.key}/`)).map((f) => f.key)).toEqual([
+        `${dbOnlyRow.key}/database.dump`,
+      ]);
+      await sql(`UPDATE res_company SET name = 'Since then' WHERE id = 1`);
+      await onServer(
+        `sudo -n -u zill_${id} sh -c 'echo since > ${filestore}/zz/since'`,
+      );
+      const { runId: dbOnlyRestore } = (
+        await request(ctx.http)
+          .post(team(`/backups/${dbOnly.id}/restore`))
+          .set('Cookie', owner)
+          .send({ instanceId: id, confirm: hostname })
+          .expect(202)
+      ).body as { runId: string };
+      const dbOnlyRestored = await settled(dbOnlyRestore, 10);
+      expect(dbOnlyRestored.status, dbOnlyRestored.log.slice(-3000)).toBe(
+        'success',
+      );
+      expect(await sql('SELECT name FROM res_company WHERE id = 1')).toBe(
+        'Database only',
+      );
+      expect(await onServer(`sudo -n cat ${filestore}/zz/since`)).toBe('since');
+      expect((await viaNginx(hostname)).status).toBe(200);
+
+      // Odoo's zip of the full backup, built once and kept beside it.
+      const exported = (
+        await request(ctx.http)
+          .post(team(`/backups/${backup.id}/export`))
+          .set('Cookie', owner)
+          .expect(202)
+      ).body as { runId: string; built: boolean };
+      expect(exported.built).toBe(false);
+      const zipped = await settled(exported.runId, 15);
+      expect(zipped.status, zipped.log.slice(-3000)).toBe('success');
+      await request(ctx.http)
+        .post(team(`/backups/${backup.id}/export`))
+        .set('Cookie', owner)
+        .expect(200, { runId: exported.runId, built: true });
+      const links = (
+        await request(ctx.http)
+          .get(team(`/backups/${backup.id}/download`))
+          .set('Cookie', owner)
+          .expect(200)
+      ).body as { zip: string; zipBytes: number; zipBuilding: boolean };
+      expect(links.zipBuilding).toBe(false);
+      const zip = Buffer.from(await (await fetch(links.zip)).arrayBuffer());
+      expect(zip.length).toBe(links.zipBytes);
+      const members = unzip(zip);
+      expect(members.has('dump.sql')).toBe(true);
+      expect(
+        [...members.keys()].filter((n) => !n.startsWith('filestore/')).sort(),
+      ).toEqual(['dump.sql', 'manifest.json']);
+      expect(members.get('filestore/zz/marker')?.().toString()).toBe('kept\n');
+      expect(
+        JSON.parse(members.get('manifest.json')!().toString()),
+      ).toMatchObject({
+        db_name: `zill_${id}`,
+        version: '17.0',
+        modules: expect.objectContaining({ base: expect.any(String) }),
+      });
+      expect(members.get('dump.sql')!().toString()).toContain(
+        'Before the backup',
       );
 
       // T-093: a backup folder on the test server, set up by backup_folder.
@@ -601,6 +706,87 @@ describe('backup and restore jobs', () => {
       ]);
       expect(await restoreFrom(backup.id)).toBe('Before the backup');
 
+      // T-124: new instances from backups, with the shop's repository at its
+      // deployed commit: a development one from S3, neutralized, and a
+      // production one from the folder, not.
+      const [{ deployed_commit: shopCommit }] = await db.query(
+        'SELECT deployed_commit FROM repositories WHERE instance_id = $1',
+        [id],
+      );
+      const fromBackup = async (
+        name: string,
+        backupId: string,
+        production: boolean,
+      ) => {
+        const created = (
+          await request(ctx.http)
+            .post(team('/instances'))
+            .set('Cookie', owner)
+            .send({ name, serverId, backupId, production })
+            .expect(201)
+        ).body as {
+          instance: { id: string; hostname: string };
+          update: { runId: string; database: string };
+          adminPassword: string | null;
+          missingRepositories: unknown[];
+        };
+        expect(created).toMatchObject({
+          adminPassword: null,
+          missingRepositories: [],
+          update: { database: 'restore' },
+        });
+        return { ...created.instance, runId: created.update.runId };
+      };
+      const fromS3 = await fromBackup('from-s3', backup.id, false);
+      const fromFolder = await fromBackup('from-folder', inFolder.id, true);
+      const param = (instanceId: string, key: string) =>
+        psql(
+          instanceId,
+          `SELECT value FROM ir_config_parameter WHERE key = '${key}'`,
+        );
+      for (const [made, company, neutralized] of [
+        [fromS3, 'Before the backup', /^true$/i],
+        [fromFolder, 'In the folder', /^$/],
+      ] as const) {
+        const done = await settled(made.runId, 20);
+        expect(done.status, done.log.slice(-3000)).toBe('success');
+        expect(
+          await psql(made.id, 'SELECT name FROM res_company WHERE id = 1'),
+        ).toBe(company);
+        expect(await param(made.id, 'database.is_neutralized')).toMatch(
+          neutralized,
+        );
+        expect(
+          await onServer(
+            `sudo -n cat /opt/zill/instances/${made.id}/data/filestore/zill_${made.id}/zz/marker`,
+          ),
+        ).toBe('kept');
+        expect(
+          await db.query(
+            'SELECT deployed_commit FROM repositories WHERE instance_id = $1',
+            [made.id],
+          ),
+        ).toEqual([{ deployed_commit: shopCommit }]);
+        expect(
+          (
+            await db.query('SELECT status FROM instances WHERE id = $1', [
+              made.id,
+            ])
+          )[0].status,
+        ).toBe('running');
+        expect((await viaNginx(made.hostname)).status).toBe(200);
+        const { runId: gone } = (
+          await request(ctx.http)
+            .delete(team(`/instances/${made.id}`))
+            .set('Cookie', owner)
+            .send({
+              confirmName: made === fromFolder ? 'from-folder' : undefined,
+            })
+            .expect(202)
+        ).body as { runId: string };
+        expect((await settled(gone, 5)).status).toBe('success');
+      }
+
       // Pruning in the folder: the policy's scheduled backups stay, in the
       // folder too, and the others go, over SFTP from Zillsh.
       const kept = `${teamId}/${id}`;
@@ -637,8 +823,8 @@ describe('backup and restore jobs', () => {
           )
         ).split('\n'),
       ).toEqual(left.map((key) => key.split('/').at(-1)));
-      // The S3 storage's backup is its own: it stays.
-      expect(await objects(`${prefix}/${teamId}/${id}/`)).toHaveLength(2);
+      // The S3 storage's backups are its own: they stay, the zip beside the full one.
+      expect(await objects(`${prefix}/${teamId}/${id}/`)).toHaveLength(4);
 
       // Removed, the instance's backup stays, with its id, name and host name.
       const { runId: removal } = (
@@ -700,6 +886,6 @@ describe('backup and restore jobs', () => {
         ),
       ).toBe('gone');
     },
-    40 * MINUTE,
+    80 * MINUTE,
   );
 });
