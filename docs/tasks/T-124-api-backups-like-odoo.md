@@ -48,3 +48,12 @@ depends_on: [T-123]
 - Removing old zips to save space (decision 0015, point 6).
 
 ## Notes
+
+**From T-123, for whoever takes T-124 (the coordinator, 2026-12-21):**
+
+- Add `odoo.zip` to `BACKUP_FILES` in `apps/api/src/modules/backups/storage.ts`: S3's `deleteBackups` would otherwise leave the zip in the bucket, and the SFTP download route allows only `BACKUP_FILES`.
+- Pass the backup's recorded kind as `zill_backup_filestore` to `instance_backup`, `instance_restore` and a deploy's `restore`.
+- A deploy from a backup: `zill_database: restore`, `zill_upgrade: none`, `zill_mail_catcher: !production`, `zill_backup_key` and the storage's variables, and the repositories at the backup's commits.
+- The playbook checks the backup's Odoo version only after building the code and venv: the API refuses a backup of another version up front.
+- A failed deploy from a backup leaves the instance with no database: its retry is `restore` again, never `keep`.
+- An export of a very large backup could pass the 60-minute playbook timeout.
