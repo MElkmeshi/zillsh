@@ -83,7 +83,7 @@ depends_on: [T-126]
 
 *Checks:* actionlint 1.7.12 and ShellCheck clean; web ESLint and `tsc` clean, Vitest 551 passed in 88 files.
 
-*M30's full browser suite:* SUITE
+*M30's full browser suite:* 88 passed, 13 skipped (all screenshot tests, which run only when `ZILL_E2E_SCREENSHOTS` is set), 0 failed, in 41.0 min, from a fresh stack.
 
 *Unproven until a real release or cluster:* the workflow's chart steps (the push, and Docker Hub's login from Helm); cert-manager and TLS; Ingress controllers other than k3s's Traefik; amd64; several nodes and a node's death; the web shell through an Ingress (live events were tested for 70 s, the shell itself was not).
 
