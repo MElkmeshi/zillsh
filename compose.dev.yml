@@ -307,6 +307,50 @@ services:
     profiles: [installer-test]
     image: registry:3.1.4
 
+  # The Helm chart's test (T-127), driven by infra/docker/chart-test.sh and never
+  # started by a plain `up`: a one-node Kubernetes, k3s, which runs in one privileged
+  # container. Dev only. It takes every image, its own included, from chart-registry,
+  # which stands in for Docker Hub: it may not fall back to the real one.
+  k3s:
+    profiles: [chart-test]
+    image: rancher/k3s:v1.37.4-k3s1
+    hostname: k3s
+    command: [server, --disable, metrics-server, --disable-default-registry-endpoint, --write-kubeconfig, /kube/config]
+    privileged: true
+    tmpfs:
+      - /run
+      - /var/run
+    volumes:
+      - kube:/kube
+    configs:
+      - source: k3s-registries
+        target: /etc/rancher/k3s/registries.yaml
+    healthcheck:
+      test: [CMD, kubectl, get, --raw, /readyz]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+
+  # The registry the chart's test fills and k3s and helm pull from, over plain HTTP.
+  # No host port, so skopeo, not the host's Docker, puts the images there.
+  chart-registry:
+    profiles: [chart-test]
+    image: registry:3.1.4
+  skopeo:
+    profiles: [chart-test]
+    image: quay.io/skopeo/stable:v1.25.1
+
+  # helm for the chart's test, in k3s's network: its kubeconfig says 127.0.0.1.
+  helm:
+    profiles: [chart-test]
+    image: alpine/helm:4.3.3
+    network_mode: service:k3s
+    environment:
+      KUBECONFIG: /kube/config
+    volumes:
+      - kube:/kube:ro
+      - ./infra/helm/zillsh:/chart:ro
+
   # Generates the dev SSH key and the test server's host key once per volume.
   keys:
     <<: *node
@@ -333,3 +377,11 @@ volumes:
   s3:
   installer-docker:
   installer-containerd:
+  kube:
+
+configs:
+  k3s-registries:
+    content: |
+      mirrors:
+        docker.io:
+          endpoint: [http://chart-registry:5000]
