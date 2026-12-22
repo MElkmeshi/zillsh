@@ -111,6 +111,7 @@ test("the system info, as text for an issue; the team's counts only in a team", 
   const outside = systemInfo({ ...about, mode: "native", redis: null, servers: null, instances: null });
   expect(outside.map(([label]) => label)).not.toContain("Servers");
   expect(Object.fromEntries(outside)).toMatchObject({ Install: "Without Docker", Redis: "unknown" });
+  expect(systemInfo({ ...about, mode: "kubernetes" })).toContainEqual(["Install", "Kubernetes"]);
 });
 
 test("both builds' packages once each, by name, with the parts that ship them", () => {
@@ -228,10 +229,10 @@ function updateDisabled(header: HTMLElement, hidden = false) {
   return button.disabled || button.getAttribute("aria-disabled") === "true";
 }
 
-function renderPage() {
+function renderPage(mode: About["mode"] = "docker") {
   render(
     <CommandsProvider>
-      <AboutView about={about} dashboard={null} />
+      <AboutView about={{ ...about, mode }} dashboard={null} />
       <Offered />
     </CommandsProvider>,
   );
@@ -392,4 +393,26 @@ test.each([
   expect(shown).toEqual(lines);
   expect(within(header).queryByRole("button")).toBeNull();
   expect(offered()).toBe("");
+});
+
+test.each([true, false])("on Kubernetes, the helm command in place of Update (the first account: %s)", async (mayUpdate) => {
+  get.mockResolvedValue(answer({ ...available, updatable: false, mayUpdate }));
+  const { header, zillsh, offered } = renderPage("kubernetes");
+  await answered();
+  expect(within(zillsh).getByText("Update available: v0.2.0")).toBeDefined();
+  expect((within(zillsh).getByRole("textbox", { name: "Update command" }) as HTMLInputElement).value).toBe(
+    "helm upgrade <release> oci://registry-1.docker.io/herawais/zillsh --version 0.2.0 --reuse-values",
+  );
+  expect(within(zillsh).getByText(/own name in place of <release>, and add its namespace/)).toBeDefined();
+  expect(within(zillsh).queryByText(/first account|installer/)).toBeNull();
+  expect(within(header).queryByRole("button")).toBeNull();
+  expect(offered()).toBe("");
+});
+
+test("on Kubernetes, up to date: no command", async () => {
+  get.mockResolvedValue(answer({ ...available, updatable: false, latest: "v0.1.0", updateAvailable: false }));
+  const { zillsh } = renderPage("kubernetes");
+  await answered();
+  expect(within(zillsh).getByText("Up to date")).toBeDefined();
+  expect(within(zillsh).queryByRole("textbox")).toBeNull();
 });
