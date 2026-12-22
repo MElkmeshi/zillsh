@@ -2,7 +2,7 @@
 id: T-127
 title: Zillsh's Helm chart
 area: platform
-status: todo
+status: done
 depends_on: [T-126]
 ---
 
@@ -59,3 +59,32 @@ depends_on: [T-126]
 - **`/setup` without a valid link** explains only Docker and native. Add Kubernetes: `kubectl exec` into the API's pod, `node dist/cli.js setup-token`. `NOTES.txt` and the guide say the same.
 - **The guide says** that a database moved from a Docker or native install keeps its "This server" row, which a pod can't reach.
 - These two dashboard edits are part of this task; nothing else in `apps/` is.
+
+**Hand-off (2026-12-22):**
+
+*Choices*
+
+- **One Secret, five possible keys,** named as the variables are: `ZILL_SECRET_KEY`, and `POSTGRES_PASSWORD` and `REDIS_PASSWORD`, or `DATABASE_URL` and `REDIS_URL` for the operator's own. The guide makes it from an env file, so no key is a command-line argument, and that file is the backup.
+- **Redis has a password,** unlike `compose.prod.yml`'s: every pod in the cluster can reach its Service, as every user can on a native install. It goes in on stdin, not as an argument.
+- **The API has two folders in memory,** `/tmp` and `/home/node`, not `/tmp` alone. Ansible's local tasks write under the home that `/etc/passwd` names, whatever `HOME` says: with `HOME=/tmp`, the test's first run failed at the bootstrap's last step.
+- **Probes.** The API's startup probe allows an hour for migrations. Its liveness only checks the port: `/health` asks the database, and a database away for a moment would restart the API and fail its runs. Postgres and Redis have no liveness probe, which would kill a long recovery.
+- **`shareProcessNamespace`** on the API's pod does what `init: true` does in Compose: it reaps Ansible's SSH processes.
+- **The Ingress takes its host from `publicUrl`,** so the two can't differ. It needs no setting for live logs and the shell: they are server-sent events with a ping every 15 s and `X-Accel-Buffering: no`, and Zillsh uses no WebSockets.
+- **`Chart.yaml` says 0.0.0.** The workflow sets both versions from the tag, so `scripts/release.sh` is unchanged. From a checkout, set `image.tag`.
+- **Clear refusals are the templates',** for a missing `secretName` or `publicUrl`; the schema refuses unknown names and wrong types. A Secret that is named but missing can't be refused at render time: the pods wait and say `secret "…" not found`.
+- **Resources are named after the release** (`<release>-api`), so `/setup` can show one command.
+
+*The test,* `infra/docker/chart-test.sh`: 15 rendering cases, then k3s v1.37.4+k3s1 with Helm 4.3.3 and both images built from the tree. k3s can't fall back to Docker Hub. Its namespaces enforce the `restricted` Pod Security Standard.
+
+- From nothing, it passed once in full: 617 s, all checks.
+- Before that, while building: one run stopped at its first push, as the host's Docker can't reach a port on 127.0.0.1 here (now skopeo copies the images); one ended early on a quoting bug of the script's; one found the `/home/node` failure above.
+- By hand on the same cluster: the guide's backup and restore, a changed `postgres.storage` being refused, and a changed Postgres password locking the API out.
+- Helm 3.14.0, the minimum: lint and rendering only, not an install.
+
+*Checks:* actionlint 1.7.12 and ShellCheck clean; web ESLint and `tsc` clean, Vitest 551 passed in 88 files.
+
+*M30's full browser suite:* SUITE
+
+*Unproven until a real release or cluster:* the workflow's chart steps (the push, and Docker Hub's login from Helm); cert-manager and TLS; Ingress controllers other than k3s's Traefik; amd64; several nodes and a node's death; the web shell through an Ingress (live events were tested for 70 s, the shell itself was not).
+
+*For the owner:* before the next release, create the public repository `zillsh` in the Docker Hub account `herawais`, or check that the token may create it. The README's Releases section says so.
