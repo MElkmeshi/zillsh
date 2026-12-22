@@ -1,0 +1,68 @@
+# Zillsh's settings on Kubernetes. The guide is docs/kubernetes.md. Two have no
+# default: publicUrl and secretName. No value here is a secret.
+
+# The address people and git providers use to reach Zillsh, such as
+# https://zillsh.example.com. Webhook URLs are built from it, and the Ingress
+# answers to its host.
+publicUrl: ""
+
+# The Secret, in the release's namespace, that you create before the install:
+#   ZILL_SECRET_KEY    always: 32 bytes in base64, from `openssl rand -base64 32`.
+#                      Back it up: without it, the stored credentials are lost
+#   POSTGRES_PASSWORD  with the chart's Postgres: letters and digits
+#   REDIS_PASSWORD     with the chart's Redis: letters and digits
+#   DATABASE_URL       with your own: postgres://user:password@host:5432/database
+#   REDIS_URL          with your own: redis://:password@host:6379
+secretName: ""
+
+# A daily check for a newer release, which the About page then shows.
+updateCheck: true
+
+image:
+  # The registry and account that hold zillsh-api and zillsh-web.
+  registry: docker.io/herawais
+  # Empty: the chart's own release.
+  tag: ""
+# For a registry that needs a login: [{name: my-pull-secret}]
+imagePullSecrets: []
+
+# One pod, always: a second one would fail the first one's runs.
+api:
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+
+web:
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+
+postgres:
+  # false: your own, by the Secret's DATABASE_URL.
+  enabled: true
+  image: docker.io/library/postgres:18.7-alpine
+  # Set at the install; see the guide to grow a volume later. An empty
+  # storageClass is the cluster's default.
+  storage: 10Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+
+redis:
+  # false: your own, by the Secret's REDIS_URL. It must never evict keys
+  # (maxmemory-policy noeviction).
+  enabled: true
+  image: docker.io/library/redis:8.12.1-alpine
+  storage: 1Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+
+ingress:
+  enabled: false
+  # Empty: the cluster's default class.
+  className: ""
+  # For cert-manager: cert-manager.io/cluster-issuer: <your issuer>
+  annotations: {}
+  # The Secret with the certificate for publicUrl's host, yours or the one
+  # cert-manager makes. Empty: no TLS at the Ingress.
+  tlsSecretName: ""

@@ -1,0 +1,61 @@
+{{- $name := printf "%s-web" (include "zillsh.fullname" .) -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zillsh.labels" (list . "web") | nindent 4 }}
+spec:
+  selector:
+    {{- include "zillsh.selector" (list . "web") | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zillsh.labels" (list . "web") | nindent 4 }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels:
+      {{- include "zillsh.selector" (list . "web") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "zillsh.labels" (list . "web") | nindent 8 }}
+    spec:
+      {{- include "zillsh.podSecurity" (list . 1000 1000) | nindent 6 }}
+      containers:
+        - name: web
+          image: {{ printf "%s/zillsh-web:%s" .Values.image.registry (.Values.image.tag | default .Chart.AppVersion) }}
+          {{- include "zillsh.containerSecurity" . | nindent 10 }}
+          env:
+            # The dashboard forwards /api to it, so nothing else is exposed.
+            - name: ZILL_API_URL
+              value: http://{{ include "zillsh.fullname" . }}-api:3000
+          ports:
+            - name: http
+              containerPort: 3000
+          # The port alone: every page asks the API, whose absence the dashboard
+          # tells its visitors itself.
+          readinessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

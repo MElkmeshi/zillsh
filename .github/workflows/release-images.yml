@@ -2,7 +2,8 @@
 # API's and the dashboard's images for amd64 and arm64, arm64 under QEMU, and
 # pushes them to Docker Hub as herawais/zillsh-api and herawais/zillsh-web, tagged X.Y.Z and
 # latest. install.sh downloads them, and builds them itself when they aren't
-# there yet. The secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN of the
+# there yet. Then it pushes the Helm chart (decision 0016), as
+# herawais/zillsh, with the release's version. The secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN of the
 # repository's environment "prod" log in: see "Releases" in README.md. Each
 # action is pinned by its commit.
 name: Release images
@@ -13,6 +14,10 @@ on:
 
 permissions:
   contents: read
+
+# The version infra/docker/chart-test.sh uses (compose.dev.yml).
+env:
+  HELM_IMAGE: docker.io/alpine/helm:4.3.3
 
 jobs:
   images:
@@ -30,6 +35,16 @@ jobs:
         run: |
           printf 'version=%s\n' "${GITHUB_REF_NAME#v}" >>"$GITHUB_OUTPUT"
           printf 'commit=%s\n' "$(git rev-parse --short HEAD)" >>"$GITHUB_OUTPUT"
+
+      # First, so a chart that fails stops the release before anything is pushed.
+      - name: Lint and package the chart
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          mkdir -m 777 chart
+          docker run --rm -e VERSION -v "$PWD/infra/helm/zillsh:/chart:ro" -v "$PWD/chart:/out" --entrypoint sh "$HELM_IMAGE" -ec '
+            helm lint --strict /chart
+            helm package /chart --version "$VERSION" --app-version "$VERSION" --destination /out'
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
@@ -65,3 +80,16 @@ jobs:
             docker.io/herawais/zillsh-web:${{ steps.release.outputs.version }}
             docker.io/herawais/zillsh-web:latest
           push: true
+
+      # Last: a chart never names images that aren't there. The token goes in on
+      # stdin, never as an argument.
+      - name: herawais/zillsh, the chart
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          printf '%s' "$DOCKERHUB_TOKEN" |
+            docker run --rm -i -e VERSION -e DOCKERHUB_USERNAME -v "$PWD/chart:/out:ro" --entrypoint sh "$HELM_IMAGE" -ec '
+              helm registry login registry-1.docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
+              helm push "/out/zillsh-$VERSION.tgz" oci://registry-1.docker.io/herawais'

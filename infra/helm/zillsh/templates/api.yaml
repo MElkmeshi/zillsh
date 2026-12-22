@@ -1,0 +1,104 @@
+{{- $name := printf "%s-api" (include "zillsh.fullname" .) -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zillsh.labels" (list . "api") | nindent 4 }}
+spec:
+  selector:
+    {{- include "zillsh.selector" (list . "api") | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zillsh.labels" (list . "api") | nindent 4 }}
+spec:
+  # One pod, replaced and never doubled: a starting API fails every run it finds
+  # unfinished, so a second one would fail the first one's (decision 0016).
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "zillsh.selector" (list . "api") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "zillsh.labels" (list . "api") | nindent 8 }}
+    spec:
+      {{- include "zillsh.podSecurity" (list . 1000 1000) | nindent 6 }}
+      # The pod's own process 1 reaps the SSH processes Ansible leaves behind.
+      shareProcessNamespace: true
+      containers:
+        - name: api
+          image: {{ printf "%s/zillsh-api:%s" .Values.image.registry (.Values.image.tag | default .Chart.AppVersion) }}
+          {{- include "zillsh.containerSecurity" . | nindent 10 }}
+          env:
+            - name: ZILL_MODE
+              value: kubernetes
+            - name: ZILL_PUBLIC_URL
+              value: {{ include "zillsh.publicUrl" . | quote }}
+            - name: ZILL_REPO_URL
+              value: https://github.com/herawais/zillsh.git
+            - name: ZILL_UPDATE_CHECK
+              value: {{ ternary "on" "off" .Values.updateCheck | quote }}
+            {{- include "zillsh.secretEnv" (list . "ZILL_SECRET_KEY" "ZILL_SECRET_KEY") | nindent 12 }}
+            {{- if .Values.postgres.enabled }}
+            {{- include "zillsh.secretEnv" (list . "POSTGRES_PASSWORD" "POSTGRES_PASSWORD") | nindent 12 }}
+            - name: DATABASE_URL
+              value: postgres://zill:$(POSTGRES_PASSWORD)@{{ include "zillsh.fullname" . }}-postgres:5432/zill
+            {{- else }}
+            {{- include "zillsh.secretEnv" (list . "DATABASE_URL" "DATABASE_URL") | nindent 12 }}
+            {{- end }}
+            {{- if .Values.redis.enabled }}
+            {{- include "zillsh.secretEnv" (list . "REDIS_PASSWORD" "REDIS_PASSWORD") | nindent 12 }}
+            - name: REDIS_URL
+              value: redis://:$(REDIS_PASSWORD)@{{ include "zillsh.fullname" . }}-redis:6379
+            {{- else }}
+            {{- include "zillsh.secretEnv" (list . "REDIS_URL" "REDIS_URL") | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+          # Migrations run before the API listens: up to an hour, so that none is
+          # killed half way.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 720
+          # /health asks the database. Not for liveness: a database that is away
+          # must not restart the API, which would fail its runs.
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/node
+      volumes:
+        # In memory: servers' SSH keys pass through it while a tool runs.
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+        # Ansible keeps its working files under its user's home, whatever HOME says.
+        - name: home
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi

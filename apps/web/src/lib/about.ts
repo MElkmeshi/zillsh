@@ -75,7 +75,7 @@ export function changelogAt(repository: string, tag: string): string | null {
 
 /** The command that updates a Helm install to a release, vX.Y.Z (decision 0016): the chart's version has no v. */
 export function helmUpgrade(release: string): string {
-  return `helm upgrade <release> oci://registry-1.docker.io/herawais/zillsh --version ${release.replace(/^v/, "")} --reuse-values`;
+  return `helm upgrade <release> oci://registry-1.docker.io/herawais/zillsh --version ${release.replace(/^v/, "")} --reset-then-reuse-values`;
 }
 
 /**

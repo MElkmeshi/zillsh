@@ -401,7 +401,7 @@ test.each([true, false])("on Kubernetes, the helm command in place of Update (th
   await answered();
   expect(within(zillsh).getByText("Update available: v0.2.0")).toBeDefined();
   expect((within(zillsh).getByRole("textbox", { name: "Update command" }) as HTMLInputElement).value).toBe(
-    "helm upgrade <release> oci://registry-1.docker.io/herawais/zillsh --version 0.2.0 --reuse-values",
+    "helm upgrade <release> oci://registry-1.docker.io/herawais/zillsh --version 0.2.0 --reset-then-reuse-values",
   );
   expect(within(zillsh).getByText(/own name in place of <release>, and add its namespace/)).toBeDefined();
   expect(within(zillsh).queryByText(/first account|installer/)).toBeNull();

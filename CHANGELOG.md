@@ -6,6 +6,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Added
+
+- **Zillsh on Kubernetes (M30):** a Helm chart, `oci://registry-1.docker.io/herawais/zillsh`, installs Zillsh on a cluster, with its own Postgres and Redis or yours. The keys and passwords stay in a Secret you create. The About page then shows the `helm upgrade` command for a newer release. Odoo still runs on the servers you add. See [the guide](docs/kubernetes.md).
+
 ## [0.15.0] - 2026-12-22
 
 ### Added

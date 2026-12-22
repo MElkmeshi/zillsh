@@ -16,8 +16,10 @@ import { api } from "@/lib/api/client";
 // prints a fresh link while no account exists (T-073). The installer is install.sh
 // at the root of the repository its --repo flag defaults to (T-051); zill.sh/install.sh
 // redirects to it on main.
+// On Kubernetes (decision 0016), the same CLI in the API's pod.
 const RUN_INSTALLER = "curl -fsSL https://zill.sh/install.sh | sudo bash";
 const NEW_LINK = "sudo docker compose -f /opt/zillsh/compose.prod.yml exec api node dist/cli.js setup-token";
+const NEW_LINK_KUBERNETES = "kubectl -n <namespace> exec deployment/<release>-api -- node dist/cli.js setup-token";
 
 /**
  * The first account, created from the installer's one-time link. The form shows
@@ -95,7 +97,7 @@ function SetupLinkNotValid({ hasToken }: { hasToken: boolean }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <p>To get a new link, on the server Zillsh runs on:</p>
+        <p>To get a new link, where Zillsh runs:</p>
         <section aria-labelledby={`${id}-docker`} className="flex flex-col gap-2">
           <h2 id={`${id}-docker`} className="font-semibold">
             With Docker
@@ -109,6 +111,13 @@ function SetupLinkNotValid({ hasToken }: { hasToken: boolean }) {
           </h2>
           <p>Run the installer again: it prints a fresh link.</p>
           <CodeBlock>{RUN_INSTALLER}</CodeBlock>
+        </section>
+        <section aria-labelledby={`${id}-kubernetes`} className="flex flex-col gap-2">
+          <h2 id={`${id}-kubernetes`} className="font-semibold">
+            On Kubernetes
+          </h2>
+          <p>Run this command, with the release&apos;s own namespace and name:</p>
+          <CodeBlock>{NEW_LINK_KUBERNETES}</CodeBlock>
         </section>
       </CardContent>
     </Card>
