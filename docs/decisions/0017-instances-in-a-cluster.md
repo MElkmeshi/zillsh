@@ -1,0 +1,104 @@
+# 0017: Odoo instances in the cluster
+
+Date: 2026-12-22
+
+**Status: proposed.** Nothing is built before the owner approves it.
+
+## Context
+
+Stage 2 of [decision 0016](0016-kubernetes.md): instances created and managed inside the cluster Zillsh runs on, for **scaling and failover** (owner). Decided there by the owner: Zillsh's own cluster first, and databases on CloudNativePG, installed beforehand. Servers keep working as they do; a cluster is a second place to run.
+
+**Not goals:** other clusters, autoscaling, zero-downtime updates, and replacing native servers.
+
+**What Odoo's code says about several pods** (17.0, read on 2026-12-22): it is already made to run as several processes on one database. Scheduled jobs are claimed with a row lock that skips taken ones (`ir_cron.py`, `SKIP LOCKED`), live messages go through Postgres notifications (`bus.py`, `imbus`), and caches are invalidated through database sequences (`registry.py`). What pods must share is on disk: the filestore and the sessions. Nobody we found documents this setup with authority, so it is proven first (M31's first task).
+
+## Approaches considered for the code
+
+A pod needs Odoo, the instance's repositories and its Python packages, on whichever node it starts.
+
+- **A. An archive on the instance's shared volume (owner's choice, 2026-12-22).** A Job builds it once per deploy; each pod unpacks it to its own disk. No registry, no image building, and private code stays in the cluster. Cost: every pod start unpacks it.
+- **B. An image per deploy.** The usual way on Kubernetes, but it needs a registry with a login and a cleanup, and building in the cluster needs looser security settings.
+- **C. Each pod installs everything itself.** Ruled out: failover would depend on GitHub and PyPI, and every pod would hold the deploy keys.
+
+## Decision
+
+The owner's answers are marked (owner). The rest are the coordinator's calls, open to the owner's change.
+
+### What the operator provides
+
+1. **A namespace for the instances,** separate from Zillsh's own.
+2. **CloudNativePG 1.30 or later** (the first with roles as resources of their own), and one Postgres 18 `Cluster` in that namespace, for all instances. The guide gives a manifest with three Postgres pods. Zillsh and its chart never create or delete this cluster, so `helm uninstall` can't delete anyone's data.
+3. **A storage class many nodes can mount at once** (RWX). Failover is only as good as this storage: one NFS server is one point of failure.
+4. **An Ingress controller,** and cert-manager for HTTPS.
+5. **The chart's values:** `instances.enabled` (false by default), the namespace, the Postgres cluster's name, the storage class, and the Ingress class and annotations. metrics-server is optional; without it, CPU and memory show as unavailable.
+
+### Rights
+
+6. **A service account with a Role in the instances' namespace only.** It manages workloads, Jobs, Services, Ingresses, volumes, Secrets, network policies and CloudNativePG's databases and roles there, reads pods' logs and metrics, and opens shells in pods. It has no cluster-wide right and none in Zillsh's own namespace. With `instances.enabled: false`, there is no token at all, as today.
+7. **This includes reading every Secret in that namespace,** the Postgres cluster's among them, so nothing else belongs there. The guide says so.
+8. **Instance pods get no token,** run as non-root under the `restricted` standard, and reach only what they need: network policies block them from other instances' pods. Policies work only if the cluster's network enforces them; the guide says so.
+
+### In the dashboard
+
+9. **The cluster is a row among the team's servers,** added with "This cluster" and used by one team at a time, as "This server" is. Adding it is a run that checks each item above, by name, and says what is missing.
+10. **New instance** picks it like a server, and then asks for the volume's size. Pods per instance (default 1) and memory are settings. What makes no sense in a cluster (SSH, ports, backup folders) isn't shown.
+
+### An instance in the cluster
+
+11. **Its parts,** all named after its id:
+
+| Part | What |
+|---|---|
+| Volume | One, shared by its pods: Odoo's data folder (filestore, sessions) and its releases. Pods mount the releases read-only |
+| Database | A CloudNativePG database and role, with a password in a Secret. No other instance's role may connect to it |
+| Odoo | A Deployment with 1 or more pods, on different nodes where possible, plus a disruption budget from 2 pods up |
+| Nginx | A small Deployment of its own, two pods, with the rules a server's site has: domains, redirects, websockets, upload size, the domain check, the stopped page. One set of rules whatever the Ingress controller |
+| Ingress | One, sending its domains to its Nginx |
+
+12. **One runtime image,** `herawais/zillsh-odoo`, built with each release for both processors: the system libraries, the Python versions, wkhtmltopdf, rclone, Postgres 18's tools, Nginx and `zillsh_login`. Instances' pods and Jobs all use it. It holds no Odoo source.
+13. **A release is one compressed archive** with Odoo's source, the repositories at their commits and the Python packages. The last two are kept. Pods run only on nodes with the processor type it was built on.
+14. **Deploy keys** are given only to the build Job's step that fetches code, never to one that installs packages or to Odoo's pods.
+
+### Runs
+
+15. **Zillsh talks to Kubernetes directly,** with the official client library, not through Ansible. Runs, their steps, live logs, History and notifications work as they do for servers.
+16. **One run at a time per instance,** not per cluster.
+17. **An update:** build the release while Odoo runs; then stop Odoo, upgrade the modules asked for in a Job, and start the new release. Odoo is always stopped for this, with several pods too: old and new code must not share a database. If the build fails, nothing has changed. A restart without new code replaces pods one by one.
+18. **A restore** fills a new database and a new filestore folder, then points the instance at them and deletes the old ones. So the instance records its database's name, which is no longer always `zill_<id>`.
+19. **Zillsh restarting mid-run** fails the run, as today, and deletes the Job it left, found by the run's label.
+
+### The other features
+
+20. **Domains and HTTPS:** certificates come from cert-manager. The team's Let's Encrypt and Cloudflare certificate settings apply to servers only.
+21. **Backups** use the same storages and the same files, so they move both ways: a backup from a server starts an instance in the cluster, which is how to move one there. The other way needs a server with Postgres 18 (Ubuntu 26.04). An SFTP folder must be reachable from the cluster.
+22. **Logs** come from the running pods. A deleted pod's log is gone unless the cluster collects logs, where a server's journal keeps it.
+23. **The web shell** opens in one of Odoo's pods, as Odoo's own user, and can't write to the release.
+24. **Caught mail** goes to one Mailpit in the namespace, which instances can only send to.
+25. **Login links** stay single-use through a locked file in the shared data folder, so they need storage that honors file locks between nodes. Adding the cluster checks this, and leaves login links off otherwise.
+
+### Failover
+
+26. **With 2 pods or more,** the others keep serving when a node dies. **With 1 pod,** Odoo starts on another node after about 30 seconds of the node being unreachable (Kubernetes waits 5 minutes by default) plus its start time.
+27. **Zillsh itself** can be down meanwhile: instances don't need it to run or fail over.
+
+## Risks, to settle first
+
+M31's first task is a throwaway test on a cluster of several nodes with NFS storage. It answers, with measurements:
+
+- how long a pod takes to unpack a release and answer. Odoo 17.0's source alone is about 960 MB unpacked. If this is too slow, we look again at approach B before building more
+- whether sessions, attachments, live chat, scheduled jobs and login links hold up on 3 pods
+- what a user sees when a node is cut off, with 1 pod and with 2
+
+## Consequences
+
+| Milestone | What |
+|---|---|
+| M31 | The test above, and a stop for the owner to see its results. Then the runtime image, adding the cluster, and an instance's life: create, update, settings, restart, stop, start, remove, on its main domain |
+| M32 | More domains, HTTPS, backups, restores, copies, new instance from a backup |
+| M33 | Logs, web shell, metrics, sizes, alerts, caught mail, login links |
+| M34 | Several pods per instance, and failover tested by killing nodes |
+
+- Until M34 it is released as a preview, off by default.
+- Every later feature of instances has to be built for servers and for clusters. This is the lasting cost of stage 2.
+- `servers` rows gain a kind, and their SSH fields become optional; instances' ports too.
+- The owner creates the public Docker Hub repository `herawais/zillsh-odoo` before M31's release.

@@ -276,7 +276,7 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 ## Kubernetes (owner, 2026-12-22)
 
-[Decision 0016](decisions/0016-kubernetes.md), before M24. **M30, the Helm chart, is done** (T-126, T-127). Not proven yet: the push to Docker Hub (at the next release, which needs the repository `herawais/zillsh` or a token that may create it), cert-manager and TLS, Ingress controllers other than Traefik, amd64, several nodes or a node dying, and the web shell through an Ingress. **M31 onwards, Odoo instances in the cluster:** to be designed after M30. Open: how custom modules and Python packages reach the pods.
+[Decision 0016](decisions/0016-kubernetes.md), before M24. **M30, the Helm chart, is done** (T-126, T-127). Published since v0.16.1. Not proven yet: cert-manager and TLS, Ingress controllers other than Traefik, running on amd64, several nodes or a node dying, and the web shell through an Ingress. **M31 to M34, Odoo instances in the cluster:** [decision 0017](decisions/0017-instances-in-a-cluster.md), proposed, waiting for the owner's approval.
 
 ## After v1: known gaps and follow-ups
 

@@ -33,7 +33,7 @@ The owner's answers are marked (owner). The rest are the coordinator's calls; th
 
 ### Stage 2: instances in the cluster (M31 onwards)
 
-To be designed in its own decision. Known so far:
+Designed in [decision 0017](0017-instances-in-a-cluster.md), which settles the open point below. Known when this was written:
 
 - Several pods of an instance share one filestore volume, which holds Odoo's sessions too, so the cluster needs storage many pods can mount (RWX).
 - Upgrading modules stops the instance for a short time: old and new code can't safely share a database while it changes.
