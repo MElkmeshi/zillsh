@@ -25,7 +25,9 @@ export interface ApiConfig {
   setupToken?: string;
   /**
    * How Zillsh is installed (ZILL_MODE), for the About page: compose.prod.yml
-   * says docker, a native install's unit native. Unset, development.
+   * says docker, a native install's unit native, the Helm chart kubernetes
+   * (decision 0016), which turns off updating from the dashboard and "This
+   * server". Unset, development.
    */
   mode: InstallMode;
   /**
@@ -65,7 +67,12 @@ export const DIGITALOCEAN_API_URL = 'https://api.digitalocean.com/v2';
 /** An http(s) URL without a user name, password, query or fragment. */
 const API_URL = /^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/;
 
-export const INSTALL_MODES = ['docker', 'native', 'development'] as const;
+export const INSTALL_MODES = [
+  'docker',
+  'native',
+  'kubernetes',
+  'development',
+] as const;
 export type InstallMode = (typeof INSTALL_MODES)[number];
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -119,7 +126,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
 
   const mode = (env.ZILL_MODE || 'development') as InstallMode;
   if (!INSTALL_MODES.includes(mode))
-    errors.push('ZILL_MODE must be docker or native');
+    errors.push('ZILL_MODE must be docker, native or kubernetes');
 
   const updateDir = env.ZILL_UPDATE_DIR || undefined;
   if (updateDir && !isAbsolute(updateDir))

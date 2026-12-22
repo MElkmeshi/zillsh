@@ -49,7 +49,7 @@ export class UpdateController {
   })
   @ApiConflictResponse({
     description:
-      "This install has no updater (updatable is false), an update is running, or one was asked for and the updater hasn't started it yet",
+      "This install has no updater or runs on Kubernetes, where helm upgrade updates it (updatable is false), an update is running, or one was asked for and the updater hasn't started it yet",
   })
   request(
     @CurrentUser() user: User,

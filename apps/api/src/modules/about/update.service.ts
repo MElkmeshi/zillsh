@@ -57,6 +57,8 @@ const STATUS = 'status.json';
 
 export const NO_UPDATER =
   "This install can't update itself from the dashboard: it has no updater. Run Zillsh's installer again on its server to update it";
+export const ON_KUBERNETES =
+  "Zillsh runs on Kubernetes, so it can't be updated from the dashboard. Update it with helm upgrade";
 export const WAITING =
   "An update was asked for already, and the updater hasn't started it yet";
 
@@ -64,6 +66,8 @@ export const WAITING =
 export interface RequestFacts {
   /** The user is the first account. */
   first: boolean;
+  /** Zillsh runs on Kubernetes, where helm upgrade updates it (decision 0016). */
+  kubernetes: boolean;
   /** The updater's folder exists and the API can write to it. */
   updatable: boolean;
   status: UpdaterStatusDto | null;
@@ -98,6 +102,7 @@ export function refusal(facts: RequestFacts): HttpException | null {
     return new ForbiddenException(
       'Only the first account, the one setup made, may update Zillsh',
     );
+  if (facts.kubernetes) return new ConflictException(ON_KUBERNETES);
   if (!facts.updatable) return new ConflictException(NO_UPDATER);
   if (status?.state === 'running' && !stale(status.startedAt, facts.now))
     return new ConflictException(
@@ -169,6 +174,8 @@ export async function writeRequest(
 @Injectable()
 export class UpdateService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(UpdateService.name);
+  private readonly kubernetes: boolean;
+  /** The updater's folder. Never on Kubernetes, whatever ZILL_UPDATE_DIR says. */
   private readonly dir: string | undefined;
   /** Null when the check is off: ZILL_UPDATE_CHECK=off, or no http(s) ZILL_REPO_URL. */
   private readonly repo: URL | null;
@@ -184,7 +191,8 @@ export class UpdateService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly memberships: Repository<Membership>,
   ) {
     const config = loadConfig();
-    this.dir = config.updateDir;
+    this.kubernetes = config.mode === 'kubernetes';
+    this.dir = this.kubernetes ? undefined : config.updateDir;
     this.repo = config.updateCheck ? checkableUrl(config.repoUrl) : null;
   }
 
@@ -253,6 +261,7 @@ export class UpdateService implements OnApplicationBootstrap, OnModuleDestroy {
     const dir = first ? await this.updaterDir() : null;
     const refused = refusal({
       first,
+      kubernetes: this.kubernetes,
       updatable: dir !== null,
       status: dir ? await this.status() : null,
       waiting: dir ? await exists(join(dir, REQUEST)) : false,

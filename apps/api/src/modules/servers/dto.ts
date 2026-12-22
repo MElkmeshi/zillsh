@@ -310,7 +310,7 @@ export class ServersQuery extends PageQuery {
 export class ThisServerDto {
   @ApiProperty({
     description:
-      "True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet",
+      "True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet. Always false on Kubernetes",
   })
   available: boolean;
 
