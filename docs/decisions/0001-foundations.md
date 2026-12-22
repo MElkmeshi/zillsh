@@ -61,7 +61,7 @@ Zillsh is an open-source, self-hosted alternative to odoo.sh. The existing alter
 ## Alternatives that were rejected
 
 - **Docker over SSH** for Odoo instances: the owner chose Ansible and native processes instead.
-- **Kubernetes** and **a per-server agent daemon**: too heavy for self-hosters.
+- **Kubernetes** and **a per-server agent daemon**: too heavy for self-hosters. Amended by [0016](0016-kubernetes.md): clusters come beside servers.
 - **A pinned Odoo checkout per instance** and **Odoo from a pip or deb package**: the owner chose a shared checkout per version.
 - **A separate Postgres cluster or database server for production**: the owner chose one cluster per server.
 - **Traefik and Caddy**: the owner chose Nginx.
