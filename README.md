@@ -49,7 +49,7 @@ From there, in the dashboard:
 2. **Create an instance:** pick the Odoo version, a name and a domain. It comes up with a ready database.
 3. **Attach your repositories** and turn on **Update on push**.
 
-Every question, flag and install mode is under [Install](#install).
+Every question, flag and install mode is under [Install](#install). Zillsh also installs on Kubernetes, with a Helm chart: see [the guide](docs/kubernetes.md).
 
 ## Why
 
@@ -67,6 +67,7 @@ Zillsh started as my own tooling for deploying and managing Odoo instances acros
 - Create an Odoo instance, 16.0 to 19.0, on any of your servers. It starts with a ready database, in the language and country you choose, with or without demo data, and shows its admin login once.
 - A **Production** switch: production instances send mail and are backed up daily, and the others catch their mail.
 - Copy one instance's database into another, neutralized. Staging is just another instance.
+- Start a new instance from any backup, even one of a removed instance, with the Odoo version, code and settings the backup was made with.
 - **Log in as…** lets owners and admins open an instance's Odoo as any of its users, through a link that works once. Each login is recorded.
 - Stop and Start, and removal that asks what to keep.
 
@@ -81,7 +82,8 @@ Zillsh started as my own tooling for deploying and managing Odoo instances acros
 - Attach as many git repositories as an instance needs. Drag them into order: that order is the addons path. Zillsh warns when a module is in more than one.
 - Private repositories over SSH, each with a deploy key of its own; public ones over HTTPS.
 - Enterprise attaches like any repository, with your own access to `odoo/enterprise`, and its branch follows the instance's version.
-- **Update on push** with a GitHub webhook, or **Update now**. You choose the module upgrades: none, a list, or all. Every update keeps its commits and its log.
+- **Update on push** with a GitHub webhook, or **Update now**. You choose the module upgrades: none, a list, or all.
+- **History** lists an instance's updates, backups and restores together, each with its log, and an update with its commits.
 
 **Configuration**
 
@@ -95,7 +97,8 @@ Zillsh started as my own tooling for deploying and managing Odoo instances acros
 
 **Backups**
 
-- Scheduled backups, with restore and download.
+- Scheduled backups, and **Back up now** with the filestore or the database only.
+- Restore in place, or download in the format Odoo's own database manager uses, so a backup is never locked into Zillsh.
 - Several storages per team: S3-compatible, SFTP, or a folder on one of your servers. Each instance backs up to the one it chooses.
 
 **Developer tools**
@@ -114,7 +117,7 @@ Zillsh started as my own tooling for deploying and managing Odoo instances acros
 
 - Teams with three roles: owner, admin and developer, joined by invite link.
 - A compact dashboard that updates live, light or dark, with a ⌘K command menu.
-- Zillsh updates itself to a new release from the dashboard, and backs up its own database first.
+- Zillsh updates itself to a new release from the dashboard, and backs up its own database first. On Kubernetes, `helm upgrade` does it, and the dashboard shows the command.
 
 ## How it works
 
@@ -139,9 +142,9 @@ flowchart LR
     end
 ```
 
-- **The control plane:** a NestJS API and a Next.js dashboard, with PostgreSQL and a Redis queue. It runs in Docker, or natively as systemd services.
+- **The control plane:** a NestJS API and a Next.js dashboard, with PostgreSQL and a Redis queue. It runs in Docker, natively as systemd services, or on Kubernetes.
 - **Your servers:** plain Ubuntu 24.04 or 26.04 machines. Zillsh configures them over SSH with Ansible and installs no agent. A server's host key is recorded when it is added, and checked on every connection.
-- **Odoo runs natively, with no containers.** Each instance has its own Linux user, systemd service, Python environment, PostgreSQL database and Nginx site. The official Odoo source is shared per version on each server, read-only.
+- **Odoo runs natively on your servers, with no containers,** wherever Zillsh itself runs. Each instance has its own Linux user, systemd service, Python environment, PostgreSQL database and Nginx site. The official Odoo source is shared per version on each server, read-only.
 - **Secrets** (SSH keys, deploy keys, storage credentials, API tokens, webhook secrets) are encrypted at rest.
 
 Details: [architecture overview](docs/architecture/overview.md) and [what a managed server looks like](docs/architecture/server-layout.md).
@@ -330,7 +333,9 @@ Releases up to v0.13.1 have no images: their installer builds, as it always did.
 
 ## Roadmap
 
-Planned or under discussion: DNS records created for you, more cloud providers, a log for each backup, Debian servers, and Odoo instances inside a Kubernetes cluster. See the [roadmap](docs/roadmap.md) for the plan and the known gaps.
+Next: **Odoo instances inside a Kubernetes cluster,** beside servers, with several pods per instance and failover when a node dies. It is [designed](docs/decisions/0017-instances-in-a-cluster.md) and tried out in a test, but not built yet: today the Helm chart installs Zillsh itself, and Odoo runs on servers.
+
+Also planned or under discussion: DNS records created for you, more cloud providers, and Debian servers. See the [roadmap](docs/roadmap.md) for the plan and the known gaps.
 
 ## Contributing
 
