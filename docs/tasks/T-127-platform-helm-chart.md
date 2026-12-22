@@ -51,3 +51,11 @@ depends_on: [T-126]
 - Odoo instances in the cluster (stage 2). More than one API pod.
 
 ## Notes
+
+**From T-126 and its review (the coordinator, 2026-12-22):**
+
+- T-126's Notes list the variables the chart sets and leaves out. `ZILL_REPO_URL` is needed for the release check.
+- **The update command becomes `--reset-then-reuse-values`** (Helm 3.14 or later, the chart's minimum) in place of `--reuse-values`, which ignores the defaults a newer chart adds. Change it in `apps/web/src/lib/about.ts` and its test, and use it in the guide.
+- **`/setup` without a valid link** explains only Docker and native. Add Kubernetes: `kubectl exec` into the API's pod, `node dist/cli.js setup-token`. `NOTES.txt` and the guide say the same.
+- **The guide says** that a database moved from a Docker or native install keeps its "This server" row, which a pod can't reach.
+- These two dashboard edits are part of this task; nothing else in `apps/` is.
