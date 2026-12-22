@@ -6,6 +6,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-22
+
 ### Added
 
 - **Backups like Odoo's:** Back up now asks for a backup with filestore or database only; scheduled backups keep the filestore. A full backup downloads as Odoo's own zip (`dump.sql`, `filestore/`, `manifest.json`), built on a server the first time it's asked for, and any backup as its `.dump`; both restore in Odoo's database manager or on odoo.sh. Restoring a database-only backup keeps the instance's own filestore.
