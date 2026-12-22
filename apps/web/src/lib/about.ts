@@ -24,6 +24,7 @@ export const aboutLinks = {
 const MODES: Record<About["mode"], string> = {
   docker: "Docker",
   native: "Without Docker",
+  kubernetes: "Kubernetes",
   development: "Development",
 };
 
@@ -70,6 +71,11 @@ type UpdaterStatus = components["schemas"]["UpdaterStatusDto"];
 /** The changelog at a release's tag, on GitHub; null for a repository elsewhere, whose files have no such address. */
 export function changelogAt(repository: string, tag: string): string | null {
   return /^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(repository) ? `${repository}/blob/${tag}/CHANGELOG.md` : null;
+}
+
+/** The command that updates a Helm install to a release, vX.Y.Z (decision 0016): the chart's version has no v. */
+export function helmUpgrade(release: string): string {
+  return `helm upgrade <release> oci://registry-1.docker.io/herawais/zillsh --version ${release.replace(/^v/, "")} --reuse-values`;
 }
 
 /**

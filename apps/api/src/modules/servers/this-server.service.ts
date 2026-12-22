@@ -11,12 +11,17 @@ import { Server, ThisServerKey } from './entities.js';
 import { ServersService } from './servers.service.js';
 
 const TAKEN = 'Another team already manages this server';
+const ON_KUBERNETES =
+  'Zillsh runs on Kubernetes: a pod has no server of its own to manage. Add a server you have instead.';
 
 /** Adding the machine Zillsh runs on, once the installer prepared it. */
 @Injectable()
 export class ThisServerService {
+  private readonly config = loadConfig();
+  /** On Kubernetes there is none, even with a key row (decision 0016). */
+  private readonly kubernetes = this.config.mode === 'kubernetes';
   /** How the API reaches the machine it runs on: ZILL_THIS_SERVER_HOST. */
-  private readonly host = loadConfig().thisServerHost;
+  private readonly host = this.config.thisServerHost;
 
   constructor(
     @InjectRepository(ThisServerKey)
@@ -26,6 +31,7 @@ export class ThisServerService {
   ) {}
 
   async status(teamId: string): Promise<ThisServerDto> {
+    if (this.kubernetes) return { available: false };
     if (!(await this.keys.existsBy({ id: 1 }))) return { available: false };
     const managed = await this.servers.findOneBy({ thisServer: true });
     if (!managed) return { available: true };
@@ -36,6 +42,7 @@ export class ThisServerService {
 
   /** A normal server with a copy of the prepared key, still encrypted, and its bootstrap queued. */
   async add(teamId: string, userId: string, name: string): Promise<ServerDto> {
+    if (this.kubernetes) throw new ConflictException(ON_KUBERNETES);
     const key = await this.keys.findOneBy({ id: 1 });
     if (!key)
       throw new NotFoundException(

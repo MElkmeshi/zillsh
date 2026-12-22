@@ -17,6 +17,7 @@ import {
   CHECK_EVERY_MS,
   FIRST_CHECK_MS,
   NO_UPDATER,
+  ON_KUBERNETES,
   refusal,
   type RequestFacts,
   stale,
@@ -98,6 +99,7 @@ describe("Zillsh's update", () => {
   describe('refusal', () => {
     const ok: RequestFacts = {
       first: true,
+      kubernetes: false,
       updatable: true,
       status: null,
       waiting: false,
@@ -139,6 +141,15 @@ describe("Zillsh's update", () => {
       });
       expect(error).toBeInstanceOf(ConflictException);
       expect(error?.message).toBe(NO_UPDATER);
+    });
+
+    it('is 409 on Kubernetes, where helm upgrade updates it, whatever else holds', () => {
+      const error = refused({ kubernetes: true });
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(error?.message).toBe(ON_KUBERNETES);
+      expect(refused({ kubernetes: true, first: false })).toBeInstanceOf(
+        ForbiddenException,
+      );
     });
 
     it('is 409 while status.json says running, or a request.json waits', () => {

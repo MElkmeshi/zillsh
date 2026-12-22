@@ -47,7 +47,10 @@ export class ThisServerController {
     description:
       "Not in your team, or the installer didn't prepare this server",
   })
-  @ApiConflictResponse({ description: 'A team manages this server already' })
+  @ApiConflictResponse({
+    description:
+      'A team manages this server already, or Zillsh runs on Kubernetes, where there is none',
+  })
   @ApiForbiddenResponse()
   add(
     @CurrentMembership() me: Membership,

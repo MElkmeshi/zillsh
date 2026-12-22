@@ -8,6 +8,7 @@ import request from 'supertest';
 import { APP_DIR, readBuildInfo } from '../src/modules/about/about.service.js';
 import {
   NO_UPDATER,
+  ON_KUBERNETES,
   UpdateService,
   WAITING,
 } from '../src/modules/about/update.service.js';
@@ -348,5 +349,64 @@ describe('GET and POST /about/update', { timeout: 60_000 }, () => {
     const { body } = await post(owner, { version: newest }).expect(409);
     expect(body.message).toBe(NO_UPDATER);
     await post(admin, { version: newest }).expect(403);
+  });
+});
+
+// Decision 0016: helm upgrade updates Zillsh there. The updater's folder is one
+// the API could write to, with a status, to show that neither counts.
+describe('about and its update on Kubernetes', { timeout: 60_000 }, () => {
+  it('checks for a release as elsewhere, but refuses to update, whatever ZILL_UPDATE_DIR says', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'zillsh-update-'));
+    await writeFile(join(dir, 'status.json'), '{"state":"failed"}');
+    vi.stubEnv('ZILL_MODE', 'kubernetes');
+    vi.stubEnv('ZILL_UPDATE_DIR', dir);
+    vi.stubEnv('ZILL_REPO_URL', 'https://git.example.test/zillsh.git');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(advertisementOf(['v999.0.0']), {
+          headers: { 'Content-Type': ADVERTISEMENT_TYPE },
+        }),
+    );
+    const ctx = await createTestApp();
+    try {
+      await resetDatabase(ctx.dataSource);
+      const owner = sessionCookie(
+        await request(ctx.http).post('/setup').send({
+          name: 'Owner',
+          email: 'owner@example.test',
+          password,
+          token: SETUP_TOKEN,
+        }),
+      );
+      await ctx.app.get(UpdateService).check();
+      const about = await request(ctx.http)
+        .get('/about')
+        .set('Cookie', owner)
+        .expect(200);
+      expect(about.body.mode).toBe('kubernetes');
+      const state = await request(ctx.http)
+        .get('/about/update')
+        .set('Cookie', owner)
+        .expect(200);
+      expect(state.body).toMatchObject({
+        latest: 'v999.0.0',
+        updateAvailable: true,
+        updatable: false,
+        mayUpdate: true,
+        status: null,
+      });
+      const refused = await request(ctx.http)
+        .post('/about/update')
+        .set('Cookie', owner)
+        .send({ version: 'v999.0.0' })
+        .expect(409);
+      expect(refused.body.message).toBe(ON_KUBERNETES);
+      expect(await readdir(dir)).toEqual(['status.json']);
+    } finally {
+      await ctx.app.close();
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

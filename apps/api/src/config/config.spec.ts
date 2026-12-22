@@ -108,9 +108,12 @@ describe('loadConfig', () => {
   it('reads ZILL_MODE, development when unset, and refuses any other value', () => {
     expect(loadConfig({ ...base, ZILL_MODE: 'docker' }).mode).toBe('docker');
     expect(loadConfig({ ...base, ZILL_MODE: 'native' }).mode).toBe('native');
+    expect(loadConfig({ ...base, ZILL_MODE: 'kubernetes' }).mode).toBe(
+      'kubernetes',
+    );
     expect(loadConfig({ ...base, ZILL_MODE: '' }).mode).toBe('development');
-    expect(() => loadConfig({ ...base, ZILL_MODE: 'kubernetes' })).toThrow(
-      'ZILL_MODE must be docker or native',
+    expect(() => loadConfig({ ...base, ZILL_MODE: 'k8s' })).toThrow(
+      'ZILL_MODE must be docker, native or kubernetes',
     );
   });
 

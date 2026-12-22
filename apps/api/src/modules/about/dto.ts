@@ -66,7 +66,7 @@ export class AboutDto {
   @ApiProperty({
     enum: INSTALL_MODES,
     description:
-      'How Zillsh is installed: with Docker, without it (native), or a development stack',
+      'How Zillsh is installed: with Docker, without it (native), on Kubernetes with the Helm chart, or a development stack',
   })
   mode: InstallMode;
 
@@ -212,7 +212,7 @@ export class ZillshUpdateDto {
 
   @ApiProperty({
     description:
-      "Whether this install can update itself: its host updater's folder (ZILL_UPDATE_DIR) exists and the API can write to it. False in development, and with Docker without the installer",
+      "Whether this install can update itself: its host updater's folder (ZILL_UPDATE_DIR) exists and the API can write to it. False in development, with Docker without the installer, and always on Kubernetes, where helm upgrade updates it",
   })
   updatable: boolean;
 

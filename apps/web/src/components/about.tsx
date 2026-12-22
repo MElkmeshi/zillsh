@@ -3,6 +3,7 @@
 import { ArrowUpRight, Check, CircleArrowUp, CircleCheck, Copy, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { CopyField } from "@/components/copy-field";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { FailureBanner } from "@/components/kit/failure-banner";
 import { PageHeader } from "@/components/kit/page-header";
@@ -16,6 +17,7 @@ import {
   afterRead,
   afterRequest,
   changelogAt,
+  helmUpgrade,
   mergePackages,
   notFollowed,
   REPOSITORY,
@@ -93,7 +95,7 @@ export function AboutView({ about, dashboard }: { about: About; dashboard: Dashb
               </div>
               <div className="flex flex-col gap-1">
                 <p className="text-xs text-muted-foreground tabular-nums">{versionLine(about)}</p>
-                <UpdateLine follow={follow} />
+                <UpdateLine follow={follow} mode={about.mode} />
               </div>
             </Panel>
             <Licenses about={about} dashboard={dashboard} />
@@ -166,8 +168,10 @@ function useZillshUpdate() {
  * Under the version line: a newer release, with its changelog, and who may update;
  * or "Up to date" and when that was checked. Nothing while unknown: before the
  * first check, with the check off, or for a developer, from whom the API hides it.
+ * On Kubernetes, the helm command in place of Update, for all who see the release:
+ * the cluster's access decides who can run it, not Zillsh's first account.
  */
-function UpdateLine({ follow: { update, at } }: { follow: UpdateFollow }) {
+function UpdateLine({ follow: { update, at }, mode }: { follow: UpdateFollow; mode: About["mode"] }) {
   if (!update || update.updateAvailable === null) return null;
   if (!update.updateAvailable || !update.latest) {
     return (
@@ -191,7 +195,15 @@ function UpdateLine({ follow: { update, at } }: { follow: UpdateFollow }) {
           </a>
         )}
       </p>
-      {!update.mayUpdate ? (
+      {mode === "kubernetes" ? (
+        <>
+          <p className="text-muted-foreground">
+            Zillsh runs on Kubernetes, so Helm updates it. Put your release&apos;s own name in place of &lt;release&gt;, and add its
+            namespace with --namespace.
+          </p>
+          <CopyField label="Update command" value={helmUpgrade(update.latest)} />
+        </>
+      ) : !update.mayUpdate ? (
         <p className="text-muted-foreground">Ask the first account, the one that set Zillsh up, to update.</p>
       ) : (
         !update.updatable && (

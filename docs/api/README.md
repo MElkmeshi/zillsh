@@ -311,7 +311,7 @@ Each attention item has a `kind`, `details`, `since`, a dashboard `link`, and th
 |---|---|
 | `version` | Zillsh's one version, the root `package.json`'s |
 | `commit`, `builtAt` | The short commit and the date of the API's build, which `scripts/build-info.mjs` writes to `build-info.json` beside its `dist/`. Null in development. `commit` is also null when the build wasn't given `ZILL_COMMIT`, as a build by hand may not be |
-| `mode` | `ZILL_MODE`: `docker` (`compose.prod.yml`), `native` (a native install's unit), or `development` when unset |
+| `mode` | `ZILL_MODE`: `docker` (`compose.prod.yml`), `native` (a native install's unit), `kubernetes` (the Helm chart), or `development` when unset |
 | `node`, `postgres`, `redis`, `ansibleCore` | Versions: the API's Node, Zillsh's own PostgreSQL and Redis, and the ansible-core that runs the playbooks. `redis` is null when Redis doesn't answer within 5 seconds, `ansibleCore` when `ansible-playbook` can't be run |
 | `servers`, `instances` | With `teamId`, one of the user's teams, that team's counts; another team's id is 404. Without it, null |
 | `packages` | Each package the API ships in production, `name`, `version` and `license`, by name, as its build listed them; empty without a build list, as in a test run. The dashboard adds its own packages from its build |
@@ -342,12 +342,13 @@ Decision 0012, M20. A release is a `vX.Y.Z` tag of Zillsh's repository, `ZILL_RE
 | `latest` | The newest release, `v0.12.0`, as the last successful check found it. Null before the first check, when the check is off, or when the repository has no release yet |
 | `checkedAt` | When that check ran |
 | `updateAvailable` | Whether `latest` is newer than `version`: "Update available". False when the repository has no release. Null while `latest` is unknown |
-| `updatable` | Whether this install can update itself: `ZILL_UPDATE_DIR` is set, exists, and the API can write to it. False in development, and with Docker without the installer |
+| `updatable` | Whether this install can update itself: `ZILL_UPDATE_DIR` is set, exists, and the API can write to it. False in development, with Docker without the installer, and always on Kubernetes |
 | `mayUpdate` | Whether this user may press Update: only the first account, the oldest account still there, the one `/setup` made |
 | `status` | The updater's last `status.json`, as it is: `{state, version, from, startedAt, finishedAt, message}`, `state` `running`, `succeeded` or `failed`. The times are as the updater writes them, `2026-12-14T17:52:21Z`, and `finishedAt` is null while running. It stays after an update ends, until the next one. Null when there is none |
 
 - **Who sees what:** `latest`, `checkedAt`, `updateAvailable` and `status` are shown to the first account, and to owners and admins of any team. For everyone else they are null.
 - **The update restarts Zillsh,** so the dashboard loses the API for a while. It follows the update by polling `status`.
+- **On Kubernetes** (decision 0016) the check works the same, but Zillsh can't be updated from the dashboard, whatever `ZILL_UPDATE_DIR` says: `updatable` is false and `status` null. The dashboard shows the `helm upgrade` command instead.
 
 **`POST /about/update`** refuses, in this order:
 
@@ -355,6 +356,7 @@ Decision 0012, M20. A release is a `vX.Y.Z` tag of Zillsh's repository, `ZILL_RE
 |---|---|
 | 400 | The body isn't `{version}` with a `vX.Y.Z` |
 | 403 | The user isn't the first account |
+| 409 | Zillsh runs on Kubernetes (`ZILL_MODE=kubernetes`): `helm upgrade` updates it |
 | 409 | The install can't update: no updater's folder the API can write to |
 | 409 | `status.json` says `running` |
 | 409 | A `request.json` is already waiting for the updater |
@@ -382,12 +384,12 @@ Each reads its settings from the environment. A missing or invalid one stops the
 | `HOST` | The address it listens on, an IP address. Unset, every interface, as in Docker mode. A native install sets `127.0.0.1` |
 | `ZILL_SECRET_KEY` | Required. 32 bytes, base64, that encrypt the secrets Zillsh stores |
 | `ZILL_PUBLIC_URL` | Required. How people and git providers reach Zillsh; webhook URLs are built from it |
-| `ZILL_THIS_SERVER_HOST` | How the API reaches the machine it runs on, the host a team gets when it adds "This server": a host name or IP address. Default `host.docker.internal`, which `compose.prod.yml` maps to the host. A native install sets `127.0.0.1` |
+| `ZILL_THIS_SERVER_HOST` | How the API reaches the machine it runs on, the host a team gets when it adds "This server": a host name or IP address. Default `host.docker.internal`, which `compose.prod.yml` maps to the host. A native install sets `127.0.0.1`. Not used on Kubernetes |
 | `NODE_ENV` | `production` in every install (the image sets it): production-only checks apply, and `ZILL_SETUP_TOKEN` is refused |
 | `ZILL_SETUP_TOKEN` | Development and tests only: a setup token that never expires |
 | `ACTIVITY_RECHECK_MS` | How often an open event stream re-checks its user's membership. Default `60000` |
-| `ZILL_MODE` | How Zillsh is installed, for `GET /about`: `docker`, which `compose.prod.yml` sets, or `native`, which a native install's unit sets. Unset, `development` |
-| `ZILL_UPDATE_DIR` | The host updater's folder, an absolute path, `/var/lib/zillsh/update` as the installer sets it: see "Zillsh's own update". Unset or empty, the install can't update from the dashboard |
+| `ZILL_MODE` | How Zillsh is installed, for `GET /about`: `docker`, which `compose.prod.yml` sets, `native`, which a native install's unit sets, or `kubernetes`, which the Helm chart sets (decision 0016). On `kubernetes`, updating from the dashboard is refused, and "This server" is never available: `GET /teams/{teamId}/this-server` says so and its `POST` is 409. Unset, `development`. Anything else stops the API |
+| `ZILL_UPDATE_DIR` | The host updater's folder, an absolute path, `/var/lib/zillsh/update` as the installer sets it: see "Zillsh's own update". Unset or empty, the install can't update from the dashboard. Ignored on Kubernetes |
 | `ZILL_REPO_URL` | Zillsh's repository, whose `vX.Y.Z` tags are its releases. The daily check reads it over `http://` or `https://` only. Never logged with its credentials |
 | `ZILL_UPDATE_CHECK` | `off` turns off the daily check for a newer release. Default `on` |
 | `ZILL_CLOUDFLARE_API_URL` | Cloudflare's API, an `http://` or `https://` URL without credentials, query or fragment; a final slash is dropped. Unset or empty, `https://api.cloudflare.com/client/v4`. Development points it at the `fakeapis` service. Read by the API and the engine: see "Integrations" |

@@ -2253,7 +2253,7 @@ export interface components {
             error: string | null;
         };
         ThisServerDto: {
-            /** @description True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet */
+            /** @description True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet. Always false on Kubernetes */
             available: boolean;
             /** @description Present, and true, when another team manages it already */
             taken?: boolean;
@@ -3396,10 +3396,10 @@ export interface components {
              */
             builtAt: string | null;
             /**
-             * @description How Zillsh is installed: with Docker, without it (native), or a development stack
+             * @description How Zillsh is installed: with Docker, without it (native), on Kubernetes with the Helm chart, or a development stack
              * @enum {string}
              */
-            mode: "docker" | "native" | "development";
+            mode: "docker" | "native" | "kubernetes" | "development";
             /**
              * @description The API's Node.js
              * @example 26.14.0
@@ -3474,7 +3474,7 @@ export interface components {
             checkedAt: string | null;
             /** @description Whether latest is newer than the running version: "Update available". Null when latest is unknown, as for checkedAt */
             updateAvailable: boolean | null;
-            /** @description Whether this install can update itself: its host updater's folder (ZILL_UPDATE_DIR) exists and the API can write to it. False in development, and with Docker without the installer */
+            /** @description Whether this install can update itself: its host updater's folder (ZILL_UPDATE_DIR) exists and the API can write to it. False in development, with Docker without the installer, and always on Kubernetes, where helm upgrade updates it */
             updatable: boolean;
             /** @description Whether this user may press Update: only the first account, the oldest account still there, may */
             mayUpdate: boolean;
@@ -6058,7 +6058,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A team manages this server already */
+            /** @description A team manages this server already, or Zillsh runs on Kubernetes, where there is none */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8027,7 +8027,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description This install has no updater (updatable is false), an update is running, or one was asked for and the updater hasn't started it yet */
+            /** @description This install has no updater or runs on Kubernetes, where helm upgrade updates it (updatable is false), an update is running, or one was asked for and the updater hasn't started it yet */
             409: {
                 headers: {
                     [name: string]: unknown;

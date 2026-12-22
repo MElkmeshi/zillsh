@@ -340,3 +340,52 @@ describe('this server in a native install', () => {
     }
   });
 });
+
+describe('this server on Kubernetes', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('is never offered, and adding it is refused, even with a key row', async () => {
+    vi.stubEnv('ZILL_MODE', 'kubernetes');
+    const ctx = await createTestApp();
+    try {
+      await resetDatabase(ctx.dataSource);
+      await prepareThisServer(
+        ctx.dataSource,
+        new SecretBox(loadConfig().secretKey),
+        new SshTools(),
+        { user: 'root', port: 22, hostKey: hostKeyLine },
+      );
+      const owner = sessionCookie(
+        await request(ctx.http).post('/setup').send({
+          name: 'Owner',
+          email: 'owner@example.test',
+          password,
+          token: SETUP_TOKEN,
+        }),
+      );
+      const team = (
+        await request(ctx.http)
+          .post('/teams')
+          .set('Cookie', owner)
+          .send({ name: 'Ops' })
+      ).body.id as string;
+      const path = `/teams/${team}/this-server`;
+      const offered = await request(ctx.http)
+        .get(path)
+        .set('Cookie', owner)
+        .expect(200);
+      expect(offered.body).toEqual({ available: false });
+      const refused = await request(ctx.http)
+        .post(path)
+        .set('Cookie', owner)
+        .send({ name: 'Zillsh host' })
+        .expect(409);
+      expect(refused.body.message).toMatch(/^Zillsh runs on Kubernetes/);
+      expect(await ctx.dataSource.query('SELECT id FROM servers')).toEqual([]);
+    } finally {
+      await ctx.app.close();
+    }
+  });
+});
