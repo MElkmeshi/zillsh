@@ -6,6 +6,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-22
+
 ### Fixed
 
 - **The dashboard's arm64 image:** releases no longer build it under emulation, which crashed v0.16.0's, so that release has no dashboard image and no Helm chart from its first run. Both processors' images are now built by the builder's own.
