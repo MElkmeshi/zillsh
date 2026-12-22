@@ -49,9 +49,6 @@ spec:
               value: https://github.com/herawais/zillsh.git
             - name: ZILL_UPDATE_CHECK
               value: {{ ternary "on" "off" .Values.updateCheck | quote }}
-            # Ansible, ssh and rclone write under their home.
-            - name: HOME
-              value: /tmp
             {{- include "zillsh.secretEnv" (list . "ZILL_SECRET_KEY" "ZILL_SECRET_KEY") | nindent 12 }}
             {{- if .Values.postgres.enabled }}
             {{- include "zillsh.secretEnv" (list . "POSTGRES_PASSWORD" "POSTGRES_PASSWORD") | nindent 12 }}
@@ -92,9 +89,16 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: home
+              mountPath: /home/node
       volumes:
         # In memory: servers' SSH keys pass through it while a tool runs.
         - name: tmp
           emptyDir:
             medium: Memory
             sizeLimit: 256Mi
+        # Ansible keeps its working files under its user's home, whatever HOME says.
+        - name: home
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
