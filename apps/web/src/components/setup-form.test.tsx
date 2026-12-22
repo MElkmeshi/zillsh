@@ -23,7 +23,7 @@ function fill(confirm: string) {
   fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 }
 
-/** The card for a missing or bad link: both ways to get a new one, and no form. */
+/** The card for a missing or bad link: every way to get a new one, and no form. */
 function expectNoForm() {
   const docker = screen.getByRole("region", { name: "With Docker" });
   expect(
@@ -36,6 +36,10 @@ function expectNoForm() {
   expect(within(native).getByText("Run the installer again: it prints a fresh link.")).toBeDefined();
   expect(within(native).getByText(/curl -fsSL \S+\/install\.sh \| sudo bash/)).toBeDefined();
   expect(native.textContent).not.toContain("docker compose");
+  const kubernetes = screen.getByRole("region", { name: "On Kubernetes" });
+  expect(
+    within(kubernetes).getByText("kubectl -n <namespace> exec deployment/<release>-api -- node dist/cli.js setup-token"),
+  ).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 }
