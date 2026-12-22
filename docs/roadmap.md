@@ -276,7 +276,7 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 ## Kubernetes (owner, 2026-12-22)
 
-[Decision 0016](decisions/0016-kubernetes.md), before M24. **M30, the Helm chart, is done** (T-126, T-127). Published since v0.16.1. Not proven yet: cert-manager and TLS, Ingress controllers other than Traefik, running on amd64, several nodes or a node dying, and the web shell through an Ingress. **M31 to M34, Odoo instances in the cluster:** [decision 0017](decisions/0017-instances-in-a-cluster.md), approved. First [T-128](tasks/T-128-platform-cluster-instance-test.md), a throwaway test on several nodes, whose results the owner sees before anything else is built.
+[Decision 0016](decisions/0016-kubernetes.md), before M24. **M30, the Helm chart, is done** (T-126, T-127). Published since v0.16.1. Not proven yet: cert-manager and TLS, Ingress controllers other than Traefik, running on amd64, several nodes or a node dying, and the web shell through an Ingress. **M31 to M34, Odoo instances in the cluster:** [decision 0017](decisions/0017-instances-in-a-cluster.md), approved. [T-128](tasks/T-128-platform-cluster-instance-test.md), the throwaway test on several nodes, passed with changes, now in the decision. The rest of M31 waits for the owner.
 
 ## After v1: known gaps and follow-ups
 
