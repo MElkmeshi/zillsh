@@ -2,7 +2,7 @@
 
 Date: 2026-12-22
 
-**Status: proposed.** Nothing is built before the owner approves it.
+**Status: approved by the owner on 2026-12-22,** starting with the test under Risks (T-128). The rest of M31 waits for the owner to see its results.
 
 ## Context
 

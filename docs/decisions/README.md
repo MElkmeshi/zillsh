@@ -18,7 +18,7 @@ Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 - [0014-prebuilt-images.md](0014-prebuilt-images.md): releases come with prebuilt images: GitHub Actions builds them on a release tag for amd64 and arm64 and pushes them to Docker Hub as `herawais/zillsh-api` and `herawais/zillsh-web`; installs and updates pull them and build only if the pull fails; branches and native mode build (M27).
 - [0015-backups-like-odoo.md](0015-backups-like-odoo.md): Back up now offers a backup with or without the filestore (scheduled ones are full); a full backup downloads as Odoo's own zip, a database-only one as its `.dump`; any backup can start a new instance on any server, with its Odoo version, repositories at the backup's commits and settings, neutralized unless Production (M29).
 - [0016-kubernetes.md](0016-kubernetes.md): clusters beside servers, in two stages: a Helm chart that installs Zillsh (M30), then Odoo instances in its own cluster, for scaling and failover, on CloudNativePG (M31 onwards, [0017](0017-instances-in-a-cluster.md)).
-- [0017-instances-in-a-cluster.md](0017-instances-in-a-cluster.md): **proposed.** An instance in the cluster: a release archive on its shared volume, a database on a shared CloudNativePG cluster, Odoo and Nginx pods, and Zillsh calling Kubernetes directly (M31 to M34).
+- [0017-instances-in-a-cluster.md](0017-instances-in-a-cluster.md): an instance in the cluster: a release archive on its shared volume, a database on a shared CloudNativePG cluster, Odoo and Nginx pods, and Zillsh calling Kubernetes directly (M31 to M34).
 - [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
 
 ## Who decides
