@@ -1,0 +1,11 @@
+apiVersion: v2
+name: zillsh
+description: Zillsh, an open-source, self-hosted alternative to odoo.sh
+type: application
+# Both are a release's X.Y.Z, set when its workflow packages the chart
+# (.github/workflows/release-images.yml). From a checkout, set image.tag.
+version: 0.0.0
+appVersion: 0.0.0
+home: https://github.com/herawais/zillsh
+sources:
+  - https://github.com/herawais/zillsh

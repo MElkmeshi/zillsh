@@ -1,0 +1,69 @@
+{{- if .Values.redis.enabled -}}
+{{- $name := printf "%s-redis" (include "zillsh.fullname" .) -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zillsh.labels" (list . "redis") | nindent 4 }}
+spec:
+  selector:
+    {{- include "zillsh.selector" (list . "redis") | nindent 4 }}
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zillsh.labels" (list . "redis") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "zillsh.selector" (list . "redis") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "zillsh.selector" (list . "redis") | nindent 8 }}
+    spec:
+      # The redis user of the alpine image.
+      {{- include "zillsh.podSecurity" (list . 999 1000) | nindent 6 }}
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          {{- include "zillsh.containerSecurity" . | nindent 10 }}
+          # Queued jobs survive restarts, and Redis never drops a job to free
+          # memory. The password, which every pod in the cluster would need, goes
+          # in on stdin: an argument would show in the node's process list.
+          command:
+            - sh
+            - -c
+            - |
+              umask 077
+              exec redis-server - --appendonly yes --maxmemory-policy noeviction <<EOF
+              requirepass $REDISCLI_AUTH
+              EOF
+          env:
+            # redis-cli's own variable, for the probe.
+            {{- include "zillsh.secretEnv" (list . "REDISCLI_AUTH" "REDIS_PASSWORD") | nindent 12 }}
+          ports:
+            - name: redis
+              containerPort: 6379
+          # No liveness probe: it would kill a long load of the queue's file.
+          readinessProbe:
+            exec:
+              command: [sh, -c, "redis-cli ping | grep -qx PONG"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  {{- include "zillsh.volumeClaim" (list . .Values.redis) | nindent 2 }}
+{{- end }}

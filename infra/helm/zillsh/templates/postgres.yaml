@@ -1,0 +1,72 @@
+{{- if .Values.postgres.enabled -}}
+{{- $name := printf "%s-postgres" (include "zillsh.fullname" .) -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zillsh.labels" (list . "postgres") | nindent 4 }}
+spec:
+  selector:
+    {{- include "zillsh.selector" (list . "postgres") | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zillsh.labels" (list . "postgres") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "zillsh.selector" (list . "postgres") | nindent 6 }}
+  template:
+    metadata:
+      # Not the version: an upgrade of Zillsh must not restart its database.
+      labels:
+        {{- include "zillsh.selector" (list . "postgres") | nindent 8 }}
+    spec:
+      # The postgres user of the alpine image.
+      {{- include "zillsh.podSecurity" (list . 70 70) | nindent 6 }}
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          {{- include "zillsh.containerSecurity" . | nindent 10 }}
+          env:
+            - name: POSTGRES_USER
+              value: zill
+            - name: POSTGRES_DB
+              value: zill
+            # Read once, when the volume is empty.
+            {{- include "zillsh.secretEnv" (list . "POSTGRES_PASSWORD" "POSTGRES_PASSWORD") | nindent 12 }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          # No liveness probe: it would kill a long recovery after a crash.
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, zill, -d, zill]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  {{- include "zillsh.volumeClaim" (list . .Values.postgres) | nindent 2 }}
+{{- end }}
