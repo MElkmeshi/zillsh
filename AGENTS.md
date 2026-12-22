@@ -1,4 +1,3 @@
-| [docs/kubernetes.md](docs/kubernetes.md) | Installing Zillsh on Kubernetes |
 # Zillsh: agent guide
 
 Zillsh is an open-source, self-hosted alternative to odoo.sh. A control plane (NestJS API, Next.js dashboard) manages Ubuntu servers over SSH with Ansible. Each Odoo instance runs natively on those servers as its own Linux user, systemd unit and venv. No Docker is used for Odoo.
@@ -180,5 +179,6 @@ The platform area owns everything at the root that no app owns: `package.json`, 
 | [docs/architecture/domain-model.md](docs/architecture/domain-model.md) | Terms and entities |
 | [docs/architecture/server-layout.md](docs/architecture/server-layout.md) | What a managed server looks like |
 | [docs/architecture/playbook-contract.md](docs/architecture/playbook-contract.md) | How the engine calls playbooks |
+| [docs/kubernetes.md](docs/kubernetes.md) | Installing Zillsh on Kubernetes |
 | [docs/decisions/](docs/decisions/README.md) | Decided and open decisions |
 | [docs/tasks/](docs/tasks/README.md) | The backlog and the task protocol |
