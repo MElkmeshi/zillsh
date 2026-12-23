@@ -6,6 +6,16 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Added
+
+- **Odoo instances in the cluster, a preview (M31):** a Zillsh installed with its Helm chart can run Odoo instances in its own cluster, beside servers. Off by default. Once you have prepared CloudNativePG, Postgres, a shared volume class and an Ingress controller, add "This cluster" under Servers: a check names anything missing. Its instances can be created, updated, configured, restarted, stopped, started and removed, on one domain over HTTP. Backups, HTTPS, logs, the shell, metrics and login links come in later releases, and an instance there that isn't Production can't send mail. See [the guide](docs/kubernetes.md#odoo-in-the-cluster-preview).
+- **An image for Odoo,** `herawais/zillsh-odoo`, which those instances run on.
+
+### Fixed
+
+- **Log in as…** waits up to 10 seconds when another request holds its lock.
+- **On Kubernetes,** a page asked for right after `helm upgrade` no longer gets a 502 or 504 from the dashboard's old pod.
+
 ## [0.16.1] - 2026-12-22
 
 ### Fixed
