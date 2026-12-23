@@ -107,6 +107,20 @@ After T-115, before M21.
 | [T-114 The failure banner from the API, and the Live word in Ink](T-114-web-failure-fields-and-live-word.md) | web | T-113 |
 
 
+## M31: Odoo instances in the cluster ([decision 0017](../decisions/0017-instances-in-a-cluster.md))
+
+T-128 came first and its results changed the design; the owner said to go on on 2026-12-23.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-128 A throwaway test of Odoo in several pods on several nodes](T-128-platform-cluster-instance-test.md) | platform | T-127 |
+| [T-129 Login links retry their lock instead of waiting](T-129-ansible-login-lock-retry.md) | ansible | T-128 |
+| [T-130 The runtime image for instances in the cluster](T-130-platform-runtime-image.md) | platform | T-129 |
+| [T-131 The chart's rights for instances, the guide, and a cluster for development](T-131-platform-chart-instances.md) | platform | T-130 |
+| [T-132 This cluster, added like a server](T-132-api-engine-add-cluster.md) | api, engine | T-131 |
+| [T-133 An instance's life in the cluster](T-133-api-engine-cluster-instances.md) | api, engine | T-132 |
+| [T-134 The cluster and its instances in the dashboard, and M31's full test](T-134-web-cluster.md) | web | T-133 |
+
 ## M15: a compact dashboard
 
 From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).
