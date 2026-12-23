@@ -2,7 +2,7 @@
 id: T-132
 title: This cluster, added like a server
 area: api
-status: todo
+status: done
 depends_on: [T-131]
 ---
 
@@ -45,3 +45,46 @@ The API and engine part of adding the cluster Zillsh runs on ([decision 0017](..
 - Instances (T-133) and the dashboard (T-134).
 
 ## Notes
+
+### Results
+
+1. `tsc` and lint: clean, api and web. The api's tests, all but the eight `instance-*` and `backup-jobs` specs that deploy Odoo: 616 of 617 passed in 8.4 minutes, `servers`, `this-server` and `this-cluster` among them. The one failure was a real one: on an instance without a database, login links gave another reason than the cluster. Fixed, and `this-cluster` and `login-links` passed again (15 of 15). Web's tests: 551 passed.
+2. On the `cluster` service, through the API and its queue: `ready` after 12.6 seconds, with one warning (one node), and only what Postgres's own cluster has was left in the namespace. `cluster-check.spec.ts` does the same with objects left by an interrupted check, which are deleted too. With the grant revoked and the class `no-such-class`, one run failed and named both: "Zillsh: 2 things to put right, then check again". An image that can't be pulled is named once.
+3. `server-bootstrap.spec.ts` passed (5 of 5) on the test server, as did `server-create.spec.ts`.
+4. The job's payload is `{serverId, runId}`. The spec looks for the kubeconfig's token and the test role's password in the run and the server's row: neither is there. The API's output and the run's log of the real run had no password, token or key either.
+
+### Choices
+
+- **The check reuses a bootstrap's words** where the dashboard and the alerts know them: the status `bootstrapping`, the activity kinds `server.bootstrap_*` and the alert `bootstrap_failed`. Their messages say "Check of cluster K8s failed". Its run is `cluster_check`.
+- **Warnings, not failures:** both storage pods on one node, a file lock that waits over 2 seconds or fails, an Ingress without an address after 60 seconds, a namespace without its `restricted` label.
+- **For M33,** `servers.facts` has `lock` (`ok`, `slow` or `failed`) and `lock_wait_max_ms`. The API doesn't return them.
+- **Keepalives** are read from the `Cluster`'s spec and must notice a dead node within 120 seconds.
+- **Creating an instance in a cluster is a 409** until T-133, so nothing half works.
+- **`apps/web`** got type-only changes, for a host, user and key that may be null: `command-menu`, `connect-server`, `edit-server-dialog`, `server-view`, and `kind` in two tests' data.
+
+### For T-133
+
+- `ClusterClient.connect()` once per run; it has create, get, list, delete, pods, logs, events and `may`. No patch, exec or log following yet: add them there.
+- `pods.ts` has `restrictedPod` (a pod within the `restricted` standard), `runJob` and the label `MANAGED`. The checks' own objects also have the label `zillsh/check`, and a check deletes everything with it, so never put it on an instance's.
+- Replace the 409 in `instances.service.ts`'s create.
+- The engine runs one job at a time per server. In a cluster that should be per instance.
+- An error of the client library holds the whole answer, headers included. `clusterError()` keeps only Kubernetes's message.
+- `rights.ts` must equal the chart's Role: `rights.spec.ts` compares them.
+
+### For T-134
+
+- `GET`/`POST /this-cluster` answer as `this-server` does. `POST /servers/:id/bootstrap` is "Check again".
+- A cluster has `kind: "cluster"`; `host`, `port`, `user`, `publicKey` and `hostKeyFingerprint` are null, so its page must not show `null@null:null`, as it does now, nor an edit of anything but the name.
+- `facts` has `kubernetesVersion`, `cloudnativepgVersion` and `postgresVersion`. `bootstrapping` reads as "checking".
+- `run-failure` reads its log as a playbook's. The last line names every failure.
+
+### Not checked
+
+- Storage pods on two nodes, NFS or another real shared class, a slow lock in earnest.
+- The API in a pod with its own token: here it always had a kubeconfig.
+- Kubernetes other than k3s 1.37.4, CloudNativePG other than 1.31.0, and an Ingress controller other than Traefik.
+- The specs that deploy Odoo over SSH, and the browser tests: no playbook changed, and the dashboard only in its types.
+
+### For the owner
+
+- `docs/kubernetes.md` could say how to add the cluster once the dashboard can (T-134): Servers, then "This cluster", and that the run names what is missing.
