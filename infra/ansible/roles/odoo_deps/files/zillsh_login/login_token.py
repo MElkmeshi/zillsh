@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import re
+import time
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -29,6 +30,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 # between Zillsh and the server, each way.
 LIFETIME = 60
 SKEW = 30
+# Seconds a request tries for the nonce file's lock before its link is refused.
+LOCK_WAIT = 10
 # Far longer than any link Zillsh makes (about 300 characters).
 MAX_TOKEN = 2048
 
@@ -125,16 +128,27 @@ def use_nonce(path, nonce, expires, now):
     while the file is read, checked and written, so this holds across Odoo's
     worker processes, and across threads too, since each call opens the file
     anew (unlike fcntl's record locks, which a process shares). An entry is
-    kept until its link can no longer be accepted, expires plus SKEW, then
-    pruned. A file that can't be read or written refuses the link."""
+    kept until its link can no longer be accepted, expires plus SKEW, and
+    LOCK_WAIT more, for a request that checked its link and then waited here;
+    then pruned. The lock is tried again and again rather than waited for: over
+    NFS a waiting flock() can take 30 seconds after the lock is free (T-128).
+    A file that can't be locked, read or written refuses the link."""
     try:
         descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
         with open(descriptor, "r+", encoding="utf-8", errors="replace") as file:
-            fcntl.flock(file, fcntl.LOCK_EX)
+            deadline = time.monotonic() + LOCK_WAIT
+            while True:
+                try:
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise Refused("the nonce file stayed locked", UNAVAILABLE) from None
+                    time.sleep(0.05)
             kept = {}
             for line in file.read().splitlines():
                 entry = NONCE_ENTRY.fullmatch(line)
-                if entry and int(entry.group(1)) >= now:
+                if entry and int(entry.group(1)) >= now - LOCK_WAIT:
                     kept[entry.group(2)] = int(entry.group(1))
             if nonce in kept:
                 raise Refused("link already used", USED)
