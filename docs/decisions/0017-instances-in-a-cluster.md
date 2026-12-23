@@ -56,7 +56,7 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, op
 | Ingress | One, sending its domains to its Nginx |
 
 12. **One runtime image,** `herawais/zillsh-odoo`, built with each release for both processors: the system libraries, the Python versions, wkhtmltopdf, rclone, Postgres 18's tools, Nginx, `zillsh_login`, and a compiler, which some Python packages need to build (T-128). Instances' pods and Jobs all use it. It holds no Odoo source.
-13. **A release is one compressed archive** with Odoo's source, the repositories at their commits and the Python packages, packed with zstd, without `.git` and tests, with Python's bytecode: 141 MB without translations, about 210 MB with them, which are kept so that adding a language needs no new build (T-128). The last two releases are kept. Pods run only on nodes with the processor type it was built on.
+13. **A release is one compressed archive** with Odoo's source, the repositories at their commits and the Python packages, packed with zstd, without `.git` and browser tests, with Python's bytecode: about 220 MB for 17.0 (T-130). Translations are kept, so that adding a language needs no new build, and so are Python tests, since some modules of Odoo's don't install without them (T-130). The last two releases are kept. Pods run only on nodes with the processor type it was built on.
 14. **Deploy keys** are given only to the build Job's step that fetches code, never to one that installs packages or to Odoo's pods.
 
 ### Runs

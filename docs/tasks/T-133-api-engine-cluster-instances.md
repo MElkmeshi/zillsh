@@ -24,6 +24,8 @@ Create, update, change settings, restart, stop, start and remove an instance in 
 3. **Its parts** as point 11 has them: volume, database, role and password, Odoo, two Nginx pods, Ingress, network policies. Named after its id, labelled with it and the run. All pods pass the `restricted` standard and get no token. Nginx addresses pods themselves, gives up after 2 seconds and tries another. One Odoo pod, with the 30-second toleration.
 4. **Runs** as points 14, 16, 17 and 19 have them:
    - The build runs while Odoo runs; a failed build changes nothing. Then Odoo stops, modules are upgraded in a Job, and the new release starts. The last two releases are kept.
+   - Odoo's own commit is recorded at the first build and kept by later ones (`odoo_commit` in `fetch.json`), as a server keeps its source: an update of the repositories never changes Odoo. So is `known_hosts`.
+   - A change of the Python requirements is a new release with the same commits. A create that failed drops its database and starts with a new one. `addons_path` is not in `odoo.conf`: the release brings it.
    - Deploy keys are in a Secret that only the fetch step mounts, deleted when the run ends, however it ends.
    - Settings, restart, stop and start do what they do on a server. A settings change that Odoo doesn't start with is undone, as there.
    - Job output is streamed to the run's log, with step headers the dashboard already reads, and secrets hidden.

@@ -22,6 +22,8 @@ What the operator turns on, and a cluster in the development stack on which the 
 4. **The guide**, a section of `docs/kubernetes.md`: what to install first, the namespace with the `restricted` label, the Postgres `Cluster` manifest with its keepalives and the grant on the database `postgres`, the storage and what depends on it, that Zillsh can read every Secret in that namespace, and that network policies need a network that enforces them. It says "preview".
 5. **A `cluster` service** in `compose.dev.yml`, never started by a plain `up`: `dc up -d --wait cluster` gives one k3s node with CloudNativePG, the guide's Postgres manifest with one pod, a class for shared volumes (one node, so a folder is enough), an Ingress controller, the runtime image built from the checkout, and the chart's own Role with a kubeconfig for that ServiceAccount, mounted in `dev` and `api`. So the engine is always tested with the rights the chart gives. The six variables are set in `dev`, `api` and `e2e` when it runs, or harmless when it doesn't. AGENTS.md's tables describe it.
 
+   - User 1000 must be able to write to a volume's top folder (`docs/architecture/runtime-image.md`), so the guide says how for NFS, where `fsGroup` does nothing.
+
 ## Rules
 
 - Never the host's kubeconfig, never a real cluster. `chart-test.sh` keeps working beside it.
