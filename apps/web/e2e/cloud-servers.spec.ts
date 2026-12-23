@@ -48,7 +48,7 @@ test("a server created at Hetzner: connected, created, Ready, then deleted with 
   await test.step("Add server offers both; Create on Hetzner takes a name, a region and a size", async () => {
     await fillCreateServer(page, team, { provider: "Hetzner", name, region: "fsn1", size: "cpx22" });
     const where = page.getByRole("radiogroup", { name: "Where" });
-    await expect(where.getByRole("radio")).toHaveCount(3);
+    await expect(where.getByRole("radio")).toHaveCount(4); // both, This cluster (e2e/cluster.spec.ts) and a server I have
     await expect(where.getByRole("radio", { name: /^Create on DigitalOcean/ })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Host" })).toHaveCount(0);
     await page.getByRole("button", { name: "Create server" }).click();

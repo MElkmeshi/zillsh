@@ -18,7 +18,7 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore:
-        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|integrations|instance-tools|login-as|overview|layout|about|screenshots|command-menu|cloud-servers)\.spec\.ts/,
+        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|integrations|instance-tools|login-as|overview|layout|about|screenshots|command-menu|cloud-servers|cluster)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -153,6 +153,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["login-as"],
     },
+    // After "cloud": in a team of its own, adds the cluster Zillsh runs in, creates an instance
+    // there, opens, stops, starts and removes it, then removes the cluster (e2e/cluster.spec.ts).
+    // It runs on the cluster service, never on the test server, and skips without it.
+    {
+      name: "cluster",
+      testMatch: /cluster\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["cloud"],
+    },
     // Last of all: walks every page, on the servers, instance, its history, backups,
     // settings versions, domains and activity the projects before it leave; and reads
     // the team's Overview, its dashboard, on the same (e2e/overview.spec.ts); and the About
@@ -161,7 +170,7 @@ export default defineConfig({
       name: "layout",
       testMatch: /(layout|overview|about)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["cloud"],
+      dependencies: ["cluster"],
     },
     // Screenshots of every page for a design review, only when ZILL_E2E_SCREENSHOTS names
     // their folder (e2e/screenshots.spec.ts). After "layout", on the same data.

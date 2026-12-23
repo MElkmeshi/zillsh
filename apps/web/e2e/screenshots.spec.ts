@@ -674,7 +674,7 @@ test("Integrations with Hetzner and DigitalOcean, Add server's Create form, a cr
 
   await test.step("Add server's Where", async () => {
     await openPage(page, `${team}/servers/new`);
-    await expect(page.getByRole("radiogroup", { name: "Where" }).getByRole("radio")).toHaveCount(3);
+    await expect(page.getByRole("radiogroup", { name: "Where" }).getByRole("radio")).toHaveCount(4);
     await shootBoth(page, "cloud-add-server-where", 1440);
   });
 
