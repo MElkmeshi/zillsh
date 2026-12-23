@@ -56,6 +56,7 @@ const shop: components["schemas"]["InstanceDto"] = {
 const web1: components["schemas"]["ServerSummaryDto"] = {
   id: "s1",
   name: "web-1",
+  kind: "ssh",
   host: "10.0.0.5",
   port: 22,
   user: "ubuntu",

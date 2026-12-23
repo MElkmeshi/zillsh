@@ -18,6 +18,7 @@ const summary = { id: "r1", playbook: "server_bootstrap", createdAt: "", started
 const server = {
   id: "s1",
   name: "web-1",
+  kind: "ssh" as const,
   host: "testserver",
   port: 22,
   user: "ubuntu",

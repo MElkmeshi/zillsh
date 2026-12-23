@@ -84,9 +84,9 @@ function EditServerForm({
   const id = useId();
   const [values, setValues] = useState({
     name: server.name,
-    host: server.host,
+    host: server.host ?? "",
     port: String(server.port),
-    user: server.user,
+    user: server.user ?? "",
   });
   const [errors, setErrors] = useState<ReturnType<typeof fieldErrors<FieldName>>>();
   const [pending, startTransition] = useTransition();

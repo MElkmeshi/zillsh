@@ -3242,7 +3242,7 @@
             }
           },
           "400": {
-            "description": "A field breaks the rules of adding a server, or \"This server\" was given anything but a name"
+            "description": "A field breaks the rules of adding a server, or \"This server\" or a cluster was given anything but a name"
           },
           "403": {
             "description": ""
@@ -3370,6 +3370,9 @@
           "404": {
             "description": "Not in your team"
           },
+          "409": {
+            "description": "It is a cluster: it has no host key"
+          },
           "422": {
             "description": "The server could not be reached; the message says why"
           }
@@ -3418,7 +3421,7 @@
         },
         "responses": {
           "202": {
-            "description": "The queued run. For a server Zillsh created at a provider whose creation has not succeeded yet, retries the creation instead: a server_create run, from where the last one stopped (the server is `creating` again)",
+            "description": "The queued run. For a server Zillsh created at a provider whose creation has not succeeded yet, retries the creation instead: a server_create run, from where the last one stopped (the server is `creating` again). For a cluster, checks it again: a cluster_check run",
             "content": {
               "application/json": {
                 "schema": {
@@ -3680,6 +3683,98 @@
           },
           "409": {
             "description": "A team manages this server already, or Zillsh runs on Kubernetes, where there is none"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      }
+    },
+    "/teams/{teamId}/this-cluster": {
+      "get": {
+        "operationId": "ThisClusterController_status",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThisClusterDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      },
+      "post": {
+        "operationId": "ThisClusterController_add",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewThisServerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new server, of kind `cluster`, with its check (a cluster_check run) queued as latestRun",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team, or Zillsh isn't set up to run Odoo in a cluster"
+          },
+          "409": {
+            "description": "A team uses this cluster already"
           }
         },
         "security": [
@@ -8542,14 +8637,25 @@
           "name": {
             "type": "string"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ssh",
+              "cluster"
+            ],
+            "description": "`ssh`: a machine Zillsh reaches over SSH. `cluster`: the Kubernetes cluster Zillsh runs in (POST /teams/{teamId}/this-cluster), with no host, port, user or key: all null"
+          },
           "host": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "port": {
-            "type": "number"
+            "type": "number",
+            "nullable": true
           },
           "user": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "status": {
             "type": "string",
@@ -8561,7 +8667,7 @@
               "unreachable",
               "failed"
             ],
-            "description": "`creating`: Zillsh is creating its machine at its provider, before its bootstrap"
+            "description": "`creating`: Zillsh is creating its machine at its provider, before its bootstrap. `bootstrapping`, for a cluster: its check is queued or running"
           },
           "provider": {
             "type": "string",
@@ -8596,6 +8702,7 @@
         "required": [
           "id",
           "name",
+          "kind",
           "host",
           "port",
           "user",
@@ -8670,6 +8777,16 @@
           "wkhtmltopdfVersion": {
             "type": "string",
             "example": "0.12.6.1"
+          },
+          "kubernetesVersion": {
+            "type": "string",
+            "example": "1.37.4",
+            "description": "A cluster only"
+          },
+          "cloudnativepgVersion": {
+            "type": "string",
+            "example": "1.31.0",
+            "description": "A cluster only"
           }
         }
       },
@@ -8727,14 +8844,25 @@
           "name": {
             "type": "string"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ssh",
+              "cluster"
+            ],
+            "description": "`ssh`: a machine Zillsh reaches over SSH. `cluster`: the Kubernetes cluster Zillsh runs in (POST /teams/{teamId}/this-cluster), with no host, port, user or key: all null"
+          },
           "host": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "port": {
-            "type": "number"
+            "type": "number",
+            "nullable": true
           },
           "user": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "status": {
             "type": "string",
@@ -8746,7 +8874,7 @@
               "unreachable",
               "failed"
             ],
-            "description": "`creating`: Zillsh is creating its machine at its provider, before its bootstrap"
+            "description": "`creating`: Zillsh is creating its machine at its provider, before its bootstrap. `bootstrapping`, for a cluster: its check is queued or running"
           },
           "provider": {
             "type": "string",
@@ -8779,7 +8907,8 @@
           },
           "publicKey": {
             "type": "string",
-            "description": "Zillsh's public key for this server: one authorized_keys line"
+            "nullable": true,
+            "description": "Zillsh's public key for this server: one authorized_keys line. Null for a cluster"
           },
           "thisServer": {
             "type": "boolean",
@@ -8812,6 +8941,7 @@
         "required": [
           "id",
           "name",
+          "kind",
           "host",
           "port",
           "user",
@@ -9034,6 +9164,22 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "ThisClusterDto": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "True when Zillsh is set up to run Odoo in the cluster it runs in (the chart's instances.enabled) and this team hasn't added it yet"
+          },
+          "taken": {
+            "type": "boolean",
+            "description": "Present, and true, when another team has added it already"
+          }
+        },
+        "required": [
+          "available"
         ]
       },
       "LastBackupDto": {

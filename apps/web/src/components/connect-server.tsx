@@ -18,7 +18,7 @@ export function InstallKey({ server }: { server: Server }) {
   const command = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${server.publicKey}' >> ~/.ssh/authorized_keys`;
   return (
     <div className="flex flex-col gap-4">
-      <CopyField label="Zillsh's public key" value={server.publicKey} />
+      <CopyField label="Zillsh's public key" value={server.publicKey ?? ""} />
       <CopyField label="Command that installs it" value={command} />
       <p className="text-xs text-muted-foreground">
         Run the command on {server.host} as {server.user}. Zillsh made this key for this server
