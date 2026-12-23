@@ -244,11 +244,15 @@ export class InstanceUpdate {
       'instance_deploy',
       async (log) => {
         // The zones now (decision 0012, M21); the token only in vars.json.
-        const proof = await this.challenges.forRun(
-          team,
-          domainNames(instance.hostname, domains),
-          log,
-        );
+        // In the cluster, certificates aren't certbot's (decision 0017, point 20).
+        const proof: RunChallenges =
+          server.kind === 'cluster'
+            ? { challenges: {}, token: null }
+            : await this.challenges.forRun(
+                team,
+                domainNames(instance.hostname, domains),
+                log,
+              );
         challenges = proof.challenges;
         return {
           zill_instance_id: instance.id,

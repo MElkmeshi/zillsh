@@ -4,6 +4,7 @@ import {
   KubeConfig,
   type KubernetesObject,
   KubernetesObjectApi,
+  PatchStrategy,
   type RequestContext,
   type V1Pod,
   type V1ResourceAttributes,
@@ -184,13 +185,71 @@ export class ClusterConnection {
     return this.list<V1Pod>('v1', 'Pod', labels);
   }
 
-  /** What the container printed, its last `lines` lines. */
-  logs(pod: string, lines = 100): Promise<string> {
+  /**
+   * Makes the object, or brings the one of that name to it. Not for Jobs,
+   * which are made once and never changed: Zillsh has no right to patch them.
+   */
+  apply<T extends KubernetesObject>(object: T): Promise<T> {
+    return this.call(
+      () =>
+        this.objects.patch<T>(
+          {
+            ...object,
+            metadata: Object.assign({}, object.metadata, {
+              namespace: this.config.namespace,
+            }),
+          },
+          undefined,
+          undefined,
+          'zillsh',
+          true,
+          PatchStrategy.ServerSideApply,
+        ),
+      object,
+    );
+  }
+
+  /** How many pods a Deployment has. */
+  async scale(deployment: string, replicas: number): Promise<void> {
+    const ref = { apiVersion: 'apps/v1', kind: 'Deployment', name: deployment };
+    await this.call(
+      () =>
+        this.objects.patch(
+          { ...this.header(ref), spec: { replicas } } as KubernetesObject,
+          undefined,
+          undefined,
+          'zillsh',
+          undefined,
+          PatchStrategy.MergePatch,
+        ),
+      ref,
+    );
+  }
+
+  /**
+   * What a container printed. `lines`: its last ones. `sinceSeconds`: only
+   * what is that new. `timestamps`: each line starts with its time.
+   * `previous`: of the container before its last restart.
+   */
+  logs(
+    pod: string,
+    {
+      lines,
+      ...options
+    }: {
+      container?: string;
+      lines?: number;
+      sinceSeconds?: number;
+      timestamps?: boolean;
+      previous?: boolean;
+    } = {},
+  ): Promise<string> {
     return this.call(() =>
       this.core.readNamespacedPodLog({
         name: pod,
         namespace: this.config.namespace,
         tailLines: lines,
+        ...options,
       }),
     ).then((text) => text ?? '');
   }

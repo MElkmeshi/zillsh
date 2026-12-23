@@ -437,6 +437,7 @@ export class BackupSchedule implements OnModuleInit {
       await this.dataSource.query(
         `SELECT i.id AS instance_id, i.team_id
          FROM instances i
+         JOIN servers v ON v.id = i.server_id AND v.kind = 'ssh'
          JOIN backup_storages s ON s.team_id = i.team_id
            AND (s.id = i.backup_storage_id OR (i.backup_storage_id IS NULL AND s.is_default))
          WHERE i.production AND i.status IN ('running', 'stopped') AND s.status = 'ready'

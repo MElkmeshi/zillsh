@@ -3,6 +3,12 @@ import { DataSource } from 'typeorm';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import type { Server } from '../../modules/servers/entities.js';
 import { AnsibleRunner } from '../ansible/ansible-runner.js';
+import {
+  ClusterInstances,
+  ClusterUnreachable,
+} from '../cluster/cluster-instances.js';
+import { ClusterError } from '../cluster/cluster-client.js';
+import { CheckFailed } from '../cluster/pods.js';
 import { serverTarget } from '../ssh/server-target.js';
 import { RunLog } from './run-log.js';
 import { StepSignal } from './step-signal.js';
@@ -29,6 +35,7 @@ export class PlaybookRuns {
     private readonly dataSource: DataSource,
     private readonly runner: AnsibleRunner,
     private readonly secrets: SecretBox,
+    private readonly clusters: ClusterInstances,
   ) {}
 
   /**
@@ -51,7 +58,8 @@ export class PlaybookRuns {
    * the log and reported as a failure. `prepare` may add lines to the log
    * first and returns the playbook's variables; it runs inside the same guard.
    * `onStep` is called when the current task changes, at most every 3 s, once
-   * the log holding its header is stored.
+   * the log holding its header is stored. For an instance in a cluster, the
+   * same playbook is carried out there instead, with the same outcome.
    */
   async execute(
     runId: string,
@@ -74,27 +82,48 @@ export class PlaybookRuns {
     let outcome: PlaybookOutcome;
     try {
       const vars = await prepare((line) => log.add(line));
-      const result = await this.runner.run({
-        target: serverTarget(server, this.secrets),
-        playbook,
-        vars,
-        onLine: (line) => {
-          log.add(line);
-          step?.line(line);
-        },
-      });
-      outcome = {
-        ok: result.ok,
-        unreachable: result.exitCode === EXIT_UNREACHABLE,
-        result: result.result,
+      const onLine = (line: string) => {
+        log.add(line);
+        step?.line(line);
       };
+      if (server.kind === 'cluster')
+        outcome = {
+          ok: true,
+          unreachable: false,
+          result: await this.clusters.run(runId, playbook, vars, onLine),
+        };
+      else {
+        const result = await this.runner.run({
+          target: serverTarget(server, this.secrets),
+          playbook,
+          vars,
+          onLine,
+        });
+        outcome = {
+          ok: result.ok,
+          unreachable: result.exitCode === EXIT_UNREACHABLE,
+          result: result.result,
+        };
+      }
     } catch (error) {
-      // Messages from here never contain keys: they only reach the runner.
-      this.logger.error(
-        `${playbook} for run ${runId} failed: ${(error as Error).message}`,
-      );
-      log.add(`Zillsh could not run the playbook: ${(error as Error).message}`);
-      outcome = { ok: false, unreachable: false };
+      const { message } = error as Error;
+      const unreachable = error instanceof ClusterUnreachable;
+      if (
+        unreachable ||
+        error instanceof ClusterError ||
+        error instanceof CheckFailed
+      ) {
+        // As Ansible prints a failed task: alerts and the dashboard read those.
+        const lines = message.split('\n');
+        log.add(
+          `fatal: [cluster]: FAILED! => ${JSON.stringify({ msg: lines.length > 1 ? lines : message })}`,
+        );
+      } else {
+        // Messages from here never contain keys: they only reach the runner.
+        this.logger.error(`${playbook} for run ${runId} failed: ${message}`);
+        log.add(`Zillsh could not run the playbook: ${message}`);
+      }
+      outcome = { ok: false, unreachable };
     }
     step?.close();
     await log.close();

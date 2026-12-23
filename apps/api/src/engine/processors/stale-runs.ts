@@ -1,9 +1,11 @@
 import {
   Injectable,
   Logger,
+  Optional,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { ClusterInstances } from '../cluster/cluster-instances.js';
 
 const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
 
@@ -22,7 +24,8 @@ const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
  * alone, because their jobs survive in Redis and will run. Then no update
  * whose run ended keeps a creation's admin password, no settings version
  * whose run ended stays pending, and no server folder storage whose run
- * ended stays setting up or removing (T-093).
+ * ended stays setting up or removing (T-093). What a run of an instance in
+ * the cluster left there is then deleted, in the background (T-133).
  */
 // ponytail: assumes one engine process. With several, a starting process
 // would fail runs another one is still executing; track the owner first.
@@ -30,13 +33,19 @@ const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
 export class StaleRuns implements OnApplicationBootstrap {
   private readonly logger = new Logger(StaleRuns.name);
 
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    @Optional() private readonly clusters?: ClusterInstances,
+  ) {}
 
-  onApplicationBootstrap(): Promise<void> {
-    return this.sweep();
+  async onApplicationBootstrap(): Promise<void> {
+    const interrupted = await this.sweep();
+    if (interrupted.length) void this.clusters?.recover(interrupted);
   }
 
-  async sweep(): Promise<void> {
+  /** The runs it found interrupted. */
+  async sweep(): Promise<string[]> {
+    let interrupted: string[] = [];
     await this.dataSource.transaction(async (manager) => {
       const [rows]: [
         { id: string; server_id: string; playbook: string }[],
@@ -46,6 +55,7 @@ export class StaleRuns implements OnApplicationBootstrap {
            WHERE status = 'running' RETURNING id, server_id, playbook`,
         [INTERRUPTED],
       );
+      interrupted = rows.map((row) => row.id);
       if (rows.length) {
         await manager.query(
           `UPDATE servers SET status = 'failed' WHERE id = ANY($1)`,
@@ -98,5 +108,6 @@ export class StaleRuns implements OnApplicationBootstrap {
            AND r.status IN ('success', 'failed')`,
       );
     });
+    return interrupted;
   }
 }

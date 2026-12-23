@@ -18,6 +18,7 @@ import {
 } from '../../modules/instances/entities.js';
 import { Run, Server } from '../../modules/servers/entities.js';
 import { EngineModule } from '../engine.module.js';
+import { ClusterInstances } from '../cluster/cluster-instances.js';
 import { MetricsCollector } from '../metrics/metrics-collector.js';
 import { SizesCollector } from '../metrics/sizes-collector.js';
 import { EngineProcessor } from './engine.processor.js';
@@ -67,6 +68,7 @@ import { StaleRuns } from './stale-runs.js';
   providers: [
     EngineProcessor,
     PlaybookRuns,
+    ClusterInstances,
     ServerBootstrap,
     ServerCreate,
     ClusterCheck,
@@ -90,6 +92,7 @@ import { StaleRuns } from './stale-runs.js';
     SizesCollector,
   ],
   exports: [
+    ClusterInstances,
     ServerBootstrap,
     ServerCreate,
     ClusterCheck,

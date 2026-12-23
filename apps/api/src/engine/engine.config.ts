@@ -16,6 +16,8 @@ export interface EngineConfig {
   odooSourceUrl?: string;
   /** A base URL in place of https://github.com for release files: zill_release_mirror. */
   releaseMirror?: string;
+  /** A package index in place of PyPI, for the builds of instances in a cluster. */
+  packageIndexUrl?: string;
 }
 
 // What the playbooks accept for the two mirrors (playbook contract): no user name or
@@ -23,6 +25,7 @@ export interface EngineConfig {
 // for the release mirror no final slash, which the engine drops.
 const ODOO_SOURCE_URL = /^(https?|git):\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/;
 const RELEASE_MIRROR = /^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*[^\s?#@/])?$/;
+const PACKAGE_INDEX = /^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/;
 
 /**
  * Whether this process runs job processors and the startup sweep. Off in
@@ -83,6 +86,12 @@ export function loadEngineConfig(
       'ZILL_RELEASE_MIRROR must be an https:// or http:// URL without a user name, password, query or fragment',
     );
 
+  const packageIndexUrl = env.ZILL_PACKAGE_INDEX_URL || undefined;
+  if (packageIndexUrl && !isUrl(packageIndexUrl, PACKAGE_INDEX))
+    errors.push(
+      'ZILL_PACKAGE_INDEX_URL must be an https:// or http:// URL without a user name, password, query or fragment',
+    );
+
   if (errors.length || !redis)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
   return {
@@ -91,6 +100,7 @@ export function loadEngineConfig(
     playbookTimeoutMs: timeout * 1000,
     odooSourceUrl,
     releaseMirror,
+    packageIndexUrl,
   };
 }
 

@@ -41,6 +41,10 @@ import {
 } from '../jobs.js';
 import { ActivityService } from '../../modules/activity/activity.service.js';
 import { NotificationDelivery } from '../../modules/monitoring/delivery.js';
+import {
+  ClusterInstances,
+  INSTANCE_OF_RUN,
+} from '../cluster/cluster-instances.js';
 import { MetricsCollector } from '../metrics/metrics-collector.js';
 import { SizesCollector } from '../metrics/sizes-collector.js';
 import {
@@ -66,8 +70,8 @@ const RETRY_BUSY_MS = 5_000;
 export class EngineProcessor extends WorkerHost {
   private readonly logger = new Logger(EngineProcessor.name);
   // ponytail: in this process's memory. Zillsh runs one engine process; with
-  // several, take a Postgres advisory lock per server instead.
-  private readonly busyServers = new Set<string>();
+  // several, take a Postgres advisory lock per server or instance instead.
+  private readonly busy = new Set<string>();
 
   constructor(
     private readonly dataSource: DataSource,
@@ -88,6 +92,7 @@ export class EngineProcessor extends WorkerHost {
     private readonly serverCreate: ServerCreate,
     private readonly backupExport: BackupExport,
     private readonly clusterCheck: ClusterCheck,
+    private readonly clusters: ClusterInstances,
   ) {
     super();
   }
@@ -96,27 +101,26 @@ export class EngineProcessor extends WorkerHost {
     const runId = (job.data as { runId?: string }).runId;
     // Jobs without a run (metrics, notifications) touch no server's playbooks.
     if (!runId) return this.dispatch(job);
-    const [run] = runId
-      ? ((await this.dataSource.query(
-          'SELECT server_id FROM runs WHERE id = $1',
-          [runId],
-        )) as {
-          server_id: string;
-        }[])
-      : [];
+    // One run at a time per server, or in the cluster per instance (decision
+    // 0017, point 16): a busy one's job waits and retries, without failing
+    // and without holding up others.
+    const [run] = (await this.dataSource.query(
+      `SELECT CASE WHEN s.kind = 'cluster' THEN ${INSTANCE_OF_RUN} END AS instance_id,
+              r.server_id
+       FROM runs r JOIN servers s ON s.id = r.server_id WHERE r.id = $1`,
+      [runId],
+    )) as { instance_id: string | null; server_id: string }[];
     if (!run) return; // its run is gone: nothing to do
-
-    // One run at a time per server: a busy server's job waits and retries,
-    // without failing and without holding up other servers.
-    if (this.busyServers.has(run.server_id)) {
+    const key = run.instance_id ?? run.server_id;
+    if (this.busy.has(key) || this.clusters.recovering.has(key)) {
       await job.moveToDelayed(Date.now() + RETRY_BUSY_MS, token);
       throw new DelayedError();
     }
-    this.busyServers.add(run.server_id);
+    this.busy.add(key);
     try {
       await this.dispatch(job);
     } finally {
-      this.busyServers.delete(run.server_id);
+      this.busy.delete(key);
     }
   }
 
