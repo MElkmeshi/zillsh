@@ -9357,6 +9357,12 @@
             "format": "uuid",
             "description": "One of the team’s ready servers; never changes"
           },
+          "volumeGb": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Only for an instance in the cluster (400 with a server): the size of its volume, in GB, 10 when left out, for its filestore, sessions and last two releases (about 0.3 GB each). Never changes"
+          },
           "odooVersion": {
             "type": "string",
             "enum": [
@@ -9404,6 +9410,50 @@
         "required": [
           "name",
           "serverId"
+        ]
+      },
+      "InstanceSupportsDto": {
+        "type": "object",
+        "properties": {
+          "backups": {
+            "type": "boolean",
+            "description": "Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal"
+          },
+          "copies": {
+            "type": "boolean",
+            "description": "Copy another instance into it"
+          },
+          "domains": {
+            "type": "boolean",
+            "description": "More domains than its main one, another main one, and HTTPS certificates"
+          },
+          "logs": {
+            "type": "boolean"
+          },
+          "shell": {
+            "type": "boolean"
+          },
+          "metrics": {
+            "type": "boolean",
+            "description": "CPU and memory"
+          },
+          "sizes": {
+            "type": "boolean",
+            "description": "The daily sizes of its database and filestore"
+          },
+          "loginLinks": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "backups",
+          "copies",
+          "domains",
+          "logs",
+          "shell",
+          "metrics",
+          "sizes",
+          "loginLinks"
         ]
       },
       "LoginLinksStateDto": {
@@ -9734,6 +9784,19 @@
             "format": "date-time",
             "type": "string"
           },
+          "supports": {
+            "description": "What works for this instance. What is false answers 409: in the cluster, more will come with later releases",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstanceSupportsDto"
+              }
+            ]
+          },
+          "volumeGb": {
+            "type": "number",
+            "nullable": true,
+            "description": "The size of its volume in the cluster, in GB; null on a server, whose disk it shares"
+          },
           "language": {
             "type": "string",
             "example": "en_US"
@@ -9815,6 +9878,8 @@
           "lastBackup",
           "firstRepository",
           "createdAt",
+          "supports",
+          "volumeGb",
           "language",
           "country",
           "demo",
@@ -10031,7 +10096,7 @@
           "host": {
             "type": "string",
             "example": "local socket",
-            "description": "Postgres answers on the local socket only"
+            "description": "Postgres answers on the local socket only; in the cluster, the Service of the instances' Postgres"
           },
           "port": {
             "type": "number",
@@ -10040,7 +10105,7 @@
           "connectCommand": {
             "type": "string",
             "example": "sudo -u zill_k3x9m2pa psql zill_k3x9m2pa",
-            "description": "Connects to it over SSH as the management user; in the web shell, `psql` alone does"
+            "description": "Connects to it over SSH as the management user; in the web shell, `psql` alone does. In the cluster, a kubectl command for its operator"
           },
           "sizes": {
             "description": "The daily readings of the last 30 days, today included, oldest first. The last one is the size now. Empty until the first reading",

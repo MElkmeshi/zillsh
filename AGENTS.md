@@ -193,6 +193,7 @@ The platform area owns everything at the root that no app owns: `package.json`, 
 | [docs/architecture/overview.md](docs/architecture/overview.md) | Components, flows, security rules |
 | [docs/architecture/domain-model.md](docs/architecture/domain-model.md) | Terms and entities |
 | [docs/architecture/server-layout.md](docs/architecture/server-layout.md) | What a managed server looks like |
+| [docs/architecture/cluster-layout.md](docs/architecture/cluster-layout.md) | What an instance looks like in a cluster |
 | [docs/architecture/playbook-contract.md](docs/architecture/playbook-contract.md) | How the engine calls playbooks |
 | [docs/architecture/runtime-image.md](docs/architecture/runtime-image.md) | What an instance's pods run in a cluster |
 | [docs/kubernetes.md](docs/kubernetes.md) | Installing Zillsh on Kubernetes |
