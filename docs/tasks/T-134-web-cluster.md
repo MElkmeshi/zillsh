@@ -18,6 +18,8 @@ The dashboard's part of M31 ([decision 0017](../decisions/0017-instances-in-a-cl
 2. **New instance** lists the cluster among the servers and, when picked, asks for the volume's size.
 3. **An instance's page** shows only what the API says the instance supports. Tabs that come later (backups, logs, shell) are absent, not broken.
 4. `chart-test.sh` gains one check: installed with `instances.enabled`, Zillsh adds the cluster. The guide's preview section matches what is there.
+5. The guide says how to add the cluster: Add server, then "This cluster", and that its check names what is missing.
+6. A cluster's row says "checking" where a server's says bootstrapping, and never shows its missing address, user or key.
 
 ## Acceptance criteria
 
