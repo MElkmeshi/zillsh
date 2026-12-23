@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
+import { loadConfig } from '../../config/config.js';
 import { contains, type Page, paging } from '../../common/pagination.js';
 import { type KeyPair, SshTools } from '../../engine/ssh/ssh-tools.js';
 import { ActivityService } from '../activity/activity.service.js';
@@ -22,6 +23,11 @@ import { newBackupKey, notReady, storageOf } from '../backups/stores.js';
 import { loginRefusal, odooDown } from '../login-links/rules.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run, Server } from '../servers/entities.js';
+import {
+  refuseCluster,
+  refuseClusterInstance,
+  supportsOf,
+} from '../servers/not-a-cluster.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
 import type {
@@ -64,6 +70,8 @@ import {
 
 const FIRST_PORT = 8100;
 const LAST_PORT = 8998;
+/** The size of a cluster instance's volume, when none is asked for. */
+const DEFAULT_VOLUME_GB = 10;
 /** The Database tab's chart: today and the 29 days before. */
 const SIZES_SHOWN_DAYS = 30;
 
@@ -128,6 +136,7 @@ export class InstancesService {
       instance,
       await odooDown(this.dataSource.manager, instance),
     );
+    const supports = supportsOf(instance.server.kind);
     return {
       ...card,
       language: instance.language,
@@ -137,11 +146,19 @@ export class InstancesService {
       database: `zill_${instance.id}`,
       backupStorageId: instance.backupStorageId,
       managedConf: instance.managedConf,
-      loginLinks: {
-        available: refusal === null,
-        code: refusal?.code ?? null,
-        reason: refusal?.message ?? null,
-      },
+      volumeGb: instance.volumeGb,
+      supports,
+      loginLinks: supports.loginLinks
+        ? {
+            available: refusal === null,
+            code: refusal?.code ?? null,
+            reason: refusal?.message ?? null,
+          }
+        : {
+            available: false,
+            code: null,
+            reason: `Login links need a server Zillsh reaches over SSH, and ${instance.server.name} is a cluster`,
+          },
       ...(await this.updates.latest(instance)),
     };
   }
@@ -151,7 +168,8 @@ export class InstancesService {
    * creates its database. The admin password is shown in the answer only.
    * With a backup (decision 0015), the update restores it instead, and the
    * instance gets the backup's Odoo version, repositories at its commits and
-   * settings; no admin password is made.
+   * settings; no admin password is made. In the cluster it has no ports, but a
+   * volume of the size asked for (T-133).
    */
   async create(
     teamId: string,
@@ -180,14 +198,17 @@ export class InstancesService {
         });
         if (!server)
           throw new NotFoundException('Server not found in this team');
-        // Until T-133 builds instances in it.
-        if (server.kind === 'cluster')
-          throw new ConflictException(
-            `${server.name} is a cluster: Zillsh can't create instances in it yet. Choose a server`,
+        const inCluster = server.kind === 'cluster';
+        if (from) refuseCluster(server, 'New instances from a backup');
+        if (!inCluster && input.volumeGb !== undefined)
+          throw new BadRequestException(
+            `volumeGb is for an instance in a cluster, and ${server.name} is a server: leave it out`,
           );
         if (server.status !== 'ready')
           throw new ConflictException(
-            `Server ${server.name} is not ready: bootstrap it first`,
+            inCluster
+              ? `${server.name} is not ready: check it first, on its page`
+              : `Server ${server.name} is not ready: bootstrap it first`,
           );
         const team = await manager.findOneByOrFail(Team, { id: teamId });
         if (await manager.existsBy(Instance, { teamId, name: input.name }))
@@ -197,7 +218,9 @@ export class InstancesService {
         const hostname = this.hostnameOf(input.name, domain, team);
         await this.refuseTakenHostname(manager, hostname);
 
-        const ports = await this.freePorts(manager, server.id);
+        const place = inCluster
+          ? { volumeGb: input.volumeGb ?? DEFAULT_VOLUME_GB }
+          : await this.freePorts(manager, server.id);
         let id = newId();
         while (await manager.existsBy(Instance, { id })) id = newId();
         const instance = await manager.save(
@@ -214,7 +237,7 @@ export class InstancesService {
             country: (input.country ?? '').toUpperCase(),
             demo: input.demo ?? false,
             status: 'creating',
-            ...ports,
+            ...place,
           }),
         );
         await manager.insert(Domain, {
@@ -373,6 +396,7 @@ export class InstancesService {
         input.backupStorageId !== undefined &&
         input.backupStorageId !== instance.backupStorageId
       ) {
+        await refuseClusterInstance(manager, instance, 'Backups');
         await this.pickStorage(manager, instance, input.backupStorageId);
         picked = true;
       }
@@ -478,6 +502,16 @@ export class InstancesService {
           );
         if (instance.status === 'removing')
           throw new ConflictException('This instance is already being removed');
+        if (
+          choices.keepDatabase ||
+          choices.keepFilestore ||
+          choices.finalBackup
+        )
+          await refuseClusterInstance(
+            manager,
+            instance,
+            'A final backup, and keeping the database or the filestore,',
+          );
         const storage = choices.finalBackup
           ? await storageOf(manager, instance)
           : null;
@@ -580,6 +614,9 @@ export class InstancesService {
     if (!instance) throw new NotFoundException('Instance not found');
     const name = `zill_${instance.id}`;
     const version = instance.server.facts?.postgres_version;
+    const cluster =
+      instance.server.kind === 'cluster' ? loadConfig().cluster : undefined;
+    const service = `${cluster?.postgres}-rw`;
     const sizes: {
       day: string;
       database_bytes: string;
@@ -595,9 +632,11 @@ export class InstancesService {
       name,
       role: name,
       postgresVersion: typeof version === 'string' ? version : null,
-      host: 'local socket',
+      host: cluster ? service : 'local socket',
       port: 5432,
-      connectCommand: `sudo -u ${name} psql ${name}`,
+      connectCommand: cluster
+        ? `kubectl -n ${cluster.namespace} exec -it service/${service} -- psql ${name}`
+        : `sudo -u ${name} psql ${name}`,
       sizes: sizes.map((s) => ({
         day: s.day,
         databaseBytes: Number(s.database_bytes),
