@@ -5,6 +5,7 @@ roles/odoo_deps/files/zillsh_login/login_token.py. In the dev container:
 """
 
 import base64
+import fcntl
 import json
 import logging
 import multiprocessing
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 # Nothing is written beside the module: the role copies its folder to servers.
 sys.dont_write_bytecode = True
@@ -217,10 +219,10 @@ class TestNonce(unittest.TestCase):
         )
         self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
 
-    # An entry stays while its link could still be accepted, skew included.
+    # An entry stays while its link could still be accepted, skew and the wait for the lock included.
     def test_pruned_once_expired(self):
         self.use("AAECAwQFBgcICQoLDA0ODw")
-        last = EXPIRES + login_token.SKEW
+        last = EXPIRES + login_token.SKEW + login_token.LOCK_WAIT
         with self.assertRaises(login_token.Refused):
             self.use("AAECAwQFBgcICQoLDA0ODw", now=last)
         self.use("BBECAwQFBgcICQoLDA0ODw", expires=EXPIRES + 60, now=last + 1)
@@ -247,6 +249,21 @@ class TestNonce(unittest.TestCase):
             with self.assertRaises(login_token.Refused) as refused:
                 self.use("AAECAwQFBgcICQoLDA0ODw")
             self.assertEqual(refused.exception.sentence, login_token.UNAVAILABLE)
+
+    # Another process holds the lock: the link is accepted once it is free, never without it.
+    def test_lock_held(self):
+        with open(self.path, "w") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            with mock.patch.object(login_token, "LOCK_WAIT", 0.2):
+                with self.assertRaises(login_token.Refused) as refused:
+                    self.use("AAECAwQFBgcICQoLDA0ODw")
+            self.assertEqual(refused.exception.sentence, login_token.UNAVAILABLE)
+            self.assertEqual(self.entries(), [])
+            timer = threading.Timer(0.3, fcntl.flock, (holder, fcntl.LOCK_UN))
+            timer.start()
+            self.use("AAECAwQFBgcICQoLDA0ODw")
+            timer.join()
+        self.assertEqual(len(self.entries()), 1)
 
     # As Odoo's prefork workers would: processes racing with one link let one in.
     def test_once_across_processes(self):

@@ -2,7 +2,7 @@
 id: T-129
 title: Login links retry their lock instead of waiting
 area: ansible
-status: todo
+status: done
 depends_on: [T-128]
 ---
 
@@ -26,3 +26,7 @@ On NFS, a waiting `flock` can take 30 seconds after the lock is free ([T-128](T-
 - Any test on NFS: T-128 measured this same change there, 30 of 30.
 
 ## Notes
+
+- The module's 26 tests and `ansible-lint` pass. Not run: a deploy, or NFS, where T-128 measured the same retry.
+- A record is now kept 10 seconds longer than its link lives. Otherwise a request that passed the expiry check and then waited for the lock could find its link's record pruned, and be accepted a second time.
+- Servers get the change at an instance's next update or settings change, which copy the module.
