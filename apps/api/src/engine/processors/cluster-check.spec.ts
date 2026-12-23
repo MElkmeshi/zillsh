@@ -175,7 +175,6 @@ describe.runIf(reachable)('cluster check job, on the cluster service', () => {
       { timeout: 90_000, interval: 500 },
     );
     const { run, server } = await done;
-    console.log(run.log);
 
     expect(run.status).toBe('success');
     expect(run.log).not.toContain('fatal:');
@@ -210,7 +209,6 @@ describe.runIf(reachable)('cluster check job, on the cluster service', () => {
     await psql('REVOKE CONNECT ON DATABASE postgres FROM PUBLIC');
     given = { ...config, storageClass: 'no-such-class' };
     const { run, server } = await (await check()).done;
-    console.log(run.log);
 
     expect(run.status).toBe('failed');
     expect(server.status).toBe('failed');
@@ -235,7 +233,6 @@ describe.runIf(reachable)('cluster check job, on the cluster service', () => {
     };
     moduleRef.get(ClusterCheck).timing = { ...TIMING, ingressMs: 5000 };
     const { run } = await (await check()).done;
-    console.log(run.log);
 
     expect(run.status).toBe('failed');
     expect(run.log.trim().split('\n').at(-1)).toMatch(

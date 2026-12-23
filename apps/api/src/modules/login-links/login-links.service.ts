@@ -111,11 +111,11 @@ export class LoginLinksService {
         })
       : null;
     if (!instance) throw new NotFoundException('Instance not found');
+    refuseCluster(instance.server, 'Login links');
     return instance;
   }
 
   private async read(instance: Instance): Promise<OdooUsersDto> {
-    refuseCluster(instance.server, 'Login links');
     // A server whose host key nobody confirmed yet can't be reached safely.
     if (!instance.server.hostKey)
       throw new ConflictException(
