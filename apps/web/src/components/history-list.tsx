@@ -36,12 +36,15 @@ export function HistoryList({
   rows,
   total,
   searching,
+  backups = true,
 }: {
   teamId: string;
   rows: HistoryRow[];
   /** All the items the search and filters match, on every page. */
   total: number;
   searching: boolean;
+  /** Whether the instance can be backed up where it runs: without, there are only updates to list. */
+  backups?: boolean;
 }) {
   const [query, setQuery] = useListParam("q", 300);
   const [kind, setKind] = useListParam("kind");
@@ -54,14 +57,16 @@ export function HistoryList({
         search={{ placeholder: "Search history", value: query, onChange: setQuery }}
         filters={
           <>
-            <NativeSelect aria-label="Kind" value={kind} onChange={(event) => setKind(event.target.value)}>
-              <NativeSelectOption value="">All kinds</NativeSelectOption>
-              {Object.entries(kindWords).map(([value, words]) => (
-                <NativeSelectOption key={value} value={value}>
-                  {words.many}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            {backups && (
+              <NativeSelect aria-label="Kind" value={kind} onChange={(event) => setKind(event.target.value)}>
+                <NativeSelectOption value="">All kinds</NativeSelectOption>
+                {Object.entries(kindWords).map(([value, words]) => (
+                  <NativeSelectOption key={value} value={value}>
+                    {words.many}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
             {/* One status for the three kinds: a run's words. */}
             <NativeSelect aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
               <NativeSelectOption value="">All statuses</NativeSelectOption>
@@ -122,7 +127,7 @@ export function HistoryList({
           };
         }}
         icon={HistoryIcon}
-        empty={searching ? "Nothing in the history matches the search." : "No updates, backups or restores yet."}
+        empty={searching ? "Nothing in the history matches the search." : backups ? "No updates, backups or restores yet." : "No updates yet."}
       />
       <RunLogDialog teamId={teamId} run={logOf} onClose={() => setLogOf(null)} />
     </>

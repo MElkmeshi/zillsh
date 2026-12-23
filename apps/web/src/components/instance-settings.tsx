@@ -13,7 +13,7 @@ import { finalBackupStorage } from "@/lib/storages";
 /**
  * An instance's Settings tab, in sections: General (its name, server and
  * version; where its domains are; Production), Backups (the storage it backs up
- * to), Odoo configuration (odoo.conf), Python requirements (requirements.txt,
+ * to, when it can be backed up where it runs), Odoo configuration (odoo.conf), Python requirements (requirements.txt,
  * beside the repositories' own), then the danger zone. Backups and the files'
  * sections are forms of their own.
  */
@@ -25,6 +25,7 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
   ]);
   const hasDatabase = instance.currentUpdate !== null;
   const stopped = instance.status === "stopped";
+  const { supports } = instance;
   const client = serverApi((await cookies()).toString());
   const read = async (kind: SettingsKind) => {
     const { data, response } = await client.GET("/teams/{teamId}/instances/{instanceId}/settings/{kind}", {
@@ -50,12 +51,14 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
         canSwitchProduction={canSwitchProduction(team.role)}
         stopped={stopped}
       />
-      <InstanceBackupStorage
-        teamId={teamId}
-        instance={{ id: instance.id, name: instance.name, backupStorageId: instance.backupStorageId }}
-        storages={storages.map(({ id, name, isDefault, status }) => ({ id, name, isDefault, status }))}
-        canPick={canManageStorages(team.role)}
-      />
+      {supports.backups && (
+        <InstanceBackupStorage
+          teamId={teamId}
+          instance={{ id: instance.id, name: instance.name, backupStorageId: instance.backupStorageId }}
+          storages={storages.map(({ id, name, isDefault, status }) => ({ id, name, isDefault, status }))}
+          canPick={canManageStorages(team.role)}
+        />
+      )}
       <SettingsFile
         {...file}
         kind="odoo-conf"
@@ -75,12 +78,13 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
           items={[
             {
               title: "Remove instance",
-              description:
-                "Deletes its site, repositories and updates, and its database and filestore unless kept. A final backup can go first, or its backups with it.",
+              description: supports.backups
+                ? "Deletes its site, repositories and updates, and its database and filestore unless kept. A final backup can go first, or its backups with it."
+                : "Deletes its site, repositories and updates, and its database and filestore.",
               action: (
                 <RemoveInstanceDialog
                   teamId={teamId}
-                  instance={{ id: instance.id, name: instance.name, production: instance.production }}
+                  instance={{ id: instance.id, name: instance.name, production: instance.production, supports }}
                   hasDatabase={hasDatabase}
                   backupStorage={finalBackupStorage(instance.backupStorageId, storages)}
                   trigger="Remove instance…"

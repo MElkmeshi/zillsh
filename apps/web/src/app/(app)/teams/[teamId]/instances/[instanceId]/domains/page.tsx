@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { InstanceDomains } from "@/components/instance-domains";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
+import { Supported } from "@/components/supported";
 import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
 import { getInstance, getRunFailure } from "@/lib/instance";
@@ -16,7 +17,9 @@ type Props = Pick<PageProps<"/teams/[teamId]/instances/[instanceId]/domains">, "
 export default function DomainsPage({ params }: Props) {
   return (
     <Suspense fallback={<SectionSkeleton />}>
-      <Domains params={params} />
+      <Supported params={params} feature="domains">
+        <Domains params={params} />
+      </Supported>
     </Suspense>
   );
 }

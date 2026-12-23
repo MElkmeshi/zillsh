@@ -10,6 +10,10 @@ import { api } from "@/lib/api/client";
 import { orThrow } from "@/lib/api/error-message";
 import { PROVIDER_NAMES, type Provider } from "@/lib/providers";
 
+/** What removing the cluster does, in the dialog and the danger zone. */
+export const CLUSTER_REMOVAL =
+  "The team stops using this cluster, and can add it again. Nothing in the cluster itself changes. Its instances have to be removed first.";
+
 /**
  * Asks before deleting a server, then opens the servers list. The same dialog
  * for the list's row menu, the server's "⋯" menu and its danger zone.
@@ -19,6 +23,8 @@ import { PROVIDER_NAMES, type Provider } from "@/lib/providers";
  * machine and its firewall there once the server is gone. When the provider
  * doesn't, the server is deleted all the same, and a toast that stays until
  * closed names the machine and what is left to delete in the provider's console.
+ *
+ * The cluster Zillsh runs in is removed from Zillsh alone; nothing in it changes.
  */
 export function DeleteServerDialog({
   teamId,
@@ -28,7 +34,7 @@ export function DeleteServerDialog({
   onOpenChange,
 }: {
   teamId: string;
-  server: { id: string; name: string; provider?: Provider | null; providerId?: string | null };
+  server: { id: string; name: string; kind: "ssh" | "cluster"; provider?: Provider | null; providerId?: string | null };
   trigger?: ReactNode;
   open?: boolean;
   onOpenChange?(open: boolean): void;
@@ -37,16 +43,19 @@ export function DeleteServerDialog({
   const id = useId();
   const [deleteMachine, setDeleteMachine] = useState(false);
   const provider = server.provider ? PROVIDER_NAMES[server.provider] : null;
+  const cluster = server.kind === "cluster";
 
   return (
     <ConfirmDialog
-      title={`Delete ${server.name}?`}
+      title={`${cluster ? "Remove" : "Delete"} ${server.name}?`}
       description={
-        provider
-          ? `Zillsh forgets this server and its key. Its machine keeps running at ${provider}, and is billed, unless you delete it too.`
-          : "Zillsh forgets this server and its key. Nothing on the server itself changes: remove Zillsh's key from its authorized_keys yourself."
+        cluster
+          ? CLUSTER_REMOVAL
+          : provider
+            ? `Zillsh forgets this server and its key. Its machine keeps running at ${provider}, and is billed, unless you delete it too.`
+            : "Zillsh forgets this server and its key. Nothing on the server itself changes: remove Zillsh's key from its authorized_keys yourself."
       }
-      confirmLabel={deleteMachine ? "Delete server and machine" : "Delete server"}
+      confirmLabel={cluster ? "Remove cluster" : deleteMachine ? "Delete server and machine" : "Delete server"}
       destructive
       wide={provider !== null}
       trigger={trigger}

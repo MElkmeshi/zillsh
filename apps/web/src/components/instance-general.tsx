@@ -14,20 +14,37 @@ import { cn } from "@/lib/utils";
 
 type Instance = Pick<
   components["schemas"]["InstanceDetailDto"],
-  "id" | "name" | "serverName" | "odooVersion" | "hostname" | "production"
+  "id" | "name" | "serverName" | "odooVersion" | "hostname" | "production" | "supports"
 >;
+type Supports = Instance["supports"];
 type Update = components["schemas"]["UpdateDto"];
 
-/** What switching production changes, for its confirm: decision 0004 and the spec's Production. */
-export function productionChange(name: string, next: boolean): { title: string; description: string } {
+const sentence = new Intl.ListFormat("en");
+
+/** What switching production changes where it runs, for its confirm: decision 0004 and the spec's Production. */
+export function productionChange(name: string, next: boolean, supports: Supports): { title: string; description: string } {
+  const { backups, mail, shell } = supports;
+  const changes = next
+    ? [
+        "Its mail is sent for real",
+        backups && "it is backed up daily",
+        mail && "its Mail tab goes away",
+        shell && "developers lose its shell",
+      ]
+    : [
+        mail ? "Its mail is caught instead of sent" : "It can't send mail any more",
+        backups && "its daily backups stop",
+        shell && "developers get its shell back",
+      ];
+  const description = `${sentence.format(changes.filter((change) => change !== false))}. An update applies it and restarts Odoo.`;
   return next
     ? {
         title: `Make ${name} production?`,
-        description: `Its mail is sent for real, it is backed up daily, its Mail tab goes away and developers lose its shell. An update applies it and restarts Odoo.`,
+        description,
       }
     : {
         title: `Take ${name} off production?`,
-        description: `Its mail is caught instead of sent, its daily backups stop, and developers get its shell back. An update applies it and restarts Odoo.`,
+        description,
       };
 }
 
@@ -55,7 +72,7 @@ export function InstanceGeneral({
   const [switching, setSwitching] = useState<boolean | null>(null);
   const [queued, setQueued] = useState<{ text: string; update: Update | null }>();
   const base = `/teams/${teamId}/instances/${instance.id}`;
-  const change = switching === null ? null : productionChange(instance.name, switching);
+  const change = switching === null ? null : productionChange(instance.name, switching, instance.supports);
 
   return (
     <>
@@ -92,12 +109,17 @@ export function InstanceGeneral({
           ))}
         </dl>
         <p data-domains-line className="text-muted-foreground">
-          Its main domain is <span className="font-mono text-foreground">{instance.hostname}</span>. Add domains, choose
-          the main one and renew certificates in the{" "}
-          <Link href={`${base}/domains`} className="font-medium text-primary hover:underline">
-            Domains tab
-          </Link>
-          .
+          Its main domain is <span className="font-mono text-foreground">{instance.hostname}</span>.
+          {instance.supports.domains && (
+            <>
+              {" "}
+              Add domains, choose the main one and renew certificates in the{" "}
+              <Link href={`${base}/domains`} className="font-medium text-primary hover:underline">
+                Domains tab
+              </Link>
+              .
+            </>
+          )}
         </p>
         <Field orientation="horizontal">
           <Switch
@@ -110,7 +132,10 @@ export function InstanceGeneral({
           <FieldContent>
             <FieldLabel htmlFor={`${id}-production`}>Production</FieldLabel>
             <FieldDescription id={`${id}-production-hint`}>
-              On: mail is sent, a backup runs daily and the stricter rules apply.
+              {instance.supports.backups
+                ? "On: mail is sent, a backup runs daily and the stricter rules apply."
+                : "On: mail is sent and the stricter rules apply."}
+              {!instance.supports.mail && " Off: it can't send any mail."}
               {!canSwitchProduction
                 ? " Only owners switch it."
                 : stopped

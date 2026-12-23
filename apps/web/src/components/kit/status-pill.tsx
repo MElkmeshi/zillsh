@@ -40,7 +40,7 @@ const toneOf: Record<string, Tone> = {
   "update failed": "critical",
   "instance failed": "critical",
   "backup overdue": "warning",
-  "bootstrap failed": "critical",
+  "server failed": "critical",
   "disk over 90 %": "warning",
   "memory over 90 %": "warning",
   // A domain's certificate and its last DNS check (the Domains tab).
@@ -306,6 +306,10 @@ export const statusWords = {
     removing: "Removing",
   } satisfies Record<Schemas["StorageDto"]["status"], string>,
 };
+
+/** A server's status word. A cluster has no bootstrap, but a check. */
+export const serverStatus = ({ kind, status }: Pick<Schemas["ServerDto"], "kind" | "status">) =>
+  kind === "cluster" && status === "bootstrapping" ? "Checking" : statusWords.server[status];
 
 /** Every word with a tone of its own: the API's statuses and what needs attention. */
 export const knownStatusWords = Object.keys(toneOf);

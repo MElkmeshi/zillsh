@@ -63,3 +63,13 @@ test("before the first update there is no database to read", () => {
   render(<InstanceDatabase database={{ ...database, sizes: [] }} hasDatabase={false} shellHref={null} />);
   expect(screen.getByRole("region", { name: "Size" }).textContent).toContain("No database yet");
 });
+
+test("in the cluster: no sizes, and the command is kubectl's", () => {
+  const connectCommand = "kubectl -n odoo exec -it service/postgres-rw -- psql zill_k3x9m2pa";
+  render(
+    <InstanceDatabase database={{ ...database, sizes: [], host: "postgres-rw", connectCommand }} hasDatabase sizes={false} cluster shellHref={null} />,
+  );
+  expect(screen.queryByRole("region", { name: "Size" })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Connect with kubectl" })).toHaveProperty("value", connectCommand);
+  expect(document.body.textContent).not.toMatch(/SSH|management user|local socket/);
+});

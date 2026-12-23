@@ -15,8 +15,8 @@ afterEach(() => {
 
 const breadcrumb = [{ label: "Ops", href: "/teams/t1" }, { label: "Instances" }, { label: "New instance" }];
 const servers = [
-  { id: "s1", name: "web-1" },
-  { id: "s2", name: "web-2" },
+  { id: "s1", name: "web-1", kind: "ssh" as const },
+  { id: "s2", name: "web-2", kind: "ssh" as const },
 ];
 
 function renderForm(baseDomain: string | null = "zill.test") {
@@ -209,6 +209,40 @@ const groups: BackupGroup[] = [
   },
   { key: "removed:old-shop", label: "old-shop (removed)", backups: [{ id: "b0", label: "Dec 1, 2026, 10:00 AM UTC", filestore: true }] },
 ];
+
+test("the volume's size is asked for on the cluster only; a backup starts an instance on a server only", async () => {
+  get.mockResolvedValue({ data: undefined, response: { ok: false, status: 404 } });
+  post.mockResolvedValue({ error: { statusCode: 409, message: "k8s is not ready" }, response: { ok: false, status: 409 } });
+  const cluster = { id: "k1", name: "k8s", kind: "cluster" as const };
+  const { rerender } = render(
+    <NewInstanceForm teamId="t1" breadcrumb={breadcrumb} servers={[...servers, cluster]} baseDomain="zill.test" backups={groups} />,
+  );
+  const server = () => screen.getByRole("combobox", { name: "Server" });
+  const volume = () => screen.queryByRole("spinbutton", { name: "Volume size, in GB" });
+  expect(volume()).toBeNull();
+  fireEvent.change(server(), { target: { value: "k1" } });
+  expect(volume()).toHaveProperty("value", "10");
+  expect(volume()!.closest("[data-slot=field]")!.textContent).toContain("It can't be changed later.");
+  expect(screen.getByText(/Off: it can't send any mail/)).toBeDefined();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "shop" } });
+  fireEvent.change(volume()!, { target: { value: "25" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create instance" })));
+  expect(post.mock.lastCall![1].body).toMatchObject({ serverId: "k1", volumeGb: 25 });
+  expect(server().getAttribute("aria-invalid")).toBe("true");
+
+  await act(async () => fireEvent.click(screen.getByRole("radio", { name: /^A backup/ })));
+  expect(server().textContent).toBe("web-1web-2");
+  expect(volume()).toBeNull();
+
+  rerender(
+    <NewInstanceForm key="only" teamId="t1" breadcrumb={breadcrumb} servers={[cluster]} baseDomain="zill.test" backups={groups} backupId="b1" />,
+  );
+  const backup = screen.getByRole("radio", { name: /^A backup/ });
+  expect(backup.hasAttribute("data-disabled")).toBe(true);
+  expect(backup.getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByText(/It needs a ready server/)).toBeDefined();
+});
 
 type Preview = components["schemas"]["BackupInstanceDto"];
 const addons = { name: "acme/addons", url: "git@github.com:acme/addons.git", kind: "addons" as const, branch: "main" };

@@ -10,6 +10,7 @@ import { UsageBar } from "@/components/kit/usage-bar";
 import { ActivityFeed } from "@/components/live/activity-feed";
 import { serverApi } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { inCluster } from "@/lib/cluster";
 import { duration, timeAgo } from "@/lib/format";
 import { getInstance } from "@/lib/instance";
 import { requestTime } from "@/lib/request-time";
@@ -21,7 +22,7 @@ type Update = components["schemas"]["UpdateDto"];
 type Repository = components["schemas"]["RepositoryDto"];
 
 /**
- * An instance's Overview: what it is, its last update, last backup, CPU and RAM
+ * An instance's Overview: what it is, its last update, last backup, CPU and RAM (when it supports them)
  * and its repositories on the left; its recent activity on the right. Rendered
  * on the server, so its times are the server's; the live layer renders it anew
  * when something changes.
@@ -41,7 +42,9 @@ export async function InstanceOverview({ teamId, instanceId }: { teamId: string;
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
           <Summary teamId={teamId} instance={instance} />
           <LastUpdate update={instance.latestUpdate} base={base} now={now} />
-          <BackupAndResources instance={instance} base={base} now={now} />
+          {(instance.supports.backups || instance.supports.metrics) && (
+            <BackupAndResources instance={instance} base={base} now={now} />
+          )}
           <Repositories repositories={repositories} base={base} now={now} />
         </div>
         <aside aria-label="Activity" className="min-w-0 flex-[1_1_384px]">
@@ -96,6 +99,7 @@ function Summary({ teamId, instance }: { teamId: string; instance: Instance }) {
           ],
           ["Odoo", `${instance.odooVersion}, Python ${instance.pythonVersion}`],
           ["Database", <span key="database" className="font-mono text-mono">{instance.database}</span>],
+          ...(inCluster(instance) ? [["Volume", `${instance.volumeGb} GB`] as [string, ReactNode]] : []),
         ]}
       />
     </Panel>
@@ -172,24 +176,36 @@ function LastUpdate({ update, base, now }: { update: Update | null; base: string
 
 function BackupAndResources({ instance, base, now }: { instance: Instance; base: string; now: number }) {
   const ram = ramOf(instance);
+  const { backups, metrics } = instance.supports;
   return (
-    <Panel title="Backup and resources" action={<More label="All metrics" href={`${base}/metrics`} />}>
+    <Panel
+      title={backups && metrics ? "Backup and resources" : backups ? "Backup" : "Resources"}
+      action={metrics && <More label="All metrics" href={`${base}/metrics`} />}
+    >
       <dl className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-2.5">
-        <dt className="text-muted-foreground">Last backup</dt>
-        <dd className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-          <span className="truncate">{lastBackupText(instance, now)}</span>
-          <Link href={`${base}/backups`} className="text-xs font-medium text-primary hover:underline">
-            All backups
-          </Link>
-        </dd>
-        <dt className="text-muted-foreground">CPU</dt>
-        <dd>
-          <UsageBar label="CPU" percent={instance.cpuPercent} />
-        </dd>
-        <dt className="text-muted-foreground">RAM</dt>
-        <dd>
-          <UsageBar label="RAM" percent={ram.percent} detail={ram.detail} />
-        </dd>
+        {backups && (
+          <>
+            <dt className="text-muted-foreground">Last backup</dt>
+            <dd className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+              <span className="truncate">{lastBackupText(instance, now)}</span>
+              <Link href={`${base}/backups`} className="text-xs font-medium text-primary hover:underline">
+                All backups
+              </Link>
+            </dd>
+          </>
+        )}
+        {metrics && (
+          <>
+            <dt className="text-muted-foreground">CPU</dt>
+            <dd>
+              <UsageBar label="CPU" percent={instance.cpuPercent} />
+            </dd>
+            <dt className="text-muted-foreground">RAM</dt>
+            <dd>
+              <UsageBar label="RAM" percent={ram.percent} detail={ram.detail} />
+            </dd>
+          </>
+        )}
       </dl>
     </Panel>
   );

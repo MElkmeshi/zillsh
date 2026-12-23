@@ -6,9 +6,10 @@ import { DeleteServerDialog } from "@/components/delete-server-dialog";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
 import { useListParam } from "@/components/kit/pager";
-import { StatusPill, statusWords } from "@/components/kit/status-pill";
+import { serverStatus, StatusPill, statusWords } from "@/components/kit/status-pill";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { components } from "@/lib/api/schema";
+import { CLUSTER_PLACE } from "@/lib/cluster";
 import { PROVIDER_NAMES } from "@/lib/providers";
 
 /** A server, with the date it was added formatted by the server, so both render the same text. */
@@ -65,13 +66,17 @@ export function ServersList({
                   {server.user}@{server.host}:{server.port}
                 </span>
               ) : (
-                // A server Zillsh is creating has no address until its machine runs.
+                // A server Zillsh is creating has no address until its machine runs, and a cluster never has.
                 <span className="text-muted-foreground">
-                  {server.provider ? `At ${PROVIDER_NAMES[server.provider]}, no address yet` : "–"}
+                  {server.kind === "cluster"
+                    ? CLUSTER_PLACE
+                    : server.provider
+                      ? `At ${PROVIDER_NAMES[server.provider]}, no address yet`
+                      : "–"}
                 </span>
               ),
           },
-          { header: "Status", cell: (server) => <StatusPill status={statusWords.server[server.status]} /> },
+          { header: "Status", cell: (server) => <StatusPill status={serverStatus(server)} /> },
           { header: "Added", cell: (server) => server.added, align: "end" },
         ]}
         rows={servers}
@@ -82,7 +87,7 @@ export function ServersList({
           canManage
             ? (server) => [
                 { label: "Open", href: href(server) },
-                { label: "Delete server…", destructive: true, onClick: () => setDeleting(server) },
+                { label: server.kind === "cluster" ? "Remove cluster…" : "Delete server…", destructive: true, onClick: () => setDeleting(server) },
               ]
             : undefined
         }

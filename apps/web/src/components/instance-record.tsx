@@ -39,29 +39,32 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 import { orThrow } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema";
+import { inCluster } from "@/lib/cluster";
 import type { RunFailure } from "@/lib/run-failure";
 import type { FinalBackupStorage } from "@/lib/storages";
 import { canBackUp, canLogInAs, canManageInstances, canOpenShell, canRemoveInstance, type Role } from "@/lib/roles";
 
 type Instance = components["schemas"]["InstanceDetailDto"];
+type Supports = components["schemas"]["InstanceSupportsDto"];
 
 /**
  * An instance's tabs, each its own URL under `base`: Overview first, Settings
  * last. Mail exists only off production, whose mail is sent for real; Shell is
- * hidden from developers on production, as the API refuses them.
+ * hidden from developers on production, as the API refuses them. A tab the
+ * instance doesn't support where it runs (`supports`, decision 0017) is absent.
  */
-export function instanceTabs(base: string, production: boolean, role: Role): RecordTab[] {
+export function instanceTabs(base: string, production: boolean, role: Role, supports: Supports): RecordTab[] {
   return [
     { label: "Overview", href: base },
     { label: "Repositories", href: `${base}/repositories` },
     // Its updates, backups and restores (T-122); an update's own page, under …/updates/, is this tab's.
     { label: "History", href: `${base}/history`, also: [`${base}/updates`] },
-    { label: "Logs", href: `${base}/logs` },
-    !production && { label: "Mail", href: `${base}/mail` },
-    canOpenShell(role, production) && { label: "Shell", href: `${base}/shell` },
-    { label: "Metrics", href: `${base}/metrics` },
-    { label: "Backups", href: `${base}/backups` },
-    { label: "Domains", href: `${base}/domains` },
+    supports.logs && { label: "Logs", href: `${base}/logs` },
+    supports.mail && !production && { label: "Mail", href: `${base}/mail` },
+    supports.shell && canOpenShell(role, production) && { label: "Shell", href: `${base}/shell` },
+    supports.metrics && { label: "Metrics", href: `${base}/metrics` },
+    supports.backups && { label: "Backups", href: `${base}/backups` },
+    supports.domains && { label: "Domains", href: `${base}/domains` },
     { label: "Database", href: `${base}/database` },
     { label: "Settings", href: `${base}/settings` },
   ].filter((tab) => tab !== false);
@@ -119,6 +122,11 @@ export function InstanceRecord({
   // What the API refuses on a stopped instance (409 stopped) says why it is disabled.
   const whileStopped = stopped ? { disabled: true, reason: "Start the instance first" } : {};
   const manage = canManageInstances(role);
+  // What the instance can't do where it runs isn't offered at all.
+  const { supports } = instance;
+  const copies = supports.copies && manage && !instance.production;
+  const backUp = supports.backups && canBackUp(role);
+  const logIn = supports.loginLinks && canLogInAs(role);
   const hydrated = useHydrated();
   const retry = useUpdateNow(teamId, instance);
   const failed = instance.latestUpdate?.status === "failed" ? instance.latestUpdate : null;
@@ -180,10 +188,10 @@ export function InstanceRecord({
               },
         ]
       : []),
-    ...(manage && !instance.production
+    ...(copies
       ? [{ label: "Copy database from…", icon: Copy, onClick: () => setOpen("copy"), disabled: removing, ...whileStopped }]
       : []),
-    ...(canBackUp(role)
+    ...(backUp
       ? [
           {
             label: "Back up now…",
@@ -210,7 +218,7 @@ export function InstanceRecord({
   ];
   // The command menu's Open shell is the Shell tab, where the role may open one.
   usePageActions(
-    canOpenShell(role, instance.production)
+    supports.shell && canOpenShell(role, instance.production)
       ? [{ label: "Open shell", icon: Terminal, href: `${base}/shell`, ...whileStopped }]
       : [],
   );
@@ -225,7 +233,7 @@ export function InstanceRecord({
               ? [{ label: "Update now", icon: RefreshCw, onClick: () => setOpen("update"), disabled: removing, ...whileStopped }]
               : []),
             // Beside Open Odoo; on a phone, in "⋯". The API says when it can't be done yet, and why.
-            ...(canLogInAs(role)
+            ...(logIn
               ? [
                   {
                     label: "Log in as…",
@@ -269,7 +277,7 @@ export function InstanceRecord({
           },
           { icon: Layers, label: "Version", value: `Odoo ${instance.odooVersion}` },
         ],
-        tabs: instanceTabs(base, instance.production, role),
+        tabs: instanceTabs(base, instance.production, role, supports),
       }}
     >
       {stopped && (
@@ -319,12 +327,16 @@ export function InstanceRecord({
       )}
       {children}
       {manage && <UpdateNowDialog teamId={teamId} instance={instance} {...dialog("update")} />}
-      {canLogInAs(role) && <LoginAsDialog teamId={teamId} instance={instance} {...dialog("login")} />}
+      {logIn && <LoginAsDialog teamId={teamId} instance={instance} {...dialog("login")} />}
       {manage && retry.dialog}
       {manage && instance.production && (
         <ConfirmDialog
           title={`Restart ${instance.name}?`}
-          description={`${instance.name} is production: Odoo stops for a few seconds and starts again with its current settings. Requests made meanwhile fail.`}
+          description={
+            inCluster(instance)
+              ? `${instance.name} is production: a new Odoo starts with its current settings, then the old one stops. Its site keeps answering.`
+              : `${instance.name} is production: Odoo stops for a few seconds and starts again with its current settings. Requests made meanwhile fail.`
+          }
           confirmLabel="Restart"
           onConfirm={async () => {
             await orThrow(api.POST("/teams/{teamId}/instances/{instanceId}/restart", restartPath));
@@ -346,7 +358,7 @@ export function InstanceRecord({
           {...dialog("stop")}
         />
       )}
-      {canBackUp(role) && (
+      {backUp && (
         <BackUpNowDialog
           teamId={teamId}
           instance={instance}
@@ -355,7 +367,7 @@ export function InstanceRecord({
           {...dialog("backup")}
         />
       )}
-      {manage && !instance.production && <CopyDatabaseDialog teamId={teamId} instance={instance} {...dialog("copy")} />}
+      {copies && <CopyDatabaseDialog teamId={teamId} instance={instance} {...dialog("copy")} />}
       {canRemoveInstance(role, instance.production) && (
         <RemoveInstanceDialog
           teamId={teamId}

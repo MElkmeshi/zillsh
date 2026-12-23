@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { PageContent } from "@/components/kit/page-content";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
 import { InstanceMetrics } from "@/components/metrics";
+import { Supported } from "@/components/supported";
 
 export const metadata: Metadata = { title: "Instance metrics" };
 
@@ -11,7 +12,9 @@ type Props = Pick<PageProps<"/teams/[teamId]/instances/[instanceId]/metrics">, "
 export default function MetricsPage({ params }: Props) {
   return (
     <Suspense fallback={<SectionSkeleton />}>
-      <Metrics params={params} />
+      <Supported params={params} feature="metrics">
+        <Metrics params={params} />
+      </Supported>
     </Suspense>
   );
 }

@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import type { components } from "@/lib/api/schema";
 import { InstanceCard } from "./instance-card";
+import { inTheCluster, onServer } from "@/lib/supports.fixture";
 
 afterEach(cleanup);
 
@@ -25,6 +26,7 @@ const instance: components["schemas"]["InstanceDto"] = {
   cpuPercent: 12.5,
   lastBackup: { at: hoursAgo(3), storage: "s3.eu-central-1.amazonaws.com" },
   firstRepository: { branch: "main", deployedAt: hoursAgo(48) },
+  supports: onServer,
   createdAt: hoursAgo(72),
 };
 
@@ -109,4 +111,12 @@ test("a failed instance says Failed, in words", () => {
   const article = card({ status: "failed" });
   const status = within(article).getByText("Failed");
   expect(status.className).toContain("text-status-critical-text");
+});
+
+test("in the cluster: no backup, readings or Mail, which it doesn't support yet", () => {
+  const article = card({ supports: inTheCluster, lastBackup: null, cpuPercent: null, memoryUsed: null });
+  expect(within(article).queryAllByRole("term")).toEqual([]);
+  expect(within(article).queryAllByRole("meter")).toEqual([]);
+  expect(within(article).queryByRole("link", { name: "Mail" })).toBeNull();
+  expect(within(article).getByRole("link", { name: "Open Odoo" })).toBeDefined();
 });

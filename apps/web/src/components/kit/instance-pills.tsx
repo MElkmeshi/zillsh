@@ -16,6 +16,11 @@ export function ProductionPill() {
   return <Tag label="Production" className="bg-tag-production-surface text-tag-production-text" />;
 }
 
+/** Beside a cluster's name: Odoo in the cluster is a preview (decision 0017). */
+export function PreviewPill() {
+  return <Tag label="Preview" className="bg-status-neutral-surface text-status-neutral-text" />;
+}
+
 /** An instance's edition: Enterprise when an Enterprise repository is attached, otherwise Community. */
 export function EditionPill({ edition }: { edition: Edition }) {
   return edition === "enterprise" ? (

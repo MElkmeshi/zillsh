@@ -84,7 +84,7 @@ async function New({ params, searchParams }: Props) {
     <NewInstanceForm
       teamId={team.id}
       breadcrumb={breadcrumb}
-      servers={servers.map(({ id, name }) => ({ id, name }))}
+      servers={servers.map(({ id, name, kind }) => ({ id, name, kind }))}
       baseDomain={team.baseDomain}
       backups={backupGroups(backups)}
       backupId={backups.some((backup) => backup.id === asked) ? asked : undefined}

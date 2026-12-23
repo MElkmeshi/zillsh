@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import type { components } from "@/lib/api/schema";
 import { formatBytes, formatDay } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 type Database = components["schemas"]["DatabaseDto"];
 type Size = components["schemas"]["InstanceSizeDto"];
@@ -26,16 +27,23 @@ const series = [
 /**
  * An instance's Database tab (decision 0010, point 5): its size now and over
  * the last 30 days, from Zillsh's daily readings, beside how to connect to it.
- * Before the first reading, the size panel says when one comes.
+ * Before the first reading, the size panel says when one comes. Without sizes
+ * (an instance in the cluster), only the connection shows.
  */
 export function InstanceDatabase({
   database,
   hasDatabase,
+  sizes: withSizes = true,
+  cluster = false,
   shellHref,
 }: {
   database: Database;
   /** Whether an update has created it yet. */
   hasDatabase: boolean;
+  /** Whether Zillsh reads its sizes. */
+  sizes?: boolean;
+  /** Whether it is in the cluster's Postgres, reached with kubectl, rather than on a server. */
+  cluster?: boolean;
   /** The Shell tab, when the role may open one. */
   shellHref: string | null;
 }) {
@@ -45,50 +53,52 @@ export function InstanceDatabase({
 
   return (
     <PageContent>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Panel
-          title="Size"
-          action={
-            latest && (
-              <Button variant="ghost" size="sm" className="-mr-2.5" onClick={() => setAsTable(!asTable)}>
-                {asTable ? "Show charts" : "Show as a table"}
-              </Button>
-            )
-          }
-        >
-          {!latest ? (
-            <p className="text-muted-foreground">
-              {hasDatabase
-                ? "No reading yet. Zillsh reads the database's and the filestore's sizes once a day."
-                : "No database yet: the instance's first update creates it."}
-            </p>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
-                <dl className="flex flex-wrap gap-x-10 gap-y-3">
-                  {series.map(({ title, value }) => (
-                    <div key={title} className="flex flex-col">
-                      <dt className="text-xs text-muted-foreground">{title}</dt>
-                      <dd className="text-stat tabular-nums">{formatBytes(value(latest))}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="text-xs text-muted-foreground">
-                  Read on {formatDay(`${latest.day}T00:00:00Z`)}. Zillsh reads them once a day.
-                </p>
-              </div>
-              {asTable ? (
-                <SizesTable sizes={sizes} />
-              ) : (
-                <div className="grid gap-4 md:grid-cols-2">
-                  {series.map(({ title, value }) => (
-                    <SizeChart key={title} title={title} sizes={sizes} value={value} />
-                  ))}
+      <div className={cn("grid gap-4", withSizes && "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
+        {withSizes && (
+          <Panel
+            title="Size"
+            action={
+              latest && (
+                <Button variant="ghost" size="sm" className="-mr-2.5" onClick={() => setAsTable(!asTable)}>
+                  {asTable ? "Show charts" : "Show as a table"}
+                </Button>
+              )
+            }
+          >
+            {!latest ? (
+              <p className="text-muted-foreground">
+                {hasDatabase
+                  ? "No reading yet. Zillsh reads the database's and the filestore's sizes once a day."
+                  : "No database yet: the instance's first update creates it."}
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
+                  <dl className="flex flex-wrap gap-x-10 gap-y-3">
+                    {series.map(({ title, value }) => (
+                      <div key={title} className="flex flex-col">
+                        <dt className="text-xs text-muted-foreground">{title}</dt>
+                        <dd className="text-stat tabular-nums">{formatBytes(value(latest))}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="text-xs text-muted-foreground">
+                    Read on {formatDay(`${latest.day}T00:00:00Z`)}. Zillsh reads them once a day.
+                  </p>
                 </div>
-              )}
-            </>
-          )}
-        </Panel>
+                {asTable ? (
+                  <SizesTable sizes={sizes} />
+                ) : (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {series.map(({ title, value }) => (
+                      <SizeChart key={title} title={title} sizes={sizes} value={value} />
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </Panel>
+        )}
         <Panel title="Connection">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2">
             {(
@@ -106,9 +116,11 @@ export function InstanceDatabase({
               </div>
             ))}
           </dl>
-          <CopyField label="Connect over SSH" value={database.connectCommand} />
+          <CopyField label={cluster ? "Connect with kubectl" : "Connect over SSH"} value={database.connectCommand} />
           <p className="text-xs text-muted-foreground">
-            Run it on the server as its management user. Postgres listens on the local socket only.
+            {cluster
+              ? "Run it where kubectl may open a shell in the pods of the instances' namespace."
+              : "Run it on the server as its management user. Postgres listens on the local socket only."}
             {shellHref && (
               <>
                 {" "}

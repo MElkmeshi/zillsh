@@ -19,6 +19,9 @@ import { timeAgo } from "@/lib/format";
 
 type Instance = components["schemas"]["InstanceDto"];
 
+/** In a column of what an instance doesn't support where it runs. */
+const none = <span className="text-muted-foreground">–</span>;
+
 /** Readings arrive every minute and send no live event: the list asks again as often. */
 const READINGS_EVERY = 60_000;
 
@@ -96,10 +99,17 @@ export function InstancesList({
               cell: (instance) =>
                 instance.firstRepository?.deployedAt ? timeAgo(instance.firstRepository.deployedAt, now) : "–",
             },
-            { header: "Last backup", cell: (instance) => lastBackupText(instance, now) },
+            { header: "Last backup", cell: (instance) => (instance.supports.backups ? lastBackupText(instance, now) : none) },
             // Each header starts where its meter's bar does and spans the bar and its number.
-            { header: "CPU", cell: (instance) => <UsageBar label="CPU" percent={instance.cpuPercent} compact /> },
-            { header: "RAM", cell: (instance) => <UsageBar label="RAM" {...ramOf(instance)} compact /> },
+            {
+              header: "CPU",
+              cell: (instance) =>
+                instance.supports.metrics ? <UsageBar label="CPU" percent={instance.cpuPercent} compact /> : none,
+            },
+            {
+              header: "RAM",
+              cell: (instance) => (instance.supports.metrics ? <UsageBar label="RAM" {...ramOf(instance)} compact /> : none),
+            },
           ]}
           rows={instances}
           rowKey={(instance) => instance.id}

@@ -3,6 +3,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { emitLiveEvent } from "@/components/live/use-live-events";
 import type { components } from "@/lib/api/schema";
 import { NeedsAttention, OverviewStats, ProductionInstances, RecentActivity, TeamOverview } from "./team-overview";
+import { onServer } from "@/lib/supports.fixture";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: get } }));
@@ -48,6 +49,7 @@ const instance = (fields: Partial<Instance> = {}): Instance => ({
   cpuPercent: 3.5,
   lastBackup: { at: minutesAgo(90), storage: "Backups" },
   firstRepository: null,
+  supports: onServer,
   createdAt: minutesAgo(6000),
   ...fields,
 });

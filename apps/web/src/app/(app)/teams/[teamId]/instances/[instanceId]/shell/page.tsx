@@ -6,6 +6,7 @@ import { SectionSkeleton } from "@/components/kit/page-skeleton";
 import { getTeam } from "@/lib/current-user";
 import { getInstance } from "@/lib/instance";
 import { canOpenShell } from "@/lib/roles";
+import { Supported } from "@/components/supported";
 
 export const metadata: Metadata = { title: "Instance shell" };
 
@@ -16,7 +17,9 @@ type Props = Pick<PageProps<"/teams/[teamId]/instances/[instanceId]/shell">, "pa
 export default function ShellPage({ params }: Props) {
   return (
     <Suspense fallback={<SectionSkeleton />}>
-      <Shell params={params} />
+      <Supported params={params} feature="shell">
+        <Shell params={params} />
+      </Supported>
     </Suspense>
   );
 }

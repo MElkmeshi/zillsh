@@ -4,6 +4,7 @@ import { CommandsProvider, useCurrentPageActions } from "@/components/kit/comman
 import type { components } from "@/lib/api/schema";
 import type { FinalBackupStorage } from "@/lib/storages";
 import { InstanceRecord, instanceTabs } from "./instance-record";
+import { inTheCluster, onServer } from "@/lib/supports.fixture";
 
 const { get, post, del, push, refresh } = vi.hoisted(() => ({
   get: vi.fn(),
@@ -51,23 +52,14 @@ const instance: components["schemas"]["InstanceDetailDto"] = {
   backupStorageId: null,
   managedConf: null,
   loginLinks: { available: true, code: null, reason: null },
-  supports: {
-    backups: true,
-    copies: true,
-    domains: true,
-    logs: true,
-    shell: true,
-    metrics: true,
-    sizes: true,
-    loginLinks: true,
-  },
+  supports: onServer,
   volumeGb: null,
   currentUpdate: null,
   latestUpdate: null,
 };
 
 const labels = (production: boolean, role: "owner" | "admin" | "developer") =>
-  instanceTabs(base, production, role).map((tab) => tab.label);
+  instanceTabs(base, production, role, onServer).map((tab) => tab.label);
 
 const all = [
   "Overview",
@@ -94,7 +86,7 @@ test.each([
 });
 
 test("each tab is its own URL under the instance", () => {
-  expect(instanceTabs(base, false, "owner").map((tab) => tab.href)).toEqual([
+  expect(instanceTabs(base, false, "owner", onServer).map((tab) => tab.href)).toEqual([
     base,
     `${base}/repositories`,
     `${base}/history`,
@@ -108,7 +100,7 @@ test("each tab is its own URL under the instance", () => {
     `${base}/settings`,
   ]);
   // An update's own page keeps its address, under History.
-  expect(instanceTabs(base, false, "owner").find((tab) => tab.label === "History")?.also).toEqual([`${base}/updates`]);
+  expect(instanceTabs(base, false, "owner", onServer).find((tab) => tab.label === "History")?.also).toEqual([`${base}/updates`]);
 });
 
 async function openMenu() {
@@ -157,6 +149,32 @@ test("the page header: crumbs without the team, the name with its pills, Update 
   // On production: no copy into it; an owner may remove it.
   expect(await openMenu()).toEqual(["Restart", "Stop…", "Back up now…", "---", "Remove instance…"]);
   expect(screen.getByRole("menuitem", { name: "Remove instance…" }).hasAttribute("data-destructive")).toBe(true);
+});
+
+test("in the cluster: only the tabs and actions it supports, and removing it deletes everything", async () => {
+  post.mockResolvedValue({ data: {}, response: { ok: true, status: 202 } });
+  const cluster = { supports: inTheCluster, volumeGb: 10 };
+  renderRecord("owner", { ...cluster, production: true }, { name: "Backups", ready: true });
+  const sections = screen.getByRole("navigation", { name: "Sections" });
+  expect(within(sections).getAllByRole("link").map((tab) => tab.textContent)).toEqual([
+    "Overview",
+    "Repositories",
+    "History",
+    "Database",
+    "Settings",
+  ]);
+  expect(screen.queryByRole("button", { name: "Log in as…" })).toBeNull();
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "---", "Remove instance…"]);
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Remove instance…" })));
+  const dialog = screen.getByRole("alertdialog", { name: "Remove shop?" });
+  expect(within(dialog).queryAllByRole("checkbox")).toEqual([]);
+  expect(dialog.textContent).toContain("and its database and filestore with them.");
+  expect(dialog.textContent).not.toMatch(/backup|kept/i);
+  cleanup();
+
+  // Off production too, there is no copy into it.
+  renderRecord("owner", cluster);
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "---", "Remove instance…"]);
 });
 
 test("off production the menu offers Restart and Stop…, then Copy database from…, and Remove last", async () => {

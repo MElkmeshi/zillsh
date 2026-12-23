@@ -26,7 +26,7 @@ const expected: Record<string, { tone: string; shape: string }> = {
   "update failed": { tone: "critical", shape: "failed" },
   "instance failed": { tone: "critical", shape: "failed" },
   "backup overdue": { tone: "warning", shape: "attention" },
-  "bootstrap failed": { tone: "critical", shape: "failed" },
+  "server failed": { tone: "critical", shape: "failed" },
   "disk over 90 %": { tone: "warning", shape: "attention" },
   "memory over 90 %": { tone: "warning", shape: "attention" },
   issued: { tone: "good", shape: "filled" },
