@@ -34,12 +34,24 @@ x-dev-cloud-providers: &dev-cloud-providers
   ZILL_DIGITALOCEAN_API_URL: http://fakeapis/digitalocean/v2
   ZILL_DEV_DIGITALOCEAN_TOKEN: zill-dev-digitalocean-token
 
+# The cluster service (T-131), a Kubernetes for Odoo instances: what the chart sets in the
+# API's pod (infra/helm/zillsh/values.yaml). In dev, api and e2e, and in cluster, which
+# makes what they name. Nothing answers while the cluster service doesn't run.
+x-dev-cluster: &dev-cluster
+  ZILL_CLUSTER_NAMESPACE: zillsh-instances
+  ZILL_CLUSTER_POSTGRES: postgres
+  ZILL_CLUSTER_STORAGE_CLASS: zillsh-shared
+  ZILL_CLUSTER_INGRESS_CLASS: traefik
+  ZILL_CLUSTER_INGRESS_ANNOTATIONS: "{}"
+  ZILL_CLUSTER_RUNTIME_IMAGE: &runtime-image docker.io/library/zillsh-odoo:${COMPOSE_PROJECT_NAME}
+
 # dev and api reach the database, the queue, the Ansible project and the test server.
 x-backend: &backend
   <<: *node
   volumes:
     - .:/workspace
     - keys:/keys:ro
+    - kubeconfig:/kubeconfig:ro
   environment: &backend-env
     DATABASE_URL: postgres://zill:zill@postgres:5432/zill
     REDIS_URL: redis://redis:6379
@@ -56,7 +68,9 @@ x-backend: &backend
     # manages real servers, which can't reach the mirror, blanks both in .env (.env.example).
     ZILL_ODOO_SOURCE_URL: ${ZILL_ODOO_SOURCE_URL-git://mirror/odoo.git}
     ZILL_RELEASE_MIRROR: ${ZILL_RELEASE_MIRROR-http://mirror/github}
-    <<: [*dev-s3, *dev-cloudflare, *dev-cloud-providers]
+    # The chart's rights on the cluster service, and no more. No file until it has started.
+    KUBECONFIG: /kubeconfig/config
+    <<: [*dev-s3, *dev-cloudflare, *dev-cloud-providers, *dev-cluster]
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -109,7 +123,7 @@ services:
       ZILL_TESTSERVER_KEY: /keys/id_ed25519
       ZILL_TESTSERVER_HOST_KEY: /keys/ssh_host_ed25519_key.pub
       ZILL_SETUP_TOKEN: *setup-token # creates the suite's first account
-      <<: [*dev-s3, *dev-cloudflare, *dev-cloud-providers]
+      <<: [*dev-s3, *dev-cloudflare, *dev-cloud-providers, *dev-cluster]
     depends_on:
       keys: { condition: service_completed_successfully }
 
@@ -351,6 +365,76 @@ services:
       - kube:/kube:ro
       - ./infra/helm/zillsh:/chart:ro
 
+  # Development only (T-131): a one-node Kubernetes for Odoo instances (decision 0017),
+  # set up by infra/docker/cluster/start.sh as docs/kubernetes.md asks an operator to:
+  # CloudNativePG, the guide's Postgres with one pod, a class for shared volumes, an
+  # Ingress controller (k3s's Traefik, on port 80), the runtime image built from this
+  # checkout, and the chart's own rights, in a kubeconfig that dev and api mount.
+  # Started only by name: dc up -d --wait cluster. No host port. Its state is in
+  # volumes: `down` keeps it, `down -v` deletes it. Never in production.
+  cluster:
+    profiles: [cluster]
+    build:
+      context: infra/docker
+      dockerfile: cluster.Dockerfile
+    hostname: cluster
+    entrypoint: [sh, /start.sh]
+    privileged: true
+    mem_limit: 4g
+    environment:
+      <<: *dev-cluster
+    tmpfs:
+      - /run
+      - /var/run
+      - /var/log
+      - /var/lib/cni
+    volumes:
+      - cluster:/var/lib/rancher/k3s
+      - cluster-kubelet:/var/lib/kubelet
+      - cluster-images:/var/lib/rancher/k3s/agent/images
+      - kubeconfig:/kubeconfig
+      - ./infra/docker/cluster/start.sh:/start.sh:ro
+      - ./infra/docker/cluster/storage.yaml:/storage.yaml:ro
+      - ./infra/helm/zillsh:/chart:ro
+      - ./infra/helm/instances-postgres.yaml:/instances-postgres.yaml:ro
+    depends_on:
+      cluster-images: { condition: service_completed_successfully }
+      mirror: { condition: service_healthy } # pods download from it, as the test server does
+    healthcheck:
+      test: [CMD-SHELL, "test -f /run/zillsh-cluster-ready && kubectl get --raw /readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 300
+
+  # Builds the runtime image (docs/architecture/runtime-image.md) for the cluster
+  # service, under the name infra/docker/odoo-test.sh gives it, and does nothing else.
+  # After changing the image: dc up -d --build --wait cluster.
+  cluster-runtime:
+    profiles: [cluster]
+    build:
+      context: .
+      dockerfile: infra/docker/odoo.Dockerfile
+    image: *runtime-image
+    network_mode: none
+    command: ["true"]
+
+  # Hands the cluster service its images, from the host's Docker, whose socket it needs.
+  cluster-images:
+    profiles: [cluster]
+    image: docker:29.9.3-cli
+    network_mode: none
+    entrypoint: [sh, /images.sh]
+    environment:
+      RUNTIME_IMAGE: *runtime-image
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - cluster-images:/images
+      - ./infra/docker/cluster/images.sh:/images.sh:ro
+      - ./infra/docker/k3s-images.txt:/k3s-images.txt:ro
+      - ./infra/helm/instances-postgres.yaml:/instances-postgres.yaml:ro
+    depends_on:
+      cluster-runtime: { condition: service_completed_successfully }
+
   # Generates the dev SSH key and the test server's host key once per volume.
   keys:
     <<: *node
@@ -378,6 +462,10 @@ volumes:
   installer-docker:
   installer-containerd:
   kube:
+  cluster:
+  cluster-kubelet:
+  cluster-images:
+  kubeconfig:
 
 configs:
   k3s-registries:
