@@ -2321,6 +2321,23 @@ export interface components {
              */
             deployedAt: string | null;
         };
+        InstanceSupportsDto: {
+            /** @description Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal */
+            backups: boolean;
+            /** @description Copy another instance into it */
+            copies: boolean;
+            /** @description More domains than its main one, another main one, and HTTPS certificates */
+            domains: boolean;
+            logs: boolean;
+            /** @description Read the mail caught off production */
+            mail: boolean;
+            shell: boolean;
+            /** @description CPU and memory */
+            metrics: boolean;
+            /** @description The daily sizes of its database and filestore */
+            sizes: boolean;
+            loginLinks: boolean;
+        };
         InstanceDto: {
             /** @example k3x9m2pa */
             id: string;
@@ -2367,6 +2384,8 @@ export interface components {
             lastBackup: components["schemas"]["LastBackupDto"] | null;
             /** @description Its first repository in addons path order, null when none */
             firstRepository: components["schemas"]["FirstRepositoryDto"] | null;
+            /** @description What works for this instance. What is false answers 409: in the cluster, more will come with later releases */
+            supports: components["schemas"]["InstanceSupportsDto"];
             /** Format: date-time */
             createdAt: string;
         };
@@ -2420,21 +2439,6 @@ export interface components {
              * @default false
              */
             demo: boolean;
-        };
-        InstanceSupportsDto: {
-            /** @description Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal */
-            backups: boolean;
-            /** @description Copy another instance into it */
-            copies: boolean;
-            /** @description More domains than its main one, another main one, and HTTPS certificates */
-            domains: boolean;
-            logs: boolean;
-            shell: boolean;
-            /** @description CPU and memory */
-            metrics: boolean;
-            /** @description The daily sizes of its database and filestore */
-            sizes: boolean;
-            loginLinks: boolean;
         };
         LoginLinksStateDto: {
             /** @description Whether a login link can be made now. Whatever the role: only owners and admins may make one */
@@ -2563,10 +2567,10 @@ export interface components {
             lastBackup: components["schemas"]["LastBackupDto"] | null;
             /** @description Its first repository in addons path order, null when none */
             firstRepository: components["schemas"]["FirstRepositoryDto"] | null;
-            /** Format: date-time */
-            createdAt: string;
             /** @description What works for this instance. What is false answers 409: in the cluster, more will come with later releases */
             supports: components["schemas"]["InstanceSupportsDto"];
+            /** Format: date-time */
+            createdAt: string;
             /** @description The size of its volume in the cluster, in GB; null on a server, whose disk it shares */
             volumeGb: number | null;
             /** @example en_US */

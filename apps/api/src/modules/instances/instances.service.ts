@@ -26,7 +26,6 @@ import { Run, Server } from '../servers/entities.js';
 import {
   refuseCluster,
   refuseClusterInstance,
-  supportsOf,
 } from '../servers/not-a-cluster.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
@@ -136,7 +135,6 @@ export class InstancesService {
       instance,
       await odooDown(this.dataSource.manager, instance),
     );
-    const supports = supportsOf(instance.server.kind);
     return {
       ...card,
       language: instance.language,
@@ -147,8 +145,7 @@ export class InstancesService {
       backupStorageId: instance.backupStorageId,
       managedConf: instance.managedConf,
       volumeGb: instance.volumeGb,
-      supports,
-      loginLinks: supports.loginLinks
+      loginLinks: card.supports.loginLinks
         ? {
             available: refusal === null,
             code: refusal?.code ?? null,
@@ -649,7 +646,7 @@ export class InstancesService {
   private async cards(instances: Instance[]): Promise<Fields<InstanceDto>[]> {
     const usage = await instanceUsage(this.dataSource, instances);
     return instances.map((i) =>
-      toInstanceDto(i, i.server.name, i.team.tls, usage.get(i.id)),
+      toInstanceDto(i, i.server, i.team.tls, usage.get(i.id)),
     );
   }
 

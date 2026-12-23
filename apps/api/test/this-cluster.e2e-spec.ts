@@ -216,6 +216,7 @@ describe('this cluster', () => {
         copies: false,
         domains: false,
         logs: false,
+        mail: false,
         shell: false,
         metrics: false,
         sizes: false,

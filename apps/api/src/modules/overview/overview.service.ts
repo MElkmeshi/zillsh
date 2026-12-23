@@ -309,6 +309,7 @@ export class OverviewService {
       production: boolean;
       server_id: string;
       server_name: string;
+      server_kind: ServerKind;
       odoo_version: OdooVersion;
       domain: string | null;
       hostname: string;
@@ -316,7 +317,7 @@ export class OverviewService {
       tls: Team['tls'];
       total: string;
     }[] = await this.dataSource.query(
-      `SELECT i.id, i.name, i.status, i.production, i.server_id, s.name AS server_name,
+      `SELECT i.id, i.name, i.status, i.production, i.server_id, s.name AS server_name, s.kind AS server_kind,
               i.odoo_version, i.domain, i.hostname, i.created_at, t.tls,
               count(*) OVER () AS total
        FROM instances i
@@ -341,7 +342,12 @@ export class OverviewService {
     const usage = await instanceUsage(this.dataSource, instances);
     return {
       production: instances.map((i, n) =>
-        toInstanceDto(i, rows[n].server_name, rows[n].tls, usage.get(i.id)),
+        toInstanceDto(
+          i,
+          { name: rows[n].server_name, kind: rows[n].server_kind },
+          rows[n].tls,
+          usage.get(i.id),
+        ),
       ),
       productionTotal: Number(rows[0]?.total ?? 0),
     };

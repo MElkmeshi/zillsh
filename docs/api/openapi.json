@@ -9219,6 +9219,55 @@
           "deployedAt"
         ]
       },
+      "InstanceSupportsDto": {
+        "type": "object",
+        "properties": {
+          "backups": {
+            "type": "boolean",
+            "description": "Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal"
+          },
+          "copies": {
+            "type": "boolean",
+            "description": "Copy another instance into it"
+          },
+          "domains": {
+            "type": "boolean",
+            "description": "More domains than its main one, another main one, and HTTPS certificates"
+          },
+          "logs": {
+            "type": "boolean"
+          },
+          "mail": {
+            "type": "boolean",
+            "description": "Read the mail caught off production"
+          },
+          "shell": {
+            "type": "boolean"
+          },
+          "metrics": {
+            "type": "boolean",
+            "description": "CPU and memory"
+          },
+          "sizes": {
+            "type": "boolean",
+            "description": "The daily sizes of its database and filestore"
+          },
+          "loginLinks": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "backups",
+          "copies",
+          "domains",
+          "logs",
+          "mail",
+          "shell",
+          "metrics",
+          "sizes",
+          "loginLinks"
+        ]
+      },
       "InstanceDto": {
         "type": "object",
         "properties": {
@@ -9319,6 +9368,14 @@
               }
             ]
           },
+          "supports": {
+            "description": "What works for this instance. What is false answers 409: in the cluster, more will come with later releases",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstanceSupportsDto"
+              }
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -9341,6 +9398,7 @@
           "cpuPercent",
           "lastBackup",
           "firstRepository",
+          "supports",
           "createdAt"
         ]
       },
@@ -9410,50 +9468,6 @@
         "required": [
           "name",
           "serverId"
-        ]
-      },
-      "InstanceSupportsDto": {
-        "type": "object",
-        "properties": {
-          "backups": {
-            "type": "boolean",
-            "description": "Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal"
-          },
-          "copies": {
-            "type": "boolean",
-            "description": "Copy another instance into it"
-          },
-          "domains": {
-            "type": "boolean",
-            "description": "More domains than its main one, another main one, and HTTPS certificates"
-          },
-          "logs": {
-            "type": "boolean"
-          },
-          "shell": {
-            "type": "boolean"
-          },
-          "metrics": {
-            "type": "boolean",
-            "description": "CPU and memory"
-          },
-          "sizes": {
-            "type": "boolean",
-            "description": "The daily sizes of its database and filestore"
-          },
-          "loginLinks": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "backups",
-          "copies",
-          "domains",
-          "logs",
-          "shell",
-          "metrics",
-          "sizes",
-          "loginLinks"
         ]
       },
       "LoginLinksStateDto": {
@@ -9780,10 +9794,6 @@
               }
             ]
           },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
           "supports": {
             "description": "What works for this instance. What is false answers 409: in the cluster, more will come with later releases",
             "allOf": [
@@ -9791,6 +9801,10 @@
                 "$ref": "#/components/schemas/InstanceSupportsDto"
               }
             ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
           },
           "volumeGb": {
             "type": "number",
@@ -9877,8 +9891,8 @@
           "cpuPercent",
           "lastBackup",
           "firstRepository",
-          "createdAt",
           "supports",
+          "createdAt",
           "volumeGb",
           "language",
           "country",

@@ -555,6 +555,35 @@ export class FirstRepositoryDto {
   deployedAt: Date | null;
 }
 
+/** What this instance can do where it is. Everything, on a server. */
+export class InstanceSupportsDto {
+  @ApiProperty({
+    description:
+      'Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal',
+  })
+  backups: boolean;
+
+  @ApiProperty({ description: 'Copy another instance into it' })
+  copies: boolean;
+
+  @ApiProperty({
+    description:
+      'More domains than its main one, another main one, and HTTPS certificates',
+  })
+  domains: boolean;
+
+  @ApiProperty() logs: boolean;
+  @ApiProperty({ description: 'Read the mail caught off production' })
+  mail: boolean;
+  @ApiProperty() shell: boolean;
+  @ApiProperty({ description: 'CPU and memory' }) metrics: boolean;
+
+  @ApiProperty({ description: 'The daily sizes of its database and filestore' })
+  sizes: boolean;
+
+  @ApiProperty() loginLinks: boolean;
+}
+
 /** What an instance's card shows. */
 export class InstanceDto {
   @ApiProperty({ example: 'k3x9m2pa' }) id: string;
@@ -630,37 +659,6 @@ export class InstanceDto {
   })
   firstRepository: FirstRepositoryDto | null;
 
-  @ApiProperty() createdAt: Date;
-}
-
-/** What this instance can do where it is. Everything, on a server. */
-export class InstanceSupportsDto {
-  @ApiProperty({
-    description:
-      'Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal',
-  })
-  backups: boolean;
-
-  @ApiProperty({ description: 'Copy another instance into it' })
-  copies: boolean;
-
-  @ApiProperty({
-    description:
-      'More domains than its main one, another main one, and HTTPS certificates',
-  })
-  domains: boolean;
-
-  @ApiProperty() logs: boolean;
-  @ApiProperty() shell: boolean;
-  @ApiProperty({ description: 'CPU and memory' }) metrics: boolean;
-
-  @ApiProperty({ description: 'The daily sizes of its database and filestore' })
-  sizes: boolean;
-
-  @ApiProperty() loginLinks: boolean;
-}
-
-export class InstanceDetailDto extends InstanceDto {
   @ApiProperty({
     type: InstanceSupportsDto,
     description:
@@ -668,6 +666,10 @@ export class InstanceDetailDto extends InstanceDto {
   })
   supports: InstanceSupportsDto;
 
+  @ApiProperty() createdAt: Date;
+}
+
+export class InstanceDetailDto extends InstanceDto {
   @ApiProperty({
     type: Number,
     nullable: true,
