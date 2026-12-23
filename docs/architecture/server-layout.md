@@ -2,7 +2,7 @@
 
 > **Status: proposal.** Build to it as written (open decision 3 in [open.md](../decisions/open.md)). The owner may change it. Owned by the ansible area.
 
-What a server looks like once Zillsh manages it. The ansible roles create exactly this, and the engine relies on these names.
+What a server looks like once Zillsh manages it over SSH. The cluster Zillsh runs in is also among a team's servers, and none of this applies to it: see [decision 0017](../decisions/0017-instances-in-a-cluster.md) and [runtime-image.md](runtime-image.md). The ansible roles create exactly this, and the engine relies on these names.
 
 ## Access
 

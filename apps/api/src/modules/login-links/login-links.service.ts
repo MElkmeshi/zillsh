@@ -11,6 +11,7 @@ import { SshExec } from '../../engine/ssh/ssh-exec.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { conflict } from '../instances/conflict.js';
 import { Instance } from '../instances/entities.js';
+import { refuseCluster } from '../servers/not-a-cluster.js';
 import { instanceLink, instanceUrl } from '../instances/views.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import type { User } from '../users/user.entity.js';
@@ -110,6 +111,7 @@ export class LoginLinksService {
         })
       : null;
     if (!instance) throw new NotFoundException('Instance not found');
+    refuseCluster(instance.server, 'Login links');
     return instance;
   }
 

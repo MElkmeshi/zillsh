@@ -10,6 +10,8 @@ import {
   type BackupExportJob,
   type BackupFolderJob,
   CERTIFICATES_PROBE,
+  CLUSTER_CHECK,
+  type ClusterCheckJob,
   INSTANCE_BACKUP,
   INSTANCE_CONFIGURE,
   INSTANCE_DOMAINS,
@@ -48,6 +50,7 @@ import {
   InstanceRestore,
 } from './backup-jobs.js';
 import { BackupFolder } from './backup-folder.js';
+import { ClusterCheck } from './cluster-check.js';
 import { InstanceConfigure } from './instance-configure.js';
 import { InstanceDomains } from './instance-domains.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
@@ -84,6 +87,7 @@ export class EngineProcessor extends WorkerHost {
     private readonly backupFolder: BackupFolder,
     private readonly serverCreate: ServerCreate,
     private readonly backupExport: BackupExport,
+    private readonly clusterCheck: ClusterCheck,
   ) {
     super();
   }
@@ -122,6 +126,8 @@ export class EngineProcessor extends WorkerHost {
         return this.serverBootstrap.run(job.data as ServerBootstrapJob);
       case SERVER_CREATE:
         return this.serverCreate.run(job.data as ServerCreateJob);
+      case CLUSTER_CHECK:
+        return this.clusterCheck.run(job.data as ClusterCheckJob);
       case INSTANCE_UPDATE:
         return this.instanceUpdate.run(job.data as InstanceUpdateJob);
       case INSTANCE_REMOVE:

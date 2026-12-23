@@ -41,6 +41,11 @@ src/engine/
 │  ├─ ssh-files.ts       a private folder with one server's key and host key, and ssh's options
 │  ├─ ssh-exec.ts        SshExec.run(target, command[]): one fixed command, its output
 │  └─ shell-sessions.ts  ShellSessions: interactive shells as an instance's user (web shell)
+├─ cluster/              the Kubernetes cluster Zillsh runs in (decision 0017)
+│  ├─ cluster-client.ts  ClusterClient.connect(): the only code that calls Kubernetes
+│  ├─ pods.ts            a pod within the `restricted` standard, and a Job run to its end
+│  ├─ rights.ts          the chart's Role, as the engine needs it
+│  └─ checks.ts          the checks of "This cluster"
 ├─ metrics/
 │  ├─ metric.entity.ts      the engine's own data: one reading per server or instance per minute
 │  ├─ parse.ts              the one read-only command, and its parser
@@ -51,6 +56,7 @@ src/engine/
 │  ├─ server-create.ts          the server.create job: a machine at a provider, then server.bootstrap
 │  ├─ cloud-config.ts           the user data of that machine: root's key and its host key
 │  ├─ server-bootstrap.ts       the server.bootstrap job
+│  ├─ cluster-check.ts          the cluster.check job
 │  ├─ run-log.ts                appends output to Run.log in ordered batches
 │  └─ stale-runs.ts             at startup, fails runs a restart interrupted
 ├─ logs/                 later: storing and streaming run output
@@ -62,6 +68,12 @@ Tests live next to the code as `*.spec.ts`, including tests that run real playbo
 **Start the test server before running the API's tests:** `dc up -d --wait testserver`. The runner's tests stop with that instruction if it is not running. A fresh test server makes the first run take about two minutes; later runs take seconds.
 
 **Creating a server at a provider** (`server-create-cloud.spec.ts`) also needs `dc up -d --wait cloudserver`, the machine the fake Hetzner and DigitalOcean APIs create; without it that file is skipped. One machine exists at a time, and what a bootstrap installed stays in the container: for a fresh one, `dc up -d --wait --force-recreate cloudserver`.
+
+**Checking the cluster** (`cluster-check.spec.ts`) needs `dc up -d --wait cluster`; without it that file is skipped.
+
+## Using Kubernetes
+
+Inject `ClusterClient` and call `connect()` once per run. Every call is to the instances' namespace and throws a `ClusterError` whose message is safe to log. The chart's Role gives the rights: `rights.spec.ts` fails when `rights.ts` and the chart differ. Never log an error of the client library itself: it holds the whole answer.
 
 ## Using the runner
 

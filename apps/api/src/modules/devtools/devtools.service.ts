@@ -22,6 +22,7 @@ import { allowed } from '../instances/permissions.js';
 import { refuseWhileStopped } from '../instances/stopped.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Server } from '../servers/entities.js';
+import { refuseCluster } from '../servers/not-a-cluster.js';
 import type { Role } from '../teams/roles.js';
 import {
   cutLine,
@@ -246,6 +247,7 @@ export class DevtoolsService {
     const server = await this.dataSource.manager.findOneByOrFail(Server, {
       id: instance.serverId,
     });
+    refuseCluster(server, 'The shell, logs and database tools');
     // A server whose host key nobody confirmed yet cannot be reached safely: say so,
     // instead of letting serverTarget's error become a 500.
     if (!server.hostKey)

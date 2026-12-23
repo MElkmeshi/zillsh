@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { planServerEdit } from './server-edit.js';
 
 const server = {
+  kind: 'ssh' as const,
   name: 'web-1',
   host: 'web1.example.com',
   port: 22,

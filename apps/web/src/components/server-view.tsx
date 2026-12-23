@@ -282,14 +282,14 @@ export function ServerView({
         </p>
         {server.thisServer ? (
           <>
-            <CopyField label="Zillsh's public key" value={server.publicKey} />
+            <CopyField label="Zillsh's public key" value={server.publicKey ?? ""} />
             <p className="text-xs text-muted-foreground">
               Zillsh&apos;s installer installed this key on the machine Zillsh runs on.
             </p>
           </>
         ) : provider ? (
           <>
-            <CopyField label="Zillsh's public key" value={server.publicKey} />
+            <CopyField label="Zillsh's public key" value={server.publicKey ?? ""} />
             <p className="text-xs text-muted-foreground">
               Zillsh made this key and the host key for this server, and gave both to its machine at {provider} when it
               created it.

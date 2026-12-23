@@ -1,6 +1,8 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { AnsibleRunner } from './ansible/ansible-runner.js';
+import { loadConfig } from '../config/config.js';
+import { ClusterClient } from './cluster/cluster-client.js';
 import { loadEngineConfig } from './engine.config.js';
 import { Rclone } from './rclone/rclone.js';
 import { ShellSessions } from './ssh/shell-sessions.js';
@@ -26,6 +28,10 @@ export const ENGINE_QUEUE = 'engine';
     { provide: SshExec, useFactory: () => new SshExec() },
     { provide: ShellSessions, useFactory: () => new ShellSessions() },
     { provide: Rclone, useFactory: () => new Rclone() },
+    {
+      provide: ClusterClient,
+      useFactory: () => new ClusterClient(loadConfig().cluster),
+    },
   ],
   exports: [
     BullModule,
@@ -34,6 +40,7 @@ export const ENGINE_QUEUE = 'engine';
     SshExec,
     ShellSessions,
     Rclone,
+    ClusterClient,
   ],
 })
 export class EngineModule {}

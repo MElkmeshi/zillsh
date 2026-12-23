@@ -199,7 +199,7 @@ export function commandGroups({
       label: server.name,
       // A server Zillsh is creating has no address yet: its provider says where it will be.
       detail: server.host ? `${server.user}@${server.host}` : server.provider ? PROVIDER_NAMES[server.provider] : undefined,
-      keywords: server.host,
+      keywords: server.host ?? undefined,
       icon: Server,
       status: statusWords.server[server.status],
       href: `/teams/${teamId}/servers/${server.id}`,

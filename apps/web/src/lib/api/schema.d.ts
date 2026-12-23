@@ -772,6 +772,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/this-cluster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ThisClusterController_status"];
+        put?: never;
+        post: operations["ThisClusterController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/instances": {
         parameters: {
             query?: never;
@@ -2065,11 +2081,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            host: string;
-            port: number;
-            user: string;
             /**
-             * @description `creating`: Zillsh is creating its machine at its provider, before its bootstrap
+             * @description `ssh`: a machine Zillsh reaches over SSH. `cluster`: the Kubernetes cluster Zillsh runs in (POST /teams/{teamId}/this-cluster), with no host, port, user or key: all null
+             * @enum {string}
+             */
+            kind: "ssh" | "cluster";
+            host: string | null;
+            port: number | null;
+            user: string | null;
+            /**
+             * @description `creating`: Zillsh is creating its machine at its provider, before its bootstrap. `bootstrapping`, for a cluster: its check is queued or running
              * @enum {string}
              */
             status: "new" | "creating" | "bootstrapping" | "ready" | "unreachable" | "failed";
@@ -2117,6 +2138,16 @@ export interface components {
             pythonVersions?: string[];
             /** @example 0.12.6.1 */
             wkhtmltopdfVersion?: string;
+            /**
+             * @description A cluster only
+             * @example 1.37.4
+             */
+            kubernetesVersion?: string;
+            /**
+             * @description A cluster only
+             * @example 1.31.0
+             */
+            cloudnativepgVersion?: string;
         };
         RunSummaryDto: {
             /** Format: uuid */
@@ -2136,11 +2167,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            host: string;
-            port: number;
-            user: string;
             /**
-             * @description `creating`: Zillsh is creating its machine at its provider, before its bootstrap
+             * @description `ssh`: a machine Zillsh reaches over SSH. `cluster`: the Kubernetes cluster Zillsh runs in (POST /teams/{teamId}/this-cluster), with no host, port, user or key: all null
+             * @enum {string}
+             */
+            kind: "ssh" | "cluster";
+            host: string | null;
+            port: number | null;
+            user: string | null;
+            /**
+             * @description `creating`: Zillsh is creating its machine at its provider, before its bootstrap. `bootstrapping`, for a cluster: its check is queued or running
              * @enum {string}
              */
             status: "new" | "creating" | "bootstrapping" | "ready" | "unreachable" | "failed";
@@ -2160,8 +2196,8 @@ export interface components {
             size: string | null;
             /** Format: date-time */
             createdAt: string;
-            /** @description Zillsh's public key for this server: one authorized_keys line */
-            publicKey: string;
+            /** @description Zillsh's public key for this server: one authorized_keys line. Null for a cluster */
+            publicKey: string | null;
             /** @description The machine Zillsh runs on, added from the installer's key (POST /teams/{teamId}/this-server) */
             thisServer: boolean;
             /** @description The trusted host key's fingerprint */
@@ -2260,6 +2296,12 @@ export interface components {
         };
         NewThisServerDto: {
             name: string;
+        };
+        ThisClusterDto: {
+            /** @description True when Zillsh is set up to run Odoo in the cluster it runs in (the chart's instances.enabled) and this team hasn't added it yet */
+            available: boolean;
+            /** @description Present, and true, when another team has added it already */
+            taken?: boolean;
         };
         LastBackupDto: {
             /** Format: date-time */
@@ -5805,7 +5847,7 @@ export interface operations {
                     "application/json": components["schemas"]["ServerDto"];
                 };
             };
-            /** @description A field breaks the rules of adding a server, or "This server" was given anything but a name */
+            /** @description A field breaks the rules of adding a server, or "This server" or a cluster was given anything but a name */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5868,6 +5910,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description It is a cluster: it has no host key */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The server could not be reached; the message says why */
             422: {
                 headers: {
@@ -5893,7 +5942,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The queued run. For a server Zillsh created at a provider whose creation has not succeeded yet, retries the creation instead: a server_create run, from where the last one stopped (the server is `creating` again) */
+            /** @description The queued run. For a server Zillsh created at a provider whose creation has not succeeded yet, retries the creation instead: a server_create run, from where the last one stopped (the server is `creating` again). For a cluster, checks it again: a cluster_check run */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -6059,6 +6108,80 @@ export interface operations {
                 content?: never;
             };
             /** @description A team manages this server already, or Zillsh runs on Kubernetes, where there is none */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ThisClusterController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThisClusterDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ThisClusterController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewThisServerDto"];
+            };
+        };
+        responses: {
+            /** @description The new server, of kind `cluster`, with its check (a cluster_check run) queued as latestRun */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or Zillsh isn't set up to run Odoo in a cluster */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A team uses this cluster already */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -28,6 +28,7 @@ import {
   InstanceRestore,
 } from './backup-jobs.js';
 import { BackupFolder } from './backup-folder.js';
+import { ClusterCheck } from './cluster-check.js';
 import { InstanceConfigure } from './instance-configure.js';
 import { InstanceDomains } from './instance-domains.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
@@ -68,6 +69,7 @@ import { StaleRuns } from './stale-runs.js';
     PlaybookRuns,
     ServerBootstrap,
     ServerCreate,
+    ClusterCheck,
     InstanceUpdate,
     InstanceRemove,
     InstanceConfigure,
@@ -90,6 +92,7 @@ import { StaleRuns } from './stale-runs.js';
   exports: [
     ServerBootstrap,
     ServerCreate,
+    ClusterCheck,
     InstanceUpdate,
     InstanceRemove,
     InstanceConfigure,

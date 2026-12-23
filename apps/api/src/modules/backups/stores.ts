@@ -219,7 +219,7 @@ export class BackupStores {
       remote: {
         // ponytail: the same SSH port as from Zillsh; a server reached through a
         // forwarded port would need its own port here.
-        host: server.id === runsOn?.id ? LOOPBACK : server.host,
+        host: server.id === runsOn?.id ? LOOPBACK : (server.host as string),
         port: server.port,
         user: FOLDER_USER,
         hostKey: server.hostKey,

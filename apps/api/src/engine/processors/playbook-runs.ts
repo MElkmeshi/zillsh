@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import type { Server } from '../../modules/servers/entities.js';
 import { AnsibleRunner } from '../ansible/ansible-runner.js';
+import { serverTarget } from '../ssh/server-target.js';
 import { RunLog } from './run-log.js';
 import { StepSignal } from './step-signal.js';
 
@@ -73,16 +74,8 @@ export class PlaybookRuns {
     let outcome: PlaybookOutcome;
     try {
       const vars = await prepare((line) => log.add(line));
-      if (!server.hostKey)
-        throw new Error("the server's host key is not trusted yet");
       const result = await this.runner.run({
-        target: {
-          host: server.host,
-          port: server.port,
-          user: server.sshUser,
-          privateKey: this.secrets.decrypt(server.privateKey), // in memory only
-          hostKey: server.hostKey,
-        },
+        target: serverTarget(server, this.secrets),
         playbook,
         vars,
         onLine: (line) => {

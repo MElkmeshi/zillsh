@@ -1,0 +1,256 @@
+import { getQueueToken } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import request from 'supertest';
+import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
+import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import { SETUP_TOKEN } from './test-env.js';
+
+// "This cluster" (T-132): the ZILL_CLUSTER_* variables are set in development,
+// whether the cluster service runs or not, and nothing here calls Kubernetes:
+// workers are off, so the queued check stays queued.
+// src/engine/processors/cluster-check.spec.ts runs it.
+const password = 'a long enough password';
+
+async function setup() {
+  const ctx = await createTestApp();
+  await resetDatabase(ctx.dataSource);
+  const owner = sessionCookie(
+    await request(ctx.http).post('/setup').send({
+      name: 'Owner',
+      email: 'owner@example.test',
+      password,
+      token: SETUP_TOKEN,
+    }),
+  );
+  const team = async (name: string) =>
+    (
+      await request(ctx.http)
+        .post('/teams')
+        .set('Cookie', owner)
+        .send({ name })
+        .expect(201)
+    ).body.id as string;
+  return { ctx, owner, team };
+}
+
+describe('this cluster', () => {
+  let ctx: Awaited<ReturnType<typeof createTestApp>>;
+  let queue: Queue;
+  let owner: string;
+  let developer: string;
+  let outsider: string;
+  let ops: string;
+  let other: string;
+  let clusterId: string;
+
+  const get = (path: string, cookie = owner) =>
+    request(ctx.http).get(`/teams/${ops}${path}`).set('Cookie', cookie);
+  const post = (path: string, body: object = {}, cookie = owner) =>
+    request(ctx.http)
+      .post(`/teams/${ops}${path}`)
+      .set('Cookie', cookie)
+      .send(body);
+  const status = async (team: string) =>
+    (
+      await request(ctx.http)
+        .get(`/teams/${team}/this-cluster`)
+        .set('Cookie', owner)
+        .expect(200)
+    ).body as object;
+  const sql = (query: string, params: unknown[] = []) =>
+    ctx.dataSource.query(query, params) as Promise<Record<string, unknown>[]>;
+  const endRuns = (as: string) =>
+    sql('UPDATE runs SET status = $2 WHERE server_id = $1', [clusterId, as]);
+
+  beforeAll(async () => {
+    const made = await setup();
+    ({ ctx, owner } = made);
+    queue = ctx.app.get<Queue>(getQueueToken(ENGINE_QUEUE));
+    await queue.obliterate({ force: true });
+    ops = await made.team('Ops');
+    other = await made.team('Other');
+    const join = async (teamId: string, email: string) => {
+      const { token } = (
+        await request(ctx.http)
+          .post(`/teams/${teamId}/invites`)
+          .set('Cookie', owner)
+          .send({ role: 'developer' })
+      ).body;
+      return sessionCookie(
+        await request(ctx.http)
+          .post(`/invites/${token}/accept`)
+          .send({ name: email, email, password }),
+      );
+    };
+    developer = await join(ops, 'dev@example.test');
+    outsider = await join(
+      await made.team('Elsewhere'),
+      'outsider@example.test',
+    );
+  });
+
+  afterAll(async () => {
+    await ctx.app.close();
+  });
+
+  it('is offered to the team, and only its managers may add it', async () => {
+    expect(await status(ops)).toEqual({ available: true });
+    await get('/this-cluster', outsider).expect(404);
+    await post('/this-cluster', { name: 'K' }, outsider).expect(404);
+    await post('/this-cluster', { name: 'K' }, developer).expect(403);
+  });
+
+  it('is added as a server without an address or a key, its check queued with ids only', async () => {
+    const { body } = await post('/this-cluster', { name: ' Our cluster ' });
+    expect(body).toMatchObject({
+      name: 'Our cluster',
+      kind: 'cluster',
+      host: null,
+      port: null,
+      user: null,
+      publicKey: null,
+      hostKeyFingerprint: null,
+      thisServer: false,
+      status: 'bootstrapping',
+      latestRun: { playbook: 'cluster_check', status: 'queued' },
+    });
+    clusterId = body.id;
+    const job = await queue.getJob(body.latestRun.id);
+    expect(job?.name).toBe('cluster.check');
+    expect(job?.data).toEqual({
+      serverId: clusterId,
+      runId: body.latestRun.id,
+    });
+    expect((await get('/servers').expect(200)).body).toMatchObject([
+      { id: clusterId, kind: 'cluster', host: null },
+    ]);
+    const [row] = await sql(
+      'SELECT message FROM activities WHERE server_id = $1',
+      [clusterId],
+    );
+    expect(row.message).toBe('Check of cluster Our cluster queued');
+  });
+
+  it('belongs to one team at a time', async () => {
+    expect(await status(ops)).toEqual({ available: false });
+    expect(await status(other)).toEqual({ available: true, taken: true });
+    const again = await post('/this-cluster', { name: 'K' }).expect(409);
+    expect(again.body.message).toBe('Your team already uses this cluster');
+    const taken = await request(ctx.http)
+      .post(`/teams/${other}/this-cluster`)
+      .set('Cookie', owner)
+      .send({ name: 'K' })
+      .expect(409);
+    expect(taken.body.message).toBe('Another team already uses this cluster');
+    // Whatever the code does, the database holds one, and an SSH server whole.
+    await expect(
+      sql(
+        `INSERT INTO servers (team_id, name, kind) VALUES ($1, 'K', 'cluster')`,
+        [other],
+      ),
+    ).rejects.toThrow('UQ_servers_cluster');
+    await expect(
+      sql(`INSERT INTO servers (team_id, name) VALUES ($1, 'S')`, [other]),
+    ).rejects.toThrow('CHK_servers_kind');
+  });
+
+  it('is checked again as a server is bootstrapped again', async () => {
+    const path = `/servers/${clusterId}/bootstrap`;
+    await post(path).expect(409); // the first is queued still
+    await endRuns('failed');
+    await sql(`UPDATE servers SET status = 'failed' WHERE id = $1`, [
+      clusterId,
+    ]);
+    expect((await get('/overview').expect(200)).body.attention).toMatchObject([
+      { kind: 'server.failed', details: 'Check of cluster Our cluster failed' },
+    ]);
+    const { body } = await post(path).expect(202);
+    expect(body).toMatchObject({ playbook: 'cluster_check', status: 'queued' });
+    expect((await queue.getJob(body.id))?.name).toBe('cluster.check');
+    await endRuns('success');
+    await sql(`UPDATE servers SET status = 'ready' WHERE id = $1`, [clusterId]);
+  });
+
+  it('refuses what needs a server reached over SSH, and says why', async () => {
+    const scan = await post(`/servers/${clusterId}/host-key/scan`).expect(409);
+    expect(scan.body.message).toBe(
+      'Host keys need a server Zillsh reaches over SSH, and Our cluster is a cluster',
+    );
+    const edit = (body: object) =>
+      request(ctx.http)
+        .patch(`/teams/${ops}/servers/${clusterId}`)
+        .set('Cookie', owner)
+        .send(body);
+    expect((await edit({ host: 'a.test' }).expect(400)).body.message).toBe(
+      'A cluster has no address, SSH port or SSH user. Only its name can change.',
+    );
+    expect((await edit({ name: 'K8s' }).expect(200)).body).toMatchObject({
+      name: 'K8s',
+      status: 'ready',
+    });
+    const folder = await post('/backup-storages', {
+      kind: 'server_folder',
+      name: 'Folder',
+      serverFolder: { serverId: clusterId, folder: '/srv/backups' },
+    }).expect(409);
+    expect(folder.body.message).toMatch(/^Backup folders need a server/);
+    const instance = await post('/instances', {
+      serverId: clusterId,
+      name: 'shop',
+      odooVersion: '17.0',
+    }).expect(409);
+    expect(instance.body.message).toBe(
+      "K8s is a cluster: Zillsh can't create instances in it yet. Choose a server",
+    );
+  });
+
+  it('with an instance in it: no logs, shell or login links, and no removal', async () => {
+    const id = 'c1u5t3r7';
+    await sql(
+      `INSERT INTO instances (id, team_id, server_id, name, odoo_version, hostname, http_port, gevent_port, status)
+       VALUES ($1, $2, $3, 'shop', '17.0', 'shop.zill.test', 8100, 8101, 'running')`,
+      [id, ops, clusterId],
+    );
+    const logs = await get(`/instances/${id}/log`).expect(409);
+    expect(logs.body.message).toMatch(
+      /^The shell, logs and database tools need a server/,
+    );
+    const users = await get(`/instances/${id}/odoo-users`).expect(409);
+    expect(users.body.message).toMatch(/^Login links need a server/);
+    const remove = () =>
+      request(ctx.http)
+        .delete(`/teams/${ops}/servers/${clusterId}`)
+        .set('Cookie', owner);
+    expect((await remove().expect(409)).body.message).toBe(
+      'Remove the instances on this server first',
+    );
+    await sql('DELETE FROM instances WHERE id = $1', [id]);
+    await remove().expect(204);
+    expect(await status(other)).toEqual({ available: true });
+  });
+});
+
+describe('this cluster, not set up', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('is never offered, and adding it says what to turn on', async () => {
+    for (const name of Object.keys(process.env))
+      if (name.startsWith('ZILL_CLUSTER_')) vi.stubEnv(name, '');
+    const { ctx, owner, team } = await setup();
+    try {
+      const path = `/teams/${await team('Ops')}/this-cluster`;
+      const offered = await request(ctx.http).get(path).set('Cookie', owner);
+      expect(offered.body).toEqual({ available: false });
+      const refused = await request(ctx.http)
+        .post(path)
+        .set('Cookie', owner)
+        .send({ name: 'K' })
+        .expect(404);
+      expect(refused.body.message).toMatch(/instances\.enabled/);
+    } finally {
+      await ctx.app.close();
+    }
+  });
+});

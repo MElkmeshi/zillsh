@@ -20,8 +20,13 @@ export type ServerStatus =
 
 /** The run that creates a server's machine at a provider: no playbook, its steps in the log. */
 export const SERVER_CREATE_RUN = 'server_create';
+/** The run that checks the cluster Zillsh runs in: no playbook, its checks as steps in the log. */
+export const CLUSTER_CHECK_RUN = 'cluster_check';
 export type RunStatus = 'queued' | 'running' | 'success' | 'failed';
 export const ACTIVE_RUN: RunStatus[] = ['queued', 'running'];
+
+/** `ssh`: a machine Zillsh reaches over SSH. `cluster`: the Kubernetes cluster it runs in (decision 0017). */
+export type ServerKind = 'ssh' | 'cluster';
 
 @Entity('servers')
 // The machine Zillsh runs on is managed by one team at a time.
@@ -29,6 +34,15 @@ export const ACTIVE_RUN: RunStatus[] = ['queued', 'running'];
   unique: true,
   where: 'this_server',
 })
+// So is the cluster it runs in.
+@Index('UQ_servers_cluster', ['kind'], {
+  unique: true,
+  where: "kind = 'cluster'",
+})
+@Check(
+  'CHK_servers_kind',
+  "kind = 'cluster' OR (kind = 'ssh' AND host IS NOT NULL AND ssh_user IS NOT NULL AND private_key IS NOT NULL AND public_key IS NOT NULL)",
+)
 export class Server {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -44,21 +58,25 @@ export class Server {
   @Column()
   name: string;
 
-  @Column()
-  host: string;
+  @Column({ type: 'varchar', length: 16, default: 'ssh' })
+  kind: ServerKind;
+
+  /** Null, as the user and the key pair, only for a cluster. */
+  @Column({ type: 'varchar', nullable: true })
+  host: string | null;
 
   @Column({ type: 'int', default: 22 })
   port: number;
 
-  @Column({ name: 'ssh_user' })
-  sshUser: string;
+  @Column({ name: 'ssh_user', type: 'varchar', nullable: true })
+  sshUser: string | null;
 
   /** Encrypted with SecretBox. Never returned by the API. */
-  @Column({ name: 'private_key', type: 'text' })
-  privateKey: string;
+  @Column({ name: 'private_key', type: 'text', nullable: true })
+  privateKey: string | null;
 
-  @Column({ name: 'public_key' })
-  publicKey: string;
+  @Column({ name: 'public_key', type: 'varchar', nullable: true })
+  publicKey: string | null;
 
   /** The trusted host key, once the user confirmed its fingerprint. */
   @Column({ name: 'host_key', type: 'text', nullable: true })
@@ -75,7 +93,7 @@ export class Server {
   @Column({ name: 'this_server', default: false })
   thisServer: boolean;
 
-  /** What server_bootstrap reported, as the playbook wrote it. */
+  /** What server_bootstrap reported, as the playbook wrote it; for a cluster, what its check found. */
   @Column({ type: 'jsonb', nullable: true })
   facts: Record<string, unknown> | null;
 

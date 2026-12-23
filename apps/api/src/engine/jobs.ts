@@ -29,6 +29,21 @@ export interface ServerCreateJob {
 }
 
 /**
+ * Check the cluster Zillsh runs in (decision 0017, point 9): its rights, the
+ * namespace, CloudNativePG and Postgres, the shared storage, the Ingress and
+ * the runtime image, each a step of the run's log. It goes on after a failure,
+ * so one run names everything missing, and deletes what it made in the
+ * cluster. The server becomes `ready` or `failed`.
+ */
+export const CLUSTER_CHECK = 'cluster.check';
+
+export interface ClusterCheckJob {
+  serverId: string;
+  /** The queued Run (`cluster_check`) that records the checks. */
+  runId: string;
+}
+
+/**
  * Run an update of an instance with the instance_deploy playbook: bring it to
  * its attached repositories, with the database mode and upgrade the update
  * holds (M12). Replaces T-019's instance.deploy. Database `restore` (decision

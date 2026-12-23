@@ -17,7 +17,7 @@ import {
   PROVIDER_KINDS,
   type ProviderKind,
 } from '../integrations/cloud-provider.js';
-import type { RunStatus, ServerStatus } from './entities.js';
+import type { RunStatus, ServerKind, ServerStatus } from './entities.js';
 
 const SERVER_STATUSES: ServerStatus[] = [
   'new',
@@ -27,6 +27,7 @@ const SERVER_STATUSES: ServerStatus[] = [
   'unreachable',
   'failed',
 ];
+const SERVER_KINDS: ServerKind[] = ['ssh', 'cluster'];
 const RUN_STATUSES = ['queued', 'running', 'success', 'failed'];
 
 export class NewServerDto {
@@ -186,6 +187,12 @@ export class FactsDto {
 
   @ApiPropertyOptional({ example: '0.12.6.1' })
   wkhtmltopdfVersion?: string;
+
+  @ApiPropertyOptional({ example: '1.37.4', description: 'A cluster only' })
+  kubernetesVersion?: string;
+
+  @ApiPropertyOptional({ example: '1.31.0', description: 'A cluster only' })
+  cloudnativepgVersion?: string;
 }
 
 export class RunSummaryDto {
@@ -223,19 +230,26 @@ export class ServerSummaryDto {
   @ApiProperty()
   name: string;
 
-  @ApiProperty()
-  host: string;
+  @ApiProperty({
+    enum: SERVER_KINDS,
+    description:
+      '`ssh`: a machine Zillsh reaches over SSH. `cluster`: the Kubernetes cluster Zillsh runs in (POST /teams/{teamId}/this-cluster), with no host, port, user or key: all null',
+  })
+  kind: ServerKind;
 
-  @ApiProperty()
-  port: number;
+  @ApiProperty({ type: String, nullable: true })
+  host: string | null;
 
-  @ApiProperty()
-  user: string;
+  @ApiProperty({ type: Number, nullable: true })
+  port: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  user: string | null;
 
   @ApiProperty({
     enum: SERVER_STATUSES,
     description:
-      '`creating`: Zillsh is creating its machine at its provider, before its bootstrap',
+      '`creating`: Zillsh is creating its machine at its provider, before its bootstrap. `bootstrapping`, for a cluster: its check is queued or running',
   })
   status: ServerStatus;
 
@@ -268,10 +282,12 @@ export class ServerSummaryDto {
 
 export class ServerDto extends ServerSummaryDto {
   @ApiProperty({
+    type: String,
+    nullable: true,
     description:
-      "Zillsh's public key for this server: one authorized_keys line",
+      "Zillsh's public key for this server: one authorized_keys line. Null for a cluster",
   })
-  publicKey: string;
+  publicKey: string | null;
 
   @ApiProperty({
     description:
@@ -321,6 +337,21 @@ export class ThisServerDto {
   taken?: boolean;
 }
 
+export class ThisClusterDto {
+  @ApiProperty({
+    description:
+      "True when Zillsh is set up to run Odoo in the cluster it runs in (the chart's instances.enabled) and this team hasn't added it yet",
+  })
+  available: boolean;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'Present, and true, when another team has added it already',
+  })
+  taken?: boolean;
+}
+
+/** The name a team gives "This server", or "This cluster". */
 export class NewThisServerDto {
   @ApiProperty({ minLength: 1, maxLength: 64 })
   @IsString()

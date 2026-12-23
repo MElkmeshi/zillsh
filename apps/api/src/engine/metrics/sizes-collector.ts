@@ -56,7 +56,7 @@ export class SizesCollector implements OnApplicationBootstrap {
       .query(`SELECT i.id, i.server_id FROM instances i
               JOIN servers s ON s.id = i.server_id
               WHERE i.current_update_id IS NOT NULL AND i.status <> 'removing'
-                AND s.status IN ('ready', 'unreachable') AND s.host_key IS NOT NULL
+                AND s.kind = 'ssh' AND s.status IN ('ready', 'unreachable') AND s.host_key IS NOT NULL
               ORDER BY i.server_id, i.id`);
     const servers = new Map<string, Server | null>();
     for (const row of rows) {

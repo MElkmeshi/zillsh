@@ -20,6 +20,7 @@ import {
 } from '../jobs.js';
 import { HOST } from '../ssh/rules.js';
 import { SshExec } from '../ssh/ssh-exec.js';
+import { serverTarget } from '../ssh/server-target.js';
 import { fingerprint } from '../ssh/ssh-tools.js';
 import { cloudConfig } from './cloud-config.js';
 import { PlaybookRuns } from './playbook-runs.js';
@@ -152,7 +153,7 @@ export class ServerCreate {
       if (!server.hostPrivateKey || !server.hostKey)
         fail(new Error('the host key Zillsh made for it is missing'));
       const userData = cloudConfig({
-        authorizedKey: server.publicKey,
+        authorizedKey: server.publicKey as string,
         hostPrivateKey: this.secrets.decrypt(server.hostPrivateKey!),
         hostPublicKey: server.hostKey!,
       });
@@ -212,19 +213,14 @@ export class ServerCreate {
     fail: (error: unknown) => never,
   ): Promise<void> {
     const hostKey = server.hostKey!;
+    server.host = host; // recorded already
     log.add(
       `Zillsh: waiting for SSH to answer with the host key Zillsh made, ${fingerprint(hostKey)}.`,
     );
     let last = '';
     const answered = await this.until(this.timing.sshMs, async () => {
       const { exitCode, stderr } = await this.ssh.run(
-        {
-          host,
-          port: server.port,
-          user: server.sshUser,
-          privateKey: this.secrets.decrypt(server.privateKey), // in memory only
-          hostKey,
-        },
+        serverTarget(server, this.secrets),
         ['true'],
         { timeoutMs: 30_000 },
       );
