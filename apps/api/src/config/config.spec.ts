@@ -30,6 +30,80 @@ describe('loadConfig', () => {
     );
   });
 
+  it('reads the ZILL_CLUSTER_ variables, all or none, and never echoes one', () => {
+    expect(loadConfig(base).cluster).toBeUndefined();
+    // KUBECONFIG alone, as on a developer's machine, is no cluster to use.
+    expect(
+      loadConfig({ ...base, KUBECONFIG: '/kubeconfig/config' }).cluster,
+    ).toBeUndefined();
+    const four = {
+      ...base,
+      ZILL_CLUSTER_NAMESPACE: 'zillsh-instances',
+      ZILL_CLUSTER_POSTGRES: 'postgres',
+      ZILL_CLUSTER_STORAGE_CLASS: 'nfs.example',
+      ZILL_CLUSTER_RUNTIME_IMAGE: 'docker.io/herawais/zillsh-odoo:0.17.0',
+    };
+    const cluster = {
+      namespace: 'zillsh-instances',
+      postgres: 'postgres',
+      storageClass: 'nfs.example',
+      runtimeImage: 'docker.io/herawais/zillsh-odoo:0.17.0',
+      ingressAnnotations: {},
+    };
+    expect(loadConfig(four).cluster).toEqual(cluster);
+    // As the chart gives them with no class and no annotations.
+    for (const none of ['{}', 'null', ''])
+      expect(
+        loadConfig({
+          ...four,
+          ZILL_CLUSTER_INGRESS_CLASS: '',
+          ZILL_CLUSTER_INGRESS_ANNOTATIONS: none,
+        }).cluster,
+      ).toEqual(cluster);
+    expect(
+      loadConfig({
+        ...four,
+        ZILL_CLUSTER_INGRESS_CLASS: 'traefik',
+        ZILL_CLUSTER_INGRESS_ANNOTATIONS: '{"a.example/b":"c"}',
+        // It need not exist: the cluster may be down when the API starts.
+        KUBECONFIG: '/nowhere/config',
+      }).cluster,
+    ).toEqual({
+      ...cluster,
+      ingressClass: 'traefik',
+      ingressAnnotations: { 'a.example/b': 'c' },
+      kubeconfig: '/nowhere/config',
+    });
+
+    for (const name of [
+      'NAMESPACE',
+      'POSTGRES',
+      'STORAGE_CLASS',
+      'RUNTIME_IMAGE',
+    ])
+      expect(() =>
+        loadConfig({ ...four, [`ZILL_CLUSTER_${name}`]: '' }),
+      ).toThrow(
+        `ZILL_CLUSTER_${name} is required with the other ZILL_CLUSTER_ variables`,
+      );
+    expect(() =>
+      loadConfig({ ...base, ZILL_CLUSTER_INGRESS_CLASS: 'traefik' }),
+    ).toThrow('ZILL_CLUSTER_NAMESPACE is required');
+    for (const [name, bad, message] of [
+      ['NAMESPACE', 'Not_One', 'must be the name of a Kubernetes object'],
+      ['INGRESS_CLASS', 'a b', 'must be the name of a Kubernetes object'],
+      ['RUNTIME_IMAGE', 'two words', 'must be the name of an image'],
+      ['INGRESS_ANNOTATIONS', '{oops', 'must be a JSON object of strings'],
+      ['INGRESS_ANNOTATIONS', '["x-1"]', 'must be a JSON object of strings'],
+      ['INGRESS_ANNOTATIONS', '{"x-1":1}', 'must be a JSON object of strings'],
+      ['INGRESS_ANNOTATIONS', '"x-1"', 'must be a JSON object of strings'],
+    ]) {
+      const load = () => loadConfig({ ...four, [`ZILL_CLUSTER_${name}`]: bad });
+      expect(load).toThrow(`ZILL_CLUSTER_${name} ${message}`);
+      expect(load).not.toThrow(bad);
+    }
+  });
+
   it("reads ZILL_CLOUDFLARE_API_URL, Cloudflare's own when unset, and never echoes it", () => {
     const fake = 'http://fakeapis/cloudflare/client/v4';
     expect(

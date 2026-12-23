@@ -1,0 +1,300 @@
+import {
+  CoreV1Api,
+  type CoreV1Event,
+  KubeConfig,
+  type KubernetesObject,
+  KubernetesObjectApi,
+  type RequestContext,
+  type V1Pod,
+  type V1ResourceAttributes,
+  type V1SelfSubjectAccessReview,
+  type V1Status,
+  VersionApi,
+} from '@kubernetes/client-node';
+import type { ClusterConfig } from '../../config/config.js';
+
+// The only code that calls Kubernetes (decision 0017, point 15), with the
+// official client. Nothing here is logged, and an error keeps Kubernetes's
+// own message alone: the client's holds the whole answer and its headers.
+
+const REQUEST_TIMEOUT_MS = 30_000;
+
+/** Any object, with the parts Zillsh reads of kinds the client has no type for. */
+export interface ClusterObject extends KubernetesObject {
+  spec?: Record<string, unknown>;
+  status?: Record<string, unknown>;
+}
+
+/** The client's types are classes, and Zillsh's objects plain ones. */
+export type Plain<T> = { [K in keyof T]: T[K] };
+
+/** What names one object, in the instances' namespace. */
+export interface ObjectRef {
+  apiVersion: string;
+  kind: string;
+  name: string;
+}
+
+/** A call that failed, in words safe to log and show. */
+export class ClusterError extends Error {
+  constructor(
+    message: string,
+    /** Kubernetes's HTTP status; null when it didn't answer. */
+    readonly code: number | null = null,
+    /** The cluster has no such kind: what brings it isn't installed, or is too old. */
+    readonly unknownKind = false,
+  ) {
+    super(message);
+  }
+}
+
+/** Kubernetes's own message, or why it didn't answer. Never headers, a token or a whole body. */
+export function clusterError(error: unknown): ClusterError {
+  if (error instanceof ClusterError) return error;
+  const { code, body, name, message, cause } = error as Error & {
+    code?: unknown;
+    body?: unknown;
+    cause?: Error & { code?: string };
+  };
+  if (typeof code === 'number') {
+    if (code === 401)
+      return new ClusterError("Kubernetes refused Zillsh's token", 401);
+    let status = body;
+    if (typeof body === 'string')
+      try {
+        status = JSON.parse(body);
+      } catch {
+        status = null;
+      }
+    const reason = (status as V1Status | null)?.message;
+    return new ClusterError(reason || `Kubernetes answered ${code}`, code);
+  }
+  if (name === 'TimeoutError')
+    return new ClusterError(
+      `Kubernetes did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds`,
+    );
+  return new ClusterError(
+    `Kubernetes can't be reached: ${cause?.message || cause?.code || message}`,
+  );
+}
+
+/** The client's calls for objects of any kind, each with a time limit. */
+class Objects extends KubernetesObjectApi {
+  protected override requestPromise<T extends KubernetesObject>(
+    context: RequestContext,
+    ...rest: [type?: string]
+  ): Promise<T> {
+    context.setSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+    return super.requestPromise<T>(context, ...rest);
+  }
+}
+
+/** Calls to the instances' namespace. Every one throws a ClusterError when it fails. */
+export class ClusterConnection {
+  private readonly objects: Objects;
+  private readonly core: CoreV1Api;
+  private readonly versions: VersionApi;
+
+  constructor(
+    readonly config: ClusterConfig,
+    kube: KubeConfig,
+  ) {
+    this.objects = kube.makeApiClient(Objects);
+    this.core = kube.makeApiClient(CoreV1Api);
+    this.versions = kube.makeApiClient(VersionApi);
+  }
+
+  /** Kubernetes's version, such as `v1.37.4+k3s1`. Every account may ask. */
+  async version(): Promise<string> {
+    return (await this.call(() => this.versions.getCode())).gitVersion;
+  }
+
+  create<T extends KubernetesObject>(object: T): Promise<T> {
+    return this.call(
+      () =>
+        this.objects.create<T>({
+          ...object,
+          metadata: Object.assign({}, object.metadata, {
+            namespace: this.config.namespace,
+          }),
+        }),
+      object,
+    );
+  }
+
+  /** The object, or null when there is none of that name. */
+  async get<T extends KubernetesObject = ClusterObject>(
+    ref: ObjectRef,
+  ): Promise<T | null> {
+    try {
+      return await this.call(
+        () => this.objects.read(this.header(ref)) as Promise<unknown>,
+        ref,
+      ).then((object) => object as T);
+    } catch (error) {
+      if (notFound(error)) return null;
+      throw error;
+    }
+  }
+
+  /** `labels` is a label selector: `a=b,c`. */
+  async list<T extends KubernetesObject = ClusterObject>(
+    apiVersion: string,
+    kind: string,
+    labels: string,
+  ): Promise<T[]> {
+    const list = await this.call(
+      () =>
+        this.objects.list<KubernetesObject>(
+          apiVersion,
+          kind,
+          this.config.namespace,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          labels,
+        ),
+      { apiVersion, kind },
+    );
+    return list.items as T[];
+  }
+
+  /** Deletes it, and in the background what belongs to it. One that is gone is fine. */
+  async delete(ref: ObjectRef): Promise<void> {
+    try {
+      await this.call(
+        () =>
+          this.objects.delete(
+            this.header(ref),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            'Background',
+          ),
+        ref,
+      );
+    } catch (error) {
+      if (!notFound(error)) throw error;
+    }
+  }
+
+  pods(labels: string): Promise<V1Pod[]> {
+    return this.list<V1Pod>('v1', 'Pod', labels);
+  }
+
+  /** What the container printed, its last `lines` lines. */
+  logs(pod: string, lines = 100): Promise<string> {
+    return this.call(() =>
+      this.core.readNamespacedPodLog({
+        name: pod,
+        namespace: this.config.namespace,
+        tailLines: lines,
+      }),
+    ).then((text) => text ?? '');
+  }
+
+  /** The events about one object, oldest first. */
+  async events(kind: string, name: string): Promise<CoreV1Event[]> {
+    const { items } = await this.call(() =>
+      this.core.listNamespacedEvent({
+        namespace: this.config.namespace,
+        fieldSelector: `involvedObject.kind=${kind},involvedObject.name=${name}`,
+      }),
+    );
+    const at = (event: CoreV1Event) =>
+      new Date(
+        event.lastTimestamp ?? event.eventTime ?? event.firstTimestamp ?? 0,
+      ).getTime();
+    return items.sort((a, b) => at(a) - at(b));
+  }
+
+  /** Whether Zillsh's account may do this in the namespace. */
+  async may(attributes: Plain<V1ResourceAttributes>): Promise<boolean> {
+    const object = {
+      apiVersion: 'authorization.k8s.io/v1',
+      kind: 'SelfSubjectAccessReview',
+      metadata: {},
+      spec: {
+        resourceAttributes: {
+          ...attributes,
+          namespace: this.config.namespace,
+        },
+      },
+    };
+    const review = await this.call(
+      () => this.objects.create<V1SelfSubjectAccessReview>(object),
+      object,
+    );
+    return review.status?.allowed === true;
+  }
+
+  private header({ apiVersion, kind, name }: ObjectRef) {
+    return {
+      apiVersion,
+      kind,
+      metadata: { name, namespace: this.config.namespace },
+    };
+  }
+
+  private async call<T>(
+    call: () => Promise<T>,
+    object?: { apiVersion?: string; kind?: string },
+  ): Promise<T> {
+    try {
+      return await call();
+    } catch (error) {
+      // The client asks for an API group's kinds before its first call to it,
+      // and says these two when there is no such group, or no such kind.
+      const { message, code } = error as Error & { code?: unknown };
+      if (
+        object &&
+        (message.startsWith('Unrecognized API version and kind') ||
+          (code === 404 &&
+            message.startsWith('Failed to fetch resource metadata')))
+      )
+        throw new ClusterError(
+          `This cluster has no ${object.kind} (${object.apiVersion})`,
+          404,
+          true,
+        );
+      throw clusterError(error);
+    }
+  }
+}
+
+const notFound = (error: unknown) =>
+  error instanceof ClusterError && error.code === 404 && !error.unknownKind;
+
+/** Connects to the cluster Zillsh runs in: with the pod's own token, or in development with KUBECONFIG. */
+export class ClusterClient {
+  constructor(private readonly config: ClusterConfig | undefined) {}
+
+  /**
+   * A new connection for each run: the kubeconfig may have appeared or
+   * changed since the last one. A pod's token is read again as Kubernetes
+   * renews it. Throws a ClusterError; whether the cluster answers shows at
+   * the first call.
+   */
+  connect(): ClusterConnection {
+    if (!this.config)
+      throw new ClusterError(
+        "Zillsh isn't set up to run Odoo in a cluster: turn on instances.enabled in its Helm chart",
+      );
+    const kube = new KubeConfig();
+    if (this.config.kubeconfig)
+      try {
+        kube.loadFromFile(this.config.kubeconfig);
+      } catch (error) {
+        // Never the parser's message: it may quote the file, which holds a token.
+        throw new ClusterError(
+          (error as { code?: string }).code === 'ENOENT'
+            ? `Kubernetes can't be reached: there is no file ${this.config.kubeconfig} (KUBECONFIG)`
+            : `Kubernetes can't be reached: ${this.config.kubeconfig} (KUBECONFIG) can't be read`,
+        );
+      }
+    else kube.loadFromCluster();
+    return new ClusterConnection(this.config, kube);
+  }
+}

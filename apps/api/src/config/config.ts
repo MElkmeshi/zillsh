@@ -4,6 +4,27 @@ import { isIP } from 'node:net';
 import { isAbsolute } from 'node:path';
 import { HOST as HOST_NAME } from '../engine/ssh/rules.js';
 
+/**
+ * The cluster Zillsh runs in, for Odoo instances (decision 0017): what the
+ * chart sets with `instances.enabled`.
+ */
+export interface ClusterConfig {
+  /** The instances' namespace (ZILL_CLUSTER_NAMESPACE). */
+  namespace: string;
+  /** The CloudNativePG Cluster in it (ZILL_CLUSTER_POSTGRES). */
+  postgres: string;
+  /** The class of the instances' shared volumes (ZILL_CLUSTER_STORAGE_CLASS). */
+  storageClass: string;
+  /** ZILL_CLUSTER_INGRESS_CLASS. Unset: the cluster's default class. */
+  ingressClass?: string;
+  /** On every instance's Ingress (ZILL_CLUSTER_INGRESS_ANNOTATIONS, JSON). */
+  ingressAnnotations: Record<string, string>;
+  /** What instances' pods run (ZILL_CLUSTER_RUNTIME_IMAGE). */
+  runtimeImage: string;
+  /** KUBECONFIG, in development. Unset, the API uses its pod's own token. */
+  kubeconfig?: string;
+}
+
 export interface ApiConfig {
   port: number;
   /** The address the API listens on (HOST). Unset: every interface, as Node listens by default. */
@@ -56,6 +77,8 @@ export interface ApiConfig {
   hetznerApiUrl: string;
   /** DigitalOcean's API (ZILL_DIGITALOCEAN_API_URL), as hetznerApiUrl. */
   digitaloceanApiUrl: string;
+  /** Unset: Zillsh runs no instances in a cluster. */
+  cluster?: ClusterConfig;
 }
 
 /** Cloudflare's API, when ZILL_CLOUDFLARE_API_URL is unset. */
@@ -157,6 +180,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     DIGITALOCEAN_API_URL,
   );
 
+  const cluster = clusterConfig(env, errors);
+
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
   return {
@@ -177,5 +202,77 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     cloudflareApiUrl,
     hetznerApiUrl,
     digitaloceanApiUrl,
+    cluster,
+  };
+}
+
+/** A Kubernetes object's name: lower-case letters, digits, hyphens and dots. */
+const OBJECT_NAME = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;
+/** A namespace's, and a CloudNativePG Cluster's, whose Services are named after it. */
+const LABEL_NAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * The six ZILL_CLUSTER_* variables: all or none, though the Ingress class and
+ * annotations may be empty. Only their shape is checked: whether the cluster
+ * answers and has what they name is the run's to find out, so a cluster that
+ * is down never stops the API.
+ */
+function clusterConfig(
+  env: NodeJS.ProcessEnv,
+  errors: string[],
+): ClusterConfig | undefined {
+  const read = (name: string) => env[`ZILL_CLUSTER_${name}`] || '';
+  const cluster = {
+    namespace: read('NAMESPACE'),
+    postgres: read('POSTGRES'),
+    storageClass: read('STORAGE_CLASS'),
+    runtimeImage: read('RUNTIME_IMAGE'),
+  };
+  const ingressClass = read('INGRESS_CLASS');
+  const annotations = read('INGRESS_ANNOTATIONS');
+  if (![...Object.values(cluster), ingressClass, annotations].some(Boolean))
+    return undefined;
+
+  const name = (variable: string, value: string, rule: RegExp) => {
+    if (!value)
+      errors.push(
+        `ZILL_CLUSTER_${variable} is required with the other ZILL_CLUSTER_ variables`,
+      );
+    else if (!rule.test(value))
+      errors.push(
+        `ZILL_CLUSTER_${variable} must be the name of a Kubernetes object`,
+      );
+  };
+  name('NAMESPACE', cluster.namespace, LABEL_NAME);
+  name('POSTGRES', cluster.postgres, LABEL_NAME);
+  name('STORAGE_CLASS', cluster.storageClass, OBJECT_NAME);
+  if (ingressClass) name('INGRESS_CLASS', ingressClass, OBJECT_NAME);
+  if (!cluster.runtimeImage)
+    errors.push(
+      'ZILL_CLUSTER_RUNTIME_IMAGE is required with the other ZILL_CLUSTER_ variables',
+    );
+  else if (/\s/.test(cluster.runtimeImage))
+    errors.push('ZILL_CLUSTER_RUNTIME_IMAGE must be the name of an image');
+
+  let ingressAnnotations: Record<string, string> = {};
+  try {
+    const parsed: object = JSON.parse(annotations || '{}') ?? {};
+    if (
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      !Object.values(parsed).every((value) => typeof value === 'string')
+    )
+      throw new Error();
+    ingressAnnotations = parsed as Record<string, string>;
+  } catch {
+    errors.push(
+      'ZILL_CLUSTER_INGRESS_ANNOTATIONS must be a JSON object of strings',
+    );
+  }
+  return {
+    ...cluster,
+    ingressClass: ingressClass || undefined,
+    ingressAnnotations,
+    kubeconfig: env.KUBECONFIG || undefined,
   };
 }
