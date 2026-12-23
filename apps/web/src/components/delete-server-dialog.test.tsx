@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { DeleteServerDialog } from "./delete-server-dialog";
+import { CLUSTER_REMOVAL, DeleteServerDialog } from "./delete-server-dialog";
 
 const { del, router, toast } = vi.hoisted(() => ({
   del: vi.fn(),
@@ -18,8 +18,8 @@ afterEach(() => {
 });
 
 const params = { params: { path: { teamId: "t1", serverId: "s2" } } };
-const added = { id: "s2", name: "web-1", provider: null, providerId: null };
-const created = { id: "s2", name: "web-2", provider: "hetzner" as const, providerId: "60000001" };
+const added = { id: "s2", name: "web-1", kind: "ssh" as const, provider: null, providerId: null };
+const created = { id: "s2", name: "web-2", kind: "ssh" as const, provider: "hetzner" as const, providerId: "60000001" };
 
 async function open(server: ComponentProps<typeof DeleteServerDialog>["server"]) {
   render(<DeleteServerDialog teamId="t1" server={server} trigger="Delete server…" />);
@@ -105,4 +105,13 @@ test("a refusal keeps the dialog open with the API's message; each opening start
 test("a created server without a machine yet offers its firewall only", async () => {
   const dialog = await open({ ...created, providerId: null });
   expect(dialog.textContent).toContain("Its firewall, if Hetzner has one for it: no machine was created yet.");
+});
+
+test("the cluster is removed, not deleted: what stays in it, and no machine", async () => {
+  render(<DeleteServerDialog teamId="t1" server={{ ...added, name: "k8s", kind: "cluster" }} trigger="Remove cluster…" />);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove cluster…" })));
+  const dialog = screen.getByRole("alertdialog", { name: "Remove k8s?" });
+  expect(dialog.textContent).toContain(CLUSTER_REMOVAL);
+  expect(within(dialog).queryByRole("checkbox")).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Remove cluster" })).toBeDefined();
 });

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { InstanceDatabase } from "@/components/instance-database";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
 import { serverApi } from "@/lib/api/client";
+import { inCluster } from "@/lib/cluster";
 import { getTeam } from "@/lib/current-user";
 import { getInstance } from "@/lib/instance";
 import { canOpenShell } from "@/lib/roles";
@@ -35,8 +36,12 @@ async function Database({ params }: Props) {
     <InstanceDatabase
       database={database.data}
       hasDatabase={instance.currentUpdate !== null}
+      sizes={instance.supports.sizes}
+      cluster={inCluster(instance)}
       shellHref={
-        canOpenShell(team.role, instance.production) ? `/teams/${teamId}/instances/${instanceId}/shell` : null
+        instance.supports.shell && canOpenShell(team.role, instance.production)
+          ? `/teams/${teamId}/instances/${instanceId}/shell`
+          : null
       }
     />
   );

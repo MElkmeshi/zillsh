@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "@/lib/api/schema";
 import { InstancesList } from "./instances-list";
+import { onServer } from "@/lib/supports.fixture";
 
 const route = vi.hoisted(() => ({ search: "", replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -37,6 +38,7 @@ const shop: components["schemas"]["InstanceDto"] = {
   cpuPercent: 4.2,
   lastBackup: { at: hoursAgo(5), storage: "s3.example.com" },
   firstRepository: { branch: "main", deployedAt: hoursAgo(26) },
+  supports: onServer,
   createdAt: hoursAgo(100),
 };
 const staging = {

@@ -140,6 +140,51 @@ test("the server Zillsh runs on says so, and that the installer installed its ke
   expect(screen.queryByText(/Run the command on/)).toBeNull();
 });
 
+const k8s = {
+  ...server,
+  name: "k8s",
+  kind: "cluster" as const,
+  host: null,
+  port: null,
+  user: null,
+  publicKey: null,
+  hostKeyFingerprint: null,
+  status: "ready" as const,
+  facts: { kubernetesVersion: "1.37.4", cloudnativepgVersion: "1.27.0", postgresVersion: "17.7" },
+  latestRun: { ...summary, playbook: "cluster_check", status: "success" as const },
+};
+
+test("the cluster: its facts, Check again, and nothing of an address, a key or SSH", async () => {
+  post.mockResolvedValue({ data: k8s.latestRun, response: { ok: true, status: 202 } });
+  render(<ServerView team={{ id: "t1" }} initialServer={k8s} initialRun={{ ...k8s.latestRun, log: "", logLength: 0 }} canManage />);
+  const header = document.querySelector("[data-page-header]") as HTMLElement;
+  expect(within(header).getAllByRole("definition").map((value) => value.textContent)).toEqual(["The cluster Zillsh runs in"]);
+  expect(within(header).getByText("Preview")).toBeDefined();
+  expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(
+    expect.arrayContaining(["Kubernetes", "CloudNativePG", "PostgreSQL"]),
+  );
+  expect(screen.queryByText("Ubuntu")).toBeNull();
+  expect(document.body.textContent).not.toMatch(/null|SSH|key|unknown|Bootstrap/);
+  expect(screen.getByRole("region", { name: "Danger zone" }).textContent).toContain("Remove cluster…");
+  await act(async () => fireEvent.click(within(header).getByRole("button", { name: "Check again" })));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/servers/{serverId}/bootstrap", expect.anything());
+});
+
+test("a failed check of the cluster: a banner with what is missing, and Retry", () => {
+  const log = "Zillsh: 1 thing to put right, then check again: 1. No Ingress class";
+  render(
+    <ServerView
+      team={{ id: "t1" }}
+      initialServer={{ ...k8s, status: "unreachable", facts: null, latestRun: { ...k8s.latestRun, status: "failed" } }}
+      initialRun={{ ...k8s.latestRun, status: "failed", log, logLength: log.length }}
+      canManage
+    />,
+  );
+  const banner = screen.getByRole("region", { name: "The last check failed" });
+  expect(banner.textContent).toContain("No Ingress class");
+  expect(within(banner).getByRole("button")).toBeDefined();
+});
+
 const unreachable = {
   ...server,
   status: "unreachable" as const,

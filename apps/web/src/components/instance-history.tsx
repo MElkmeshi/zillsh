@@ -42,6 +42,7 @@ export async function InstanceHistory({
       teamId={teamId}
       rows={historyRows(items, { teamId, instance, now: await requestTime() })}
       total={totalOf(response)}
+      backups={instance.supports.backups}
       searching={search !== undefined || kind !== undefined || status !== undefined}
     />
   );

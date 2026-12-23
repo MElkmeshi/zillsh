@@ -77,6 +77,7 @@ export const DEFAULT_EVENTS: EventChoice[] = EVENT_GROUPS[0].events;
 const EVENT_HINTS: Partial<Record<EventChoice, string>> = {
   domains_failed: "Applying an instance's domains to its server failed",
   certificate_expiring: "Fewer than 14 days left: its automatic renewal is failing",
+  bootstrap_failed: "Or a cluster's check",
   server_problems: "Unreachable, disk or memory high, and their recoveries",
 };
 

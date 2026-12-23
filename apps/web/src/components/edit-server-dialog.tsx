@@ -33,7 +33,7 @@ export const NEW_ADDRESS = "Each instance's domain must point to the new address
 
 /**
  * Edit a server: its name, and its connection (host, SSH port, SSH user), for
- * owners and admins. "This server" edits only its name. A changed connection
+ * owners and admins. "This server" and a cluster edit only their name. A changed connection
  * says first that Zillsh will ask to confirm the new host key, then bootstrap
  * again (the API clears the key and makes the server New); a changed host also
  * that DNS must follow. Only what changed is sent. The API's refusals show
@@ -85,16 +85,17 @@ function EditServerForm({
   const [values, setValues] = useState({
     name: server.name,
     host: server.host ?? "",
-    port: String(server.port),
+    port: String(server.port ?? ""),
     user: server.user ?? "",
   });
+  const nameOnly = server.thisServer || server.kind === "cluster";
   const [errors, setErrors] = useState<ReturnType<typeof fieldErrors<FieldName>>>();
   const [pending, startTransition] = useTransition();
 
   // Partial: the schema marks `port` required for its documented default (22), but the API takes any of them.
   const changes: Partial<Edit> = {};
   if (values.name.trim() !== server.name) changes.name = values.name.trim();
-  if (!server.thisServer) {
+  if (!nameOnly) {
     if (values.host.trim() !== server.host) changes.host = values.host.trim();
     if (Number(values.port) !== server.port) changes.port = Number(values.port);
     if (values.user.trim() !== server.user) changes.user = values.user.trim();
@@ -140,7 +141,9 @@ function EditServerForm({
         <DialogDescription>
           {server.thisServer
             ? "This server is the machine Zillsh runs on: only its name changes."
-            : "Its name, and where and as whom Zillsh connects."}
+            : server.kind === "cluster"
+              ? "This is the cluster Zillsh runs in: only its name changes."
+              : "Its name, and where and as whom Zillsh connects."}
         </DialogDescription>
       </DialogHeader>
       <Field data-invalid={invalid("name")}>
@@ -156,7 +159,7 @@ function EditServerForm({
         />
         {fieldError("name")}
       </Field>
-      {!server.thisServer && (
+      {!nameOnly && (
         <>
           <Field data-invalid={invalid("host")}>
             <FieldLabel htmlFor={`${id}-host`}>Host</FieldLabel>

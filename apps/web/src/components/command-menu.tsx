@@ -23,7 +23,7 @@ import type { MenuItem } from "@/components/kit/actions-menu";
 import { useCurrentPageActions } from "@/components/kit/commands";
 import { useSidebar } from "@/components/kit/shell";
 import { goToPath, Keys, ShortcutsDialog, useShortcuts } from "@/components/kit/shortcuts";
-import { StatusGlyph, statusWords } from "@/components/kit/status-pill";
+import { serverStatus, StatusGlyph, statusWords } from "@/components/kit/status-pill";
 import {
   Command,
   CommandDialog,
@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/command";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { CLUSTER_PLACE } from "@/lib/cluster";
 import { PROVIDER_NAMES } from "@/lib/providers";
 import { canManageInstances, canManageIntegrations, canManageServers, type Role } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -198,10 +199,16 @@ export function commandGroups({
       id: `server:${server.id}`,
       label: server.name,
       // A server Zillsh is creating has no address yet: its provider says where it will be.
-      detail: server.host ? `${server.user}@${server.host}` : server.provider ? PROVIDER_NAMES[server.provider] : undefined,
+      detail: server.host
+        ? `${server.user}@${server.host}`
+        : server.kind === "cluster"
+          ? CLUSTER_PLACE
+          : server.provider
+            ? PROVIDER_NAMES[server.provider]
+            : undefined,
       keywords: server.host ?? undefined,
       icon: Server,
-      status: statusWords.server[server.status],
+      status: serverStatus(server),
       href: `/teams/${teamId}/servers/${server.id}`,
     })),
   );

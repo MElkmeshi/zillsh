@@ -1,7 +1,8 @@
 // Entities as the API shows them, shared by the instances module, the team
 // overview and the engine's activity messages. Plain objects, so larger DTOs
 // can spread them.
-import type { Run } from '../servers/entities.js';
+import type { Run, Server } from '../servers/entities.js';
+import { supportsOf } from '../servers/not-a-cluster.js';
 import type { Team } from '../teams/entities.js';
 import { currentStepOf } from './current-step.js';
 import type {
@@ -57,7 +58,7 @@ export function toInstanceDto(
     | 'hostname'
     | 'createdAt'
   >,
-  serverName: string,
+  server: Pick<Server, 'name' | 'kind'>,
   tls: Team['tls'],
   usage: Usage | undefined,
 ): Fields<InstanceDto> {
@@ -68,7 +69,7 @@ export function toInstanceDto(
     production: instance.production,
     edition: usage?.edition ?? 'community',
     serverId: instance.serverId,
-    serverName,
+    serverName: server.name,
     odooVersion: instance.odooVersion,
     domain: instance.domain,
     hostname: instance.hostname,
@@ -78,6 +79,7 @@ export function toInstanceDto(
     cpuPercent: usage?.cpuPercent ?? null,
     lastBackup: usage?.lastBackup ?? null,
     firstRepository: usage?.firstRepository ?? null,
+    supports: supportsOf(server.kind),
     createdAt: instance.createdAt,
   };
 }

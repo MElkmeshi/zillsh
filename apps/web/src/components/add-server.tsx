@@ -7,6 +7,7 @@ import { ConnectServer, InstallKey } from "@/components/connect-server";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
 import { FormPage } from "@/components/kit/form-page";
+import { PreviewPill } from "@/components/kit/instance-pills";
 import type { Crumb } from "@/components/kit/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
@@ -20,29 +21,39 @@ import { apiErrorMessage } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema";
 import { PROVIDER_NAMES, PROVIDER_TITLES, sizeText, type Provider, type Region, type Size } from "@/lib/providers";
 
-type Choice = "this" | "other" | Provider;
+type Choice = "this" | "cluster" | "other" | Provider;
 
 /**
  * Adding a server. The page starts with where it is: the machine Zillsh runs on,
  * when Zillsh's installer allowed it (`thisServer.available`); a server you have,
- * reached over SSH; or a new one Zillsh creates at each provider the team has
+ * reached over SSH; the cluster Zillsh runs in, when its chart allowed it
+ * (`thisCluster.available`, decision 0017); or a new one Zillsh creates at each provider the team has
  * connected in Settings → Integrations (`providers`, decision 0012, M23).
  */
 export function AddServer({
   teamId,
   breadcrumb,
   thisServer,
+  thisCluster,
   providers,
 }: {
   teamId: string;
   breadcrumb: Crumb[];
   thisServer?: components["schemas"]["ThisServerDto"];
+  thisCluster?: components["schemas"]["ThisClusterDto"];
   /** The providers with a token in the team's integrations, in PROVIDERS' order. */
   providers: Provider[];
 }) {
   return (
-    <FormPage header={{ breadcrumb, description: "An Ubuntu server that Zillsh reaches over SSH." }}>
-      <AddServerSteps teamId={teamId} thisServer={thisServer} providers={providers} />
+    <FormPage
+      header={{
+        breadcrumb,
+        description: thisCluster?.available
+          ? "An Ubuntu server that Zillsh reaches over SSH, or the cluster it runs in."
+          : "An Ubuntu server that Zillsh reaches over SSH.",
+      }}
+    >
+      <AddServerSteps teamId={teamId} thisServer={thisServer} thisCluster={thisCluster} providers={providers} />
     </FormPage>
   );
 }
@@ -51,10 +62,12 @@ export function AddServer({
 function AddServerSteps({
   teamId,
   thisServer,
+  thisCluster,
   providers,
 }: {
   teamId: string;
   thisServer?: components["schemas"]["ThisServerDto"];
+  thisCluster?: components["schemas"]["ThisClusterDto"];
   providers: Provider[];
 }) {
   const id = useId();
@@ -64,7 +77,7 @@ function AddServerSteps({
   // Once a server of yours exists, its next steps follow and the choice is made.
   const [created, setCreated] = useState(false);
 
-  const choices: { value: Choice; title: string; description: string; disabled?: boolean }[] = [
+  const choices: { value: Choice; title: string; description: string; disabled?: boolean; preview?: boolean }[] = [
     ...(offered
       ? [
           {
@@ -74,6 +87,19 @@ function AddServerSteps({
               ? "Managed by another team. Only one team at a time can manage it."
               : "Zillsh's installer prepared it: there's no address to type and no key to copy.",
             disabled: taken,
+          },
+        ]
+      : []),
+    ...(thisCluster?.available
+      ? [
+          {
+            value: "cluster" as const,
+            title: "This cluster (where Zillsh runs)",
+            description: thisCluster.taken
+              ? "Used by another team. Only one team at a time can use it."
+              : "Odoo runs in the Kubernetes cluster itself, set up as Zillsh's guide says.",
+            disabled: thisCluster.taken,
+            preview: true,
           },
         ]
       : []),
@@ -94,11 +120,14 @@ function AddServerSteps({
       {!created && (
         <FormSection title="Where">
           <RadioGroup aria-label="Where" value={choice} onValueChange={(value) => setChoice(value as Choice)}>
-            {choices.map(({ value, title, description, disabled }) => (
+            {choices.map(({ value, title, description, disabled, preview }) => (
               <FieldLabel key={value} htmlFor={`${id}-${value}`}>
                 <Field orientation="horizontal" data-disabled={disabled || undefined}>
                   <FieldContent>
-                    <FieldTitle>{title}</FieldTitle>
+                    <FieldTitle>
+                      {title}
+                      {preview && <PreviewPill />}
+                    </FieldTitle>
                     <FieldDescription>{description}</FieldDescription>
                   </FieldContent>
                   <RadioGroupItem id={`${id}-${value}`} value={value} disabled={disabled} />
@@ -119,7 +148,9 @@ function AddServerSteps({
       )}
 
       {choice === "this" ? (
-        <AddThisServer teamId={teamId} />
+        <AddThis key="server" teamId={teamId} />
+      ) : choice === "cluster" ? (
+        <AddThis key="cluster" teamId={teamId} cluster />
       ) : choice === "other" ? (
         <AddAnotherServer teamId={teamId} onCreated={() => setCreated(true)} />
       ) : (
@@ -129,8 +160,8 @@ function AddServerSteps({
   );
 }
 
-/** The machine Zillsh runs on: a name, then its page with the bootstrap running. */
-function AddThisServer({ teamId }: { teamId: string }) {
+/** The machine Zillsh runs on, or its cluster: a name, then its page with the bootstrap, or the check, running. */
+function AddThis({ teamId, cluster = false }: { teamId: string; cluster?: boolean }) {
   const router = useRouter();
   const id = useId();
   const { formRef, dirty, markSaved } = useDirtyForm();
@@ -138,9 +169,9 @@ function AddThisServer({ teamId }: { teamId: string }) {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name"));
+    const init = { params: { path: { teamId } }, body: { name: String(new FormData(event.currentTarget).get("name")) } };
     run(
-      () => api.POST("/teams/{teamId}/this-server", { params: { path: { teamId } }, body: { name } }),
+      () => (cluster ? api.POST("/teams/{teamId}/this-cluster", init) : api.POST("/teams/{teamId}/this-server", init)),
       (server) => {
         markSaved();
         router.push(`/teams/${teamId}/servers/${server.id}`);
@@ -151,8 +182,12 @@ function AddThisServer({ teamId }: { teamId: string }) {
   return (
     <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4">
       <FormSection
-        title="This server"
-        description="Zillsh logs in to it as root, from its own containers only, and starts its bootstrap."
+        title={cluster ? "This cluster" : "This server"}
+        description={
+          cluster
+            ? "Zillsh checks what the guide asks for: its rights, Postgres, the storage, the Ingress and Odoo's image. The check names what is missing."
+            : "Zillsh logs in to it as root, from its own containers only, and starts its bootstrap."
+        }
       >
         {error && (
           <Alert variant="destructive">
@@ -165,14 +200,16 @@ function AddThisServer({ teamId }: { teamId: string }) {
         </Field>
         <Alert>
           <AlertDescription>
-            An Odoo instance that escapes its Linux user here could reach Zillsh and the SSH keys of your other servers.
+            {cluster
+              ? "A preview: an instance here has one domain, over HTTP, and no backups, so keep nothing in it you can't lose."
+              : "An Odoo instance that escapes its Linux user here could reach Zillsh and the SSH keys of your other servers."}
           </AlertDescription>
         </Alert>
       </FormSection>
       <FormFooter
         dirty={dirty}
         saving={pending}
-        submitLabel="Add server"
+        submitLabel={cluster ? "Add cluster" : "Add server"}
         savingLabel="Adding…"
         onCancel={() => router.push(`/teams/${teamId}/servers`)}
       />

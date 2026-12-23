@@ -25,11 +25,13 @@ import { countries, odooLanguages } from "@/lib/odoo-locales";
 type NewInstance = components["schemas"]["NewInstanceDto"];
 type Created = components["schemas"]["CreatedInstanceDto"];
 type OdooVersion = NewInstance["odooVersion"];
+type ServerChoice = Pick<components["schemas"]["ServerSummaryDto"], "id" | "name" | "kind">;
 
 const odooVersions: OdooVersion[] = ["19.0", "18.0", "17.0", "16.0"];
 const fields = [
   "name",
   "serverId",
+  "volumeGb",
   "odooVersion",
   "backupId",
   "domain",
@@ -59,12 +61,14 @@ export function domainOf(name: string, baseDomain: string | null): string {
  * brings: the Odoo version, shown rather than chosen (asked for only when an
  * old backup doesn't say), its repositories at their commits with any missing
  * one marked, its settings, and for a database-only one that attachments will
- * be missing. The Database section goes: its users and data are the backup's,
+ * be missing. It needs a server: a cluster isn't offered then. The Database section goes: its users and data are the backup's,
  * so after Create instance no admin password is shown, only what was left out.
  *
  * Domain follows the name, as `<name>.<base domain>`, until someone types in
  * it; emptied, it follows again. While it holds what the name gives, no domain
  * is sent, and the API gives the instance that host name.
+ *
+ * On the cluster Zillsh runs in (decision 0017) it asks for the volume's size too.
  */
 export function NewInstanceForm({
   teamId,
@@ -77,7 +81,7 @@ export function NewInstanceForm({
   teamId: string;
   breadcrumb: Crumb[];
   /** The team's ready servers. */
-  servers: { id: string; name: string }[];
+  servers: ServerChoice[];
   baseDomain: string | null;
   /** The team's successful backups, grouped by instance, for Start from a backup. */
   backups?: BackupGroup[];
@@ -112,7 +116,7 @@ function NewInstanceFields({
   backupId,
 }: {
   teamId: string;
-  servers: { id: string; name: string }[];
+  servers: ServerChoice[];
   baseDomain: string | null;
   backups: BackupGroup[];
   backupId?: string;
@@ -129,11 +133,17 @@ function NewInstanceFields({
   const [demo, setDemo] = useState(false);
   const [errors, setErrors] = useState<Errors>({ byField: {}, form: [] });
   const [created, setCreated] = useState<Created>();
-  const initialSource: Source = backupId ? "backup" : "new";
+  // A backup starts an instance on a server only, for now.
+  const withoutClusters = servers.filter(({ kind }) => kind !== "cluster");
+  const initialSource: Source = backupId && withoutClusters.length > 0 ? "backup" : "new";
   const initialBackup = backupId ?? backups[0]?.backups[0]?.id ?? "";
   const [source, setSource] = useState<Source>(initialSource);
   const [chosen, setChosen] = useState(initialBackup);
   const fromBackup = source === "backup";
+  const [serverId, setServerId] = useState("");
+  const offered = fromBackup ? withoutClusters : servers;
+  const server = offered.find(({ id }) => id === serverId) ?? offered[0];
+  const inCluster = server?.kind === "cluster";
   const preview = useBackupPreview(teamId, fromBackup && chosen ? chosen : null);
   const known = preview?.preview;
   // The backup's Odoo version is shown, not chosen; only an old backup that doesn't say asks for it.
@@ -144,7 +154,7 @@ function NewInstanceFields({
   // The name's input event compares the fields before Domain follows it: compare
   // again once it has, so a name typed and then erased leaves the form unchanged.
   // In a transition, as useDirtyForm's own listener, for the reason it gives.
-  useEffect(() => startTransition(check), [domain, source, chosen, check]);
+  useEffect(() => startTransition(check), [domain, serverId, source, chosen, check]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -154,6 +164,7 @@ function NewInstanceFields({
     const common = {
       name: typedName,
       serverId: String(form.get("serverId")),
+      volumeGb: inCluster ? Number(form.get("volumeGb")) : undefined,
       // The domain the name gives is the API's own default: send only another.
       domain: typedDomain && typedDomain !== domainOf(typedName, baseDomain) ? typedDomain : undefined,
       production,
@@ -200,7 +211,7 @@ function NewInstanceFields({
                 ? body.domain
                   ? "domain"
                   : "name"
-                : /^Server /.test(message)
+                : /^Server |is not ready/.test(message)
                   ? "serverId"
                   : /backup/i.test(message)
                     ? "backupId"
@@ -228,6 +239,7 @@ function NewInstanceFields({
     setName("");
     setDomain("");
     setFollows(true);
+    setServerId("");
     setProduction(false);
     setDemo(false);
     setSource(initialSource);
@@ -242,7 +254,7 @@ function NewInstanceFields({
     [hint, error(field) && `${id}-${field}-error`].filter(Boolean).join(" ") || undefined;
   const fieldError = (field: FieldName) =>
     error(field) && <FieldError id={`${id}-${field}-error`}>{error(field)}</FieldError>;
-  const noBackups = backups.length === 0;
+  const noBackups = backups.length === 0 || withoutClusters.length === 0;
   const sourceOption = (value: Source, title: string, description: string) => (
     <FieldLabel htmlFor={`${id}-from-${value}`}>
       <Field orientation="horizontal" data-disabled={value === "backup" && noBackups ? true : undefined}>
@@ -272,7 +284,9 @@ function NewInstanceFields({
             {sourceOption(
               "backup",
               "A backup",
-              backups.length > 0
+              backups.length > 0 && noBackups
+                ? "It needs a ready server: an instance in the cluster can't start from a backup yet."
+                : backups.length > 0
                 ? "Its database and filestore, its repositories at the backup's commits, and its odoo.conf and requirements.txt."
                 : "The team has no successful backup yet.",
             )}
@@ -349,16 +363,22 @@ function NewInstanceFields({
                 id={`${id}-server`}
                 name="serverId"
                 required
+                value={server?.id ?? ""}
+                onChange={(event) => setServerId(event.target.value)}
                 aria-invalid={invalid("serverId")}
                 aria-describedby={describedBy("serverId", `${id}-server-hint`)}
               >
-                {servers.map((server) => (
+                {offered.map((server) => (
                   <NativeSelectOption key={server.id} value={server.id}>
                     {server.name}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
-              <FieldDescription id={`${id}-server-hint`}>The team&apos;s ready servers.</FieldDescription>
+              <FieldDescription id={`${id}-server-hint`}>
+                {inCluster
+                  ? "The cluster Zillsh runs in, a preview: one domain, over HTTP, and no backups yet."
+                  : "The team's ready servers."}
+              </FieldDescription>
               {fieldError("serverId")}
             </Field>
             <Field data-invalid={invalid("odooVersion")}>
@@ -404,6 +424,27 @@ function NewInstanceFields({
               {fieldError("odooVersion")}
             </Field>
           </div>
+          {inCluster && (
+            <Field data-invalid={invalid("volumeGb")}>
+              <FieldLabel htmlFor={`${id}-volume`}>Volume size, in GB</FieldLabel>
+              <Input
+                id={`${id}-volume`}
+                name="volumeGb"
+                type="number"
+                min={1}
+                max={1000}
+                defaultValue={10}
+                required
+                aria-invalid={invalid("volumeGb")}
+                aria-describedby={describedBy("volumeGb", `${id}-volume-hint`)}
+              />
+              <FieldDescription id={`${id}-volume-hint`}>
+                For its filestore, its sessions and its last two releases, about 0.3 GB each. It can&apos;t be changed
+                later.
+              </FieldDescription>
+              {fieldError("volumeGb")}
+            </Field>
+          )}
           <Field data-invalid={invalid("domain")}>
             <FieldLabel htmlFor={`${id}-domain`}>Domain</FieldLabel>
             <Input
@@ -454,8 +495,9 @@ function NewInstanceFields({
             <FieldContent>
               <FieldLabel htmlFor={`${id}-production`}>Production</FieldLabel>
               <FieldDescription id={`${id}-production-hint`}>
-                On: mail is sent, a backup runs daily and the stricter rules apply. Off: mail is caught and no backups
-                are scheduled.
+                {inCluster
+                  ? "On: mail is sent and the stricter rules apply. Off: it can't send any mail."
+                  : "On: mail is sent, a backup runs daily and the stricter rules apply. Off: mail is caught and no backups are scheduled."}
               </FieldDescription>
               {fromBackup && (
                 <FieldDescription id={`${id}-production-backup`}>

@@ -34,7 +34,8 @@ export function removalLabel(name: string, choices: Choices): string {
  * A final backup is on by default for production, and needs a ready storage to
  * go to, the instance's own or else the team's default, which it names, and a
  * database; it and deleting the backups exclude each other. A production
- * instance asks for its name, typed. Opened from the record's "⋯" menu or its
+ * instance asks for its name, typed. An instance that can't be backed up where it
+ * runs (`supports`, decision 0017) has no boxes: all of it goes. Opened from the record's "⋯" menu or its
  * danger zone; once queued, the Instances list opens, and the removal's end, in
  * Activity and a toast, says where kept parts went.
  */
@@ -48,7 +49,7 @@ export function RemoveInstanceDialog({
   onOpenChange,
 }: {
   teamId: string;
-  instance: { id: string; name: string; production: boolean };
+  instance: { id: string; name: string; production: boolean; supports: { backups: boolean } };
   /** Whether an update has created its database yet. */
   hasDatabase: boolean;
   /** Where a final backup goes: the instance's storage, else the team's default; null when there is none. */
@@ -59,7 +60,9 @@ export function RemoveInstanceDialog({
 }) {
   const router = useRouter();
   const id = useId();
-  const canBackUpFirst = backupStorage?.ready === true && hasDatabase;
+  // Its final backup, its kept parts and its backups go together.
+  const { backups } = instance.supports;
+  const canBackUpFirst = backups && backupStorage?.ready === true && hasDatabase;
   const initial = (): Choices => ({
     keepDatabase: false,
     keepFilestore: false,
@@ -103,17 +106,19 @@ export function RemoveInstanceDialog({
     },
   ];
 
+  const deleted = `repositories and updates are deleted, and its database and filestore${backups ? " unless kept." : " with them. This can't be undone."}`;
+
   return (
     <ConfirmDialog
       title={`Remove ${instance.name}?`}
       description={
         instance.production
-          ? `${instance.name} is a production instance. Its site, repositories and updates are deleted, and its database and filestore unless kept.`
-          : "Its site, repositories and updates are deleted, and its database and filestore unless kept."
+          ? `${instance.name} is a production instance. Its site, ${deleted}`
+          : `Its site, ${deleted}`
       }
       confirmLabel={removalLabel(instance.name, choices)}
       destructive
-      wide
+      wide={backups}
       typeToConfirm={instance.production ? instance.name : undefined}
       trigger={trigger}
       open={open}
@@ -133,25 +138,27 @@ export function RemoveInstanceDialog({
         router.refresh();
       }}
     >
-      <FieldGroup className="gap-3">
-        {boxes.map(({ key, label, description, disabled }) => (
-          <Field key={key} orientation="horizontal" data-disabled={disabled !== undefined}>
-            <Checkbox
-              id={`${id}-${key}`}
-              checked={choices[key]}
-              disabled={disabled !== undefined}
-              onCheckedChange={(on) => setChoices((now) => ({ ...now, [key]: on }))}
-              aria-describedby={`${id}-${key}-hint`}
-            />
-            <FieldContent>
-              <FieldLabel htmlFor={`${id}-${key}`} className="font-normal">
-                {label}
-              </FieldLabel>
-              <FieldDescription id={`${id}-${key}-hint`}>{disabled ?? description}</FieldDescription>
-            </FieldContent>
-          </Field>
-        ))}
-      </FieldGroup>
+      {backups && (
+        <FieldGroup className="gap-3">
+          {boxes.map(({ key, label, description, disabled }) => (
+            <Field key={key} orientation="horizontal" data-disabled={disabled !== undefined}>
+              <Checkbox
+                id={`${id}-${key}`}
+                checked={choices[key]}
+                disabled={disabled !== undefined}
+                onCheckedChange={(on) => setChoices((now) => ({ ...now, [key]: on }))}
+                aria-describedby={`${id}-${key}-hint`}
+              />
+              <FieldContent>
+                <FieldLabel htmlFor={`${id}-${key}`} className="font-normal">
+                  {label}
+                </FieldLabel>
+                <FieldDescription id={`${id}-${key}-hint`}>{disabled ?? description}</FieldDescription>
+              </FieldContent>
+            </Field>
+          ))}
+        </FieldGroup>
+      )}
     </ConfirmDialog>
   );
 }

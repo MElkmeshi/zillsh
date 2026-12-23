@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { InstanceLog } from "@/components/instance-log";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
+import { Supported } from "@/components/supported";
 
 export const metadata: Metadata = { title: "Instance logs" };
 
@@ -11,7 +12,9 @@ type Props = Pick<PageProps<"/teams/[teamId]/instances/[instanceId]/logs">, "par
 export default function LogsPage({ params }: Props) {
   return (
     <Suspense fallback={<SectionSkeleton />}>
-      <Logs params={params} />
+      <Supported params={params} feature="logs">
+        <Logs params={params} />
+      </Supported>
     </Suspense>
   );
 }

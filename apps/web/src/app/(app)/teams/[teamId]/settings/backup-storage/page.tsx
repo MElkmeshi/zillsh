@@ -25,7 +25,7 @@ async function Storages({ params }: Props) {
   const client = serverApi((await cookies()).toString());
   const [storages, servers] = await Promise.all([
     client.GET("/teams/{teamId}/backup-storages", { params: { path: { teamId: team.id } } }),
-    // A new server folder goes on one of the team's ready servers.
+    // A new server folder goes on one of the team's ready servers, never on a cluster.
     manage
       ? client.GET("/teams/{teamId}/servers", {
           params: { path: { teamId: team.id }, query: { status: "ready", limit: 100 } },
@@ -38,7 +38,7 @@ async function Storages({ params }: Props) {
       teamId={team.id}
       manage={manage}
       storages={storages.data}
-      servers={servers?.data?.map(({ id, name }) => ({ id, name })) ?? []}
+      servers={servers?.data?.filter(({ kind }) => kind === "ssh").map(({ id, name }) => ({ id, name })) ?? []}
     />
   );
 }

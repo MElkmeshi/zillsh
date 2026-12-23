@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { InstanceMail } from "@/components/instance-mail";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
 import { getInstance } from "@/lib/instance";
+import { Supported } from "@/components/supported";
 
 export const metadata: Metadata = { title: "Instance mail" };
 
@@ -12,7 +13,9 @@ type Props = Pick<PageProps<"/teams/[teamId]/instances/[instanceId]/mail">, "par
 export default function MailPage({ params }: Props) {
   return (
     <Suspense fallback={<SectionSkeleton />}>
-      <Mail params={params} />
+      <Supported params={params} feature="mail">
+        <Mail params={params} />
+      </Supported>
     </Suspense>
   );
 }

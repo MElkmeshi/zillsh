@@ -110,7 +110,7 @@ export function ServersPanel({ series }: { series?: Series[] }) {
           <ChartSkeleton height="h-[288px]" />
         </div>
       ) : series.length === 0 ? (
-        <Empty>No server readings in the last 24 hours yet. Zillsh reads each ready server every minute.</Empty>
+        <Empty>No server readings in the last 24 hours yet. Zillsh reads each ready Ubuntu server every minute.</Empty>
       ) : asTable ? (
         <ServersTable series={series} />
       ) : (

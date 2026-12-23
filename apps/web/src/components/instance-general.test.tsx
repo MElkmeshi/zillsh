@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { InstanceGeneral, productionChange } from "./instance-general";
+import { inTheCluster, onServer } from "@/lib/supports.fixture";
 
 const { patch, refresh } = vi.hoisted(() => ({ patch: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api: { PATCH: patch } }));
@@ -18,6 +19,7 @@ const shop = {
   odooVersion: "17.0" as const,
   hostname: "shop.zill.test",
   production: false,
+  supports: onServer,
 };
 
 function renderGeneral(canSwitchProduction: boolean, instance = shop) {
@@ -50,7 +52,7 @@ test("an owner switches production after a confirm that names what changes", asy
   renderGeneral(true);
   await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Production" })));
   const confirm = screen.getByRole("alertdialog", { name: "Make shop production?" });
-  expect(confirm.textContent).toContain(productionChange("shop", true).description);
+  expect(confirm.textContent).toContain(productionChange("shop", true, onServer).description);
   expect(confirm.textContent).toContain("restarts Odoo");
   await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: "Make it production" })));
   expect(patch).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}", {
@@ -65,10 +67,24 @@ test("an owner switches production after a confirm that names what changes", asy
 });
 
 test("off production, the confirm says what goes back", () => {
-  expect(productionChange("shop", false)).toEqual({
+  expect(productionChange("shop", false, onServer)).toEqual({
     title: "Take shop off production?",
-    description: expect.stringContaining("Its mail is caught instead of sent"),
+    description:
+      "Its mail is caught instead of sent, its daily backups stop, and developers get its shell back. An update applies it and restarts Odoo.",
   });
+});
+
+test("in the cluster: no mail at all off production, and nothing of backups, the shell or the Domains tab", () => {
+  expect(productionChange("shop", true, inTheCluster).description).toBe(
+    "Its mail is sent for real. An update applies it and restarts Odoo.",
+  );
+  expect(productionChange("shop", false, inTheCluster).description).toBe(
+    "It can't send mail any more. An update applies it and restarts Odoo.",
+  );
+  renderGeneral(true, { ...shop, supports: inTheCluster });
+  expect(document.querySelector("[data-domains-line]")!.textContent).toBe("Its main domain is shop.zill.test.");
+  expect(screen.getByText(/^On: mail/).textContent).toContain("Off: it can't send any mail.");
+  expect(document.body.textContent).not.toMatch(/backup/);
 });
 
 test("an admin or a developer can't switch production", () => {

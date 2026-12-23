@@ -36,6 +36,7 @@ export const supportsOf = (kind: ServerKind) => {
     copies: onServer,
     domains: onServer,
     logs: onServer,
+    mail: onServer,
     shell: onServer,
     metrics: onServer,
     sizes: onServer,

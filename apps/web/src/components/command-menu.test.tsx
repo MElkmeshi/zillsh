@@ -14,6 +14,7 @@ import {
   SERVERS_SHOWN,
   type MenuTeam,
 } from "./command-menu";
+import { onServer } from "@/lib/supports.fixture";
 
 const route = vi.hoisted(() => ({ params: { teamId: "t1" } as { teamId?: string }, pathname: "/teams/t1" }));
 const { get, push } = vi.hoisted(() => ({ get: vi.fn(), push: vi.fn() }));
@@ -51,6 +52,7 @@ const shop: components["schemas"]["InstanceDto"] = {
   cpuPercent: null,
   lastBackup: null,
   firstRepository: null,
+  supports: onServer,
   createdAt: "2026-12-10T10:00:00Z",
 };
 const web1: components["schemas"]["ServerSummaryDto"] = {
@@ -104,6 +106,10 @@ test("the groups, in the spec's order: Actions, Go to, Instances, Servers, Teams
   expect(groups[3].entries[0]).toEqual(
     expect.objectContaining({ label: "web-1", status: "Unreachable", detail: "ubuntu@10.0.0.5", href: "/teams/t1/servers/s1" }),
   );
+  // The cluster has no address, and is checked rather than bootstrapped.
+  const cluster = { ...web1, kind: "cluster" as const, host: null, port: null, user: null, status: "bootstrapping" as const };
+  const [entry] = commandGroups({ query: "", actions: [], teamId: "t1", role: "owner", teams, found: { ...found, servers: [cluster] } })[2].entries;
+  expect(entry).toEqual(expect.objectContaining({ status: "Checking", detail: "The cluster Zillsh runs in" }));
   // Teams: the user's other teams.
   expect(groups[4].entries.map((entry) => [entry.label, entry.href])).toEqual([["Shop team", "/teams/t2"]]);
 

@@ -27,12 +27,21 @@ async function NewServer({ params }: Pick<PageProps<"/teams/[teamId]/servers/new
   }
   const client = serverApi((await cookies()).toString());
   const path = { params: { path: { teamId: team.id } } };
-  // Whether Zillsh's installer allowed adding the machine Zillsh runs on; and the providers
+  // Whether Zillsh's installer allowed adding the machine Zillsh runs on, or its chart the cluster; and the providers
   // the team connected, which the roles that add servers may list (T-110).
-  const [{ data: thisServer }, { data: integrations }] = await Promise.all([
+  const [{ data: thisServer }, { data: thisCluster }, { data: integrations }] = await Promise.all([
     client.GET("/teams/{teamId}/this-server", path),
+    client.GET("/teams/{teamId}/this-cluster", path),
     client.GET("/teams/{teamId}/integrations", path),
   ]);
   const providers = PROVIDERS.filter((provider) => integrations?.some((integration) => integration.kind === provider));
-  return <AddServer teamId={team.id} breadcrumb={breadcrumb} thisServer={thisServer} providers={providers} />;
+  return (
+    <AddServer
+      teamId={team.id}
+      breadcrumb={breadcrumb}
+      thisServer={thisServer}
+      thisCluster={thisCluster}
+      providers={providers}
+    />
+  );
 }

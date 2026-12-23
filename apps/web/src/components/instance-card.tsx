@@ -57,12 +57,13 @@ export function instancePlaces(instance: Pick<Instance, "serverName" | "odooVers
  * (T-071): its name, Production and edition, and status; where it runs; its last
  * backup, CPU and RAM; its first repository's branch and last update; Mail (not
  * on production) and Open Odoo. Paper with a Line border, 8px corners, 12px
- * padding, no shadow. Works in server and client components alike: it holds no
+ * padding, no shadow. What it doesn't support where it runs (`supports`) is left out. Works in server and client components alike: it holds no
  * state, and `now` is the request's time, for "2 d ago".
  */
 export function InstanceCard({ teamId, instance, now }: { teamId: string; instance: Instance; now: number }) {
   const href = `/teams/${teamId}/instances/${instance.id}`;
   const ram = ramOf(instance);
+  const { backups, mail, metrics } = instance.supports;
   const action = buttonVariants({ variant: "outline" });
 
   return (
@@ -90,18 +91,28 @@ export function InstanceCard({ teamId, instance, now }: { teamId: string; instan
           </div>
           <StatusPill status={statusWords.instance[instance.status]} />
         </div>
-        <dl className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
-          <dt className="text-muted-foreground">Last backup</dt>
-          <dd className="truncate">{lastBackupText(instance, now)}</dd>
-          <dt className="text-muted-foreground">CPU</dt>
-          <dd>
-            <UsageBar label="CPU" percent={instance.cpuPercent} />
-          </dd>
-          <dt className="text-muted-foreground">RAM</dt>
-          <dd>
-            <UsageBar label="RAM" percent={ram.percent} detail={ram.detail} />
-          </dd>
-        </dl>
+        {(backups || metrics) && (
+          <dl className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
+            {backups && (
+              <>
+                <dt className="text-muted-foreground">Last backup</dt>
+                <dd className="truncate">{lastBackupText(instance, now)}</dd>
+              </>
+            )}
+            {metrics && (
+              <>
+                <dt className="text-muted-foreground">CPU</dt>
+                <dd>
+                  <UsageBar label="CPU" percent={instance.cpuPercent} />
+                </dd>
+                <dt className="text-muted-foreground">RAM</dt>
+                <dd>
+                  <UsageBar label="RAM" percent={ram.percent} detail={ram.detail} />
+                </dd>
+              </>
+            )}
+          </dl>
+        )}
       </div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -109,7 +120,7 @@ export function InstanceCard({ teamId, instance, now }: { teamId: string; instan
           <span className="truncate">{firstRepositoryText(instance, now)}</span>
         </span>
         <span className="flex gap-2">
-          {!instance.production && (
+          {mail && !instance.production && (
             <Link href={`${href}/mail`} className={action}>
               Mail
             </Link>

@@ -39,7 +39,7 @@ const problems: Record<Attention["kind"], string> = {
   "update.failed": "Update failed",
   "instance.failed": "Instance failed",
   "backup.overdue": "Backup overdue",
-  "server.failed": "Bootstrap failed",
+  "server.failed": "Server failed",
   "alert.unreachable": "Unreachable",
   "alert.disk": "Disk over 90 %",
   "alert.memory": "Memory over 90 %",

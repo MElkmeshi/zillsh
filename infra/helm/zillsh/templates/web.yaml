@@ -51,6 +51,11 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 20
             timeoutSeconds: 5
+          # Until the Ingress controller has noticed that this pod goes: a visitor
+          # sent to one that is gone gets a 502 or waits for a 504.
+          lifecycle:
+            preStop:
+              exec: { command: [sleep, "5"] }
           resources:
             {{- toYaml .Values.web.resources | nindent 12 }}
           volumeMounts:

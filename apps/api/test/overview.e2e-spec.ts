@@ -6,6 +6,7 @@ import {
   resetDatabase,
   sessionCookie,
 } from './app.js';
+import { supportsOf } from '../src/modules/servers/not-a-cluster.js';
 import { SETUP_TOKEN } from './test-env.js';
 
 const password = 'a long enough password';
@@ -500,6 +501,7 @@ describe('team overview', { timeout: 120_000 }, () => {
         cpuPercent: null,
         lastBackup: null,
         firstRepository: null,
+        supports: supportsOf('ssh'),
         createdAt: expect.any(String),
       },
       expect.objectContaining({

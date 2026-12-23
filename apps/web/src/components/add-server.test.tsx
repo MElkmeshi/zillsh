@@ -18,8 +18,10 @@ const mine = () => screen.getByRole("radio", { name: /A server I have/ });
 const tradeOff =
   "An Odoo instance that escapes its Linux user here could reach Zillsh and the SSH keys of your other servers.";
 
-function renderPage(available: { available: boolean; taken?: boolean } = { available: false }, providers: Provider[] = []) {
-  render(<AddServer teamId="t1" breadcrumb={breadcrumb} thisServer={available} providers={providers} />);
+type Available = { available: boolean; taken?: boolean };
+
+function renderPage(available: Available = { available: false }, providers: Provider[] = [], cluster?: Available) {
+  render(<AddServer teamId="t1" breadcrumb={breadcrumb} thisServer={available} thisCluster={cluster} providers={providers} />);
 }
 
 /** The Where choices, as their radios name them. */
@@ -65,6 +67,26 @@ test("adding this server opens its page, where its bootstrap runs", async () => 
     body: { name: "zillsh-host" },
   });
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/teams/t1/servers/s9"));
+});
+
+test("this cluster, when the chart allowed it: a preview, never the default, added by its name", async () => {
+  post.mockResolvedValue({ data: { id: "s8", status: "bootstrapping" }, response: { ok: true, status: 201 } });
+  renderPage({ available: false }, [], { available: true });
+  expect(choices()).toEqual(["This cluster (where Zillsh runs)Preview", "A server I have"]);
+  expect(mine().getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(screen.getByRole("radio", { name: /This cluster/ }));
+  expect(screen.getAllByRole("textbox").map((box) => box.getAttribute("name"))).toEqual(["name"]);
+  expect(screen.queryByText(tradeOff)).toBeNull();
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "k8s" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add cluster" }));
+  expect(post).toHaveBeenCalledWith("/teams/{teamId}/this-cluster", { params: { path: { teamId: "t1" } }, body: { name: "k8s" } });
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/teams/t1/servers/s8"));
+});
+
+test("this cluster, used by another team, can't be chosen", () => {
+  renderPage({ available: false }, [], { available: true, taken: true });
+  expect(screen.getByRole("radio", { name: /This cluster/ }).hasAttribute("data-disabled")).toBe(true);
+  expect(screen.getByText("Used by another team. Only one team at a time can use it.")).toBeDefined();
 });
 
 test("the API's refusal shows in the form", async () => {
