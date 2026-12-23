@@ -3,9 +3,9 @@
 
 # rclone, as in the API's image, for its backups over SFTP (decision 0011): the .deb
 # of its GitHub release for the machine built for, which Docker checks against its
-# SHA-256. The servers' version. It is pinned in four places, changed together in
-# one task: here, infra/docker/api.Dockerfile, install.sh (native mode) and
-# infra/ansible/roles/backup/defaults/main.yml (the servers).
+# SHA-256. The servers' version. It is pinned in five places, changed together in
+# one task: here, infra/docker/api.Dockerfile, infra/docker/odoo.Dockerfile,
+# install.sh (native mode) and infra/ansible/roles/backup/defaults/main.yml (the servers).
 FROM scratch AS rclone-amd64
 ADD --checksum=sha256:9db7ee9b725bce7cdd195b9183449a4c6fb93cad3e6578e70b87c0bc7f6062e9 \
     https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-amd64.deb /rclone.deb

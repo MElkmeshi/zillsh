@@ -31,6 +31,7 @@ Each area is owned by one agent at a time. Stay inside your area.
 | The stream format doc in `docs/api/`, from M2 | engine |
 | `docs/architecture/domain-model.md` | api |
 | `docs/architecture/playbook-contract.md`, `docs/architecture/server-layout.md` | ansible |
+| `docs/architecture/runtime-image.md` | platform |
 | Everything else in `docs/`, including new task files | the owner |
 
 In `docs/tasks/`, an agent edits only its own task file, and in it only `status` and Notes.
@@ -47,6 +48,7 @@ Areas meet only through these files and exports. Each has one writer. If you rea
 |---|---|---|
 | [docs/api/openapi.json](docs/api/README.md) | api | web |
 | [docs/architecture/playbook-contract.md](docs/architecture/playbook-contract.md) | ansible | engine |
+| [docs/architecture/runtime-image.md](docs/architecture/runtime-image.md) | platform | engine |
 | `apps/api/src/engine/jobs.ts`: job names and payload types | engine | api |
 | What `EngineModule` exports: `AnsibleRunner` and, from T-010, the SSH tools | engine | api |
 | The api's entities, and from T-009 the secret encryption provider | api | engine |
@@ -156,7 +158,7 @@ The platform area owns everything at the root that no app owns: `package.json`, 
 
 - `compose.dev.yml` serves development. Postgres and Redis publish no host ports. App ports come from environment variables, so two checkouts can run at once.
 - `compose.prod.yml` installs the control plane. Containers run as non-root users. The API image contains Ansible, an SSH client, rclone and the playbooks.
-- **Prebuilt images** ([decision 0014](docs/decisions/0014-prebuilt-images.md)): a pushed tag `vX.Y.Z` runs `.github/workflows/release-images.yml`, which builds both images for amd64 and arm64 and pushes them to Docker Hub as `herawais/zillsh-api` and `herawais/zillsh-web`, tagged `X.Y.Z` and `latest`. `install.sh` pulls a release's, and builds them when that fails; any other code builds as `local`. Tests never use Docker Hub: the installer test has its own registry.
+- **Prebuilt images** ([decision 0014](docs/decisions/0014-prebuilt-images.md)): a pushed tag `vX.Y.Z` runs `.github/workflows/release-images.yml`, which builds the images for amd64 and arm64 and pushes them to Docker Hub as `herawais/zillsh-api`, `herawais/zillsh-web` and `herawais/zillsh-odoo`, tagged `X.Y.Z` and `latest`. `install.sh` pulls a release's first two, and builds them when that fails; any other code builds as `local`. Tests never use Docker Hub: the installer test has its own registry.
 - `install.sh` installs the control plane on Ubuntu 24.04 or 26.04, in one of two modes, chosen once ([decision 0005](docs/decisions/0005-install-without-docker.md)):
   - `--mode docker`, the default, runs `compose.prod.yml`.
   - `--mode native` runs the systemd units `zillsh-api` and `zillsh-web` as the user `zillsh`, with the settings in `/etc/zillsh/zillsh.env`. Its tools are pinned in `install.sh` to Docker mode's versions.
@@ -165,6 +167,7 @@ The platform area owns everything at the root that no app owns: `package.json`, 
 - **The Helm chart** ([decision 0016](docs/decisions/0016-kubernetes.md)), `infra/helm/zillsh/`, installs the control plane on Kubernetes; its guide is [docs/kubernetes.md](docs/kubernetes.md). It mirrors `compose.prod.yml`: change the settings and the Postgres and Redis versions in both. `release-images.yml` packages it with the release's version and pushes it to `oci://registry-1.docker.io/herawais/zillsh`.
   - `infra/docker/chart-test.sh` tests it on k3s, with images from a registry of its own, in about 10 minutes; `chart-test.sh render` runs only `helm lint` and `helm template`, in seconds.
   - `helm`, `kubectl` and k3s run only in containers (the profile `chart-test` of `compose.dev.yml`), never on the host, and never with the host's kubeconfig.
+- **The runtime image** ([decision 0017](docs/decisions/0017-instances-in-a-cluster.md)), `infra/docker/odoo.Dockerfile` and `infra/docker/odoo/`, is what an instance's pods run in a cluster. Its contract is [runtime-image.md](docs/architecture/runtime-image.md). `infra/docker/odoo-test.sh` tests it, in about 4 minutes; `odoo-test.sh amd64` builds the amd64 one and starts its programs. It takes files from the Ansible roles `odoo_deps` and `odoo_instance`, and pins some of their versions again.
 - **One version:** the root `package.json`'s `version` is Zillsh's; the apps' follow it. `scripts/build-info.mjs` writes each app's `build-info.json` (git-ignored) with it, the commit (`ZILL_COMMIT`), the build date and the licenses of the packages it ships, for the About page: in both images, in a native install's build, and with no commit or date when `next dev` and `nest start --watch` start.
 - The `testserver` service is an Ubuntu container with systemd and SSH. It stands in for a managed server during development and is never part of production. So does `cloudserver`, on its image, for a server created at a fake provider.
 - Pin tool versions (Node, pnpm, Ansible, base images). Update them in a task of their own, not on the side.
@@ -179,6 +182,7 @@ The platform area owns everything at the root that no app owns: `package.json`, 
 | [docs/architecture/domain-model.md](docs/architecture/domain-model.md) | Terms and entities |
 | [docs/architecture/server-layout.md](docs/architecture/server-layout.md) | What a managed server looks like |
 | [docs/architecture/playbook-contract.md](docs/architecture/playbook-contract.md) | How the engine calls playbooks |
+| [docs/architecture/runtime-image.md](docs/architecture/runtime-image.md) | What an instance's pods run in a cluster |
 | [docs/kubernetes.md](docs/kubernetes.md) | Installing Zillsh on Kubernetes |
 | [docs/decisions/](docs/decisions/README.md) | Decided and open decisions |
 | [docs/tasks/](docs/tasks/README.md) | The backlog and the task protocol |

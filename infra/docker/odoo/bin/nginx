@@ -1,0 +1,7 @@
+#!/bin/bash
+# Nginx for one instance, with the sites mounted in /etc/nginx/conf.d. Its resolver is
+# the pod's own, which only the pod knows. Contract: docs/architecture/runtime-image.md.
+set -euo pipefail
+resolvers=$(awk '$1 == "nameserver" { print ($2 ~ /:/) ? "[" $2 "]" : $2 }' /etc/resolv.conf | paste -sd ' ' -)
+echo "resolver ${resolvers:?no nameserver in /etc/resolv.conf} valid=2s;" >/tmp/resolver.conf
+exec /usr/sbin/nginx -e stderr -g 'daemon off;'

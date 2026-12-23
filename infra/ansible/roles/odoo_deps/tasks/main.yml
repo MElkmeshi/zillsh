@@ -3,6 +3,7 @@
 
 # Odoo's list for installs from source, plus a compiler: psycopg2 and python-ldap
 # have no wheels, and older pins of other packages may need building.
+# infra/docker/odoo.Dockerfile installs the same list, and the fonts below.
 - name: Install build tools and libraries for Odoo's Python packages
   ansible.builtin.apt:
     name:

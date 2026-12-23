@@ -1,0 +1,117 @@
+#!/usr/local/bin/python3.12
+"""Installs the Python packages of what fetch left in /release and packs it all as one
+archive on the instance's volume. It runs the repositories' and packages' own code, so
+it must never see a deploy key. Contract: docs/architecture/runtime-image.md."""
+
+import glob
+import json
+import os
+import platform
+import shutil
+import subprocess
+
+from common import INPUT, RELEASE, RELEASE_FILE, RELEASES, VENV_PYTHON, Failed, check, main, read_json, run, step
+
+# What each Odoo version needs, as the servers have it. Change both together:
+# infra/ansible/roles/odoo_deps/defaults/main.yml has the Python versions,
+# infra/ansible/roles/odoo_instance/defaults/main.yml the rest, and why.
+PYTHONS = {"16.0": "3.10", "17.0": "3.10", "18.0": "3.12", "19.0": "3.12"}
+BUILD_CONSTRAINTS = {"16.0": ["Cython==3.0.0rc2"], "17.0": ["Cython==3.0.0rc2"]}
+RUNTIME_REQUIREMENTS = {"16.0": ["setuptools<82"], "17.0": ["setuptools<82"]}
+# For this image's GCC 15.
+CFLAGS = {
+    "16.0": "-std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"
+    " -Wno-error=implicit-function-declaration -Wno-error=implicit-int"
+}
+
+
+def remove_git_and_tests(release):
+    """.git everywhere, and the browser tests (static/tests) of Odoo's own modules and
+    Enterprise's, which only test pages load. Python tests stay: some modules import
+    theirs when Odoo loads them (16.0's l10n_ar_website_sale, and it needs those of
+    account_payment), and l10n_sa_edi reads files of them."""
+    for top in [RELEASE + "/odoo", RELEASE + "/repos"]:
+        for folder, subfolders, files in os.walk(top):
+            if ".git" in files:  # a submodule's
+                os.unlink(folder + "/.git")
+            if ".git" in subfolders:
+                subfolders.remove(".git")
+                shutil.rmtree(folder + "/.git")
+    tested = [RELEASE + "/odoo/addons", RELEASE + "/odoo/odoo/addons"]
+    tested += ["%s/repos/%s" % (RELEASE, repository["id"]) for repository in release["repositories"] if repository["kind"] == "enterprise"]
+    for modules in tested:
+        for tests in glob.glob(modules + "/*/static/tests"):
+            shutil.rmtree(tests)
+
+
+def script():
+    given = read_json(INPUT + "/build.json")
+    name = check(given["release"], r"[A-Za-z0-9][A-Za-z0-9_-]*", "release")
+    keep = given.get("keep")
+    release = read_json(RELEASE_FILE)
+    version = release["odoo_version"]
+    archive = "%s/%s.tar.zst" % (RELEASES, name)
+    partial = archive + ".partial"
+
+    # An interrupted build's leftovers: one build at a time runs for an instance.
+    for left in os.listdir(RELEASES):
+        if left.endswith(".partial"):
+            os.unlink(RELEASES + "/" + left)
+
+    step("Create the Python environment with Python " + PYTHONS[version])
+    # --seed adds pip, which installs the packages below.
+    run(["uv", "venv", "--quiet", "--clear", "--seed", "--python", PYTHONS[version], RELEASE + "/venv"],
+        "Could not create the Python environment")
+
+    step("Install the Python packages of Odoo, the repositories and the instance (takes minutes)")
+    with open("/tmp/build-constraints.txt", "w", encoding="utf-8") as file:
+        file.write("\n".join(BUILD_CONSTRAINTS.get(version, []) + [""]))
+    # In a file, not as arguments: a line may hold a credential.
+    with open("/tmp/requirements.txt", "w", encoding="utf-8") as file:
+        file.write("\n".join(RUNTIME_REQUIREMENTS.get(version, []) + [given.get("requirements") or "", ""]))
+    files = [RELEASE + "/odoo/requirements.txt"]
+    files += ["%s/repos/%s/requirements.txt" % (RELEASE, repository["id"]) for repository in release["repositories"]]
+    # pip, not uv, and one command for all, as on the servers (odoo_instance/tasks/settings.yml).
+    run([VENV_PYTHON, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--no-compile",
+         "--build-constraint", "/tmp/build-constraints.txt", "-r", "/tmp/requirements.txt"]
+        + [arg for path in files if os.path.exists(path) for arg in ("-r", path)],
+        "Could not install the Python packages", cwd=RELEASE,
+        env={**os.environ, **({"CFLAGS": CFLAGS[version]} if version in CFLAGS else {})})
+
+    step("Compile Python's bytecode")
+    remove_git_and_tests(release)
+    # unchecked-hash: a pod never compares a file with its bytecode. Files that are only
+    # templates don't compile, which is no failure.
+    subprocess.run([VENV_PYTHON, "-m", "compileall", "-qq", "-j", "4", "--invalidation-mode", "unchecked-hash", RELEASE],
+                   stdin=subprocess.DEVNULL, check=False, env={**os.environ, "PYTHONWARNINGS": "ignore"})
+
+    step("Pack the release")
+    release["arch"] = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
+    with open(RELEASE_FILE, "w", encoding="utf-8") as file:
+        json.dump(release, file)
+    unpacked = int(subprocess.run(["du", "-s", "--block-size=1", RELEASE], check=True, capture_output=True).stdout.split()[0])
+    try:
+        with open(partial, "wb") as file:
+            tar = subprocess.Popen(["tar", "-C", RELEASE, "-cf", "-", "."], stdout=subprocess.PIPE)
+            zstd = subprocess.run(["zstd", "-q", "-3", "-T4", "-c"], stdin=tar.stdout, stdout=file, check=False)
+            tar.stdout.close()
+            if tar.wait() or zstd.returncode:
+                raise Failed("Could not pack the release (see the log above)")
+            os.fsync(file.fileno())
+        # Only a complete archive ever has its final name.
+        os.rename(partial, archive)
+    except BaseException:
+        if os.path.exists(partial):
+            os.unlink(partial)
+        raise
+
+    deleted = []
+    if keep is not None:
+        for other in sorted(os.listdir(RELEASES)):
+            if other.endswith(".tar.zst") and other.removesuffix(".tar.zst") not in [name, *keep]:
+                os.unlink(RELEASES + "/" + other)
+                deleted.append(other.removesuffix(".tar.zst"))
+    return {"release": name, "arch": release["arch"], "size": os.path.getsize(archive), "unpacked_size": unpacked, "deleted": deleted}
+
+
+main(script)

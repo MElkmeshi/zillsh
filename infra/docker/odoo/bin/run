@@ -1,0 +1,15 @@
+#!/usr/local/bin/python3.12
+"""Runs Odoo from the unpacked release, as the container's one process. Contract:
+docs/architecture/runtime-image.md."""
+
+import os
+
+from common import ODOO_BIN, VENV_PYTHON, main, write_odoo_conf
+
+
+def script():
+    conf = write_odoo_conf()
+    os.execv(VENV_PYTHON, [VENV_PYTHON, ODOO_BIN, "-c", conf])
+
+
+main(script)

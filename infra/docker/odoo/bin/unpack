@@ -1,0 +1,22 @@
+#!/bin/bash
+# A pod's first step: the release ZILL_RELEASE, from the instance's volume to the pod's
+# own disk. Contract: docs/architecture/runtime-image.md.
+set -euo pipefail
+
+fail() {
+  echo "Zillsh: $1"
+  exit "${2:-1}"
+}
+
+[[ ${ZILL_RELEASE:-} =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || fail 'wrong input: ZILL_RELEASE' 2
+archive=/releases/$ZILL_RELEASE.tar.zst
+[[ -r $archive ]] || fail "there is no release $ZILL_RELEASE on the instance's volume"
+
+# A step that runs again, after its node restarted, finds the last one's files.
+find /release -mindepth 1 -delete
+zstd -q -dc "$archive" | tar -C /release --no-overwrite-dir -xf - || fail "could not unpack the release $ZILL_RELEASE"
+
+arch=$(dpkg --print-architecture)
+grep -q "\"arch\": \"$arch\"" /release/release.json ||
+  fail "the release $ZILL_RELEASE was built for another processor than this node's, $arch"
+echo "Unpacked the release $ZILL_RELEASE."

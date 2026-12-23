@@ -1,0 +1,108 @@
+#!/usr/local/bin/python3.12
+"""Checks the storage the instances will share: two pods run this at once on one new,
+empty volume, `check-storage a b` and `check-storage b a`. Each writes a file, reads the
+other's, then both fight for one flock(), taking it as zillsh_login does: trying again
+and again (login_token.py's use_nonce). Contract: docs/architecture/runtime-image.md."""
+
+import fcntl
+import hashlib
+import json
+import os
+import random
+import statistics
+import sys
+import time
+
+from common import BadInput, Failed, check, main, step
+
+VOLUME = "/volume"
+SIZE = 8 * 1024 * 1024
+ROUNDS = 20
+HOLD = 0.1  # seconds a pod keeps the lock
+RETRY = 0.05
+# Long enough for a node to pull the image, and for NFS to notice a new file.
+WAIT_FOR_POD = int(os.environ.get("ZILL_CHECK_WAIT", "300"))
+WAIT_FOR_LOCK = 60
+
+
+def milliseconds(since):
+    return round((time.monotonic() - since) * 1000)
+
+
+def locked(change):
+    """Changes the counts, {pod: rounds}, under the lock. Returns them, and the seconds waited."""
+    with open(os.open(VOLUME + "/lock", os.O_RDWR | os.O_CREAT, 0o600), "r+", encoding="utf-8") as file:
+        started = time.monotonic()
+        while True:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() - started > WAIT_FOR_LOCK:
+                    raise TimeoutError(None, "the lock stayed taken for %d seconds" % WAIT_FOR_LOCK) from None
+                time.sleep(RETRY)
+        waited = time.monotonic() - started
+        counts = json.loads(file.read() or "{}")
+        if change:
+            time.sleep(HOLD)  # a pod let in meanwhile would lose this count
+            counts[change] = counts.get(change, 0) + 1
+            file.seek(0)
+            file.truncate()
+            file.write(json.dumps(counts))
+            file.flush()
+            os.fsync(file.fileno())
+        return counts, waited
+
+
+def fight(me, other):
+    """Returns the waits, or raises OSError when the lock doesn't hold."""
+    waits = []
+    for _ in range(ROUNDS):
+        waits.append(locked(me)[1])
+        time.sleep(RETRY * 2 + random.random() * RETRY)  # the other's turn
+    deadline = time.monotonic() + WAIT_FOR_LOCK
+    while (counts := locked(None)[0]).get(other, 0) < ROUNDS and time.monotonic() < deadline:
+        time.sleep(RETRY * 4)
+    if counts != {me: ROUNDS, other: ROUNDS}:
+        raise OSError(None, "two pods had the lock at once, or one stopped: %s" % json.dumps(counts))
+    return waits
+
+
+def script():
+    if len(sys.argv) != 3 or sys.argv[1] == sys.argv[2]:
+        raise BadInput("two different names")
+    me, other = (check(name, r"[a-z0-9]+", "a name") for name in sys.argv[1:])
+
+    step("Write to the shared volume")
+    data = os.urandom(SIZE)
+    started = time.monotonic()
+    with open("%s/%s.partial" % (VOLUME, me), "wb") as file:
+        file.write(hashlib.sha256(data).digest() + data)
+        file.flush()
+        os.fsync(file.fileno())
+    os.rename("%s/%s.partial" % (VOLUME, me), "%s/%s" % (VOLUME, me))
+    result = {"write_ms": milliseconds(started)}
+
+    step("Read what the other pod wrote")
+    deadline = time.monotonic() + WAIT_FOR_POD
+    while other not in os.listdir(VOLUME):
+        if time.monotonic() > deadline:
+            raise Failed("The other pod's file never appeared on the shared volume")
+        time.sleep(0.5)
+    started = time.monotonic()
+    with open("%s/%s" % (VOLUME, other), "rb") as file:
+        digest, data = file.read(32), file.read()
+    result["read_ms"] = milliseconds(started)
+    if hashlib.sha256(data).digest() != digest:
+        raise Failed("The other pod's file reads back different from what it wrote")
+
+    step("Take turns with a file lock")
+    try:
+        waits = fight(me, other)
+        lock = {"lock_error": None, "lock_wait_ms": round(statistics.median(waits) * 1000), "lock_wait_max_ms": round(max(waits) * 1000)}
+    except (OSError, ValueError) as error:
+        lock = {"lock_error": getattr(error, "strerror", None) or str(error), "lock_wait_ms": None, "lock_wait_max_ms": None}
+    return {**result, **lock}
+
+
+main(script)

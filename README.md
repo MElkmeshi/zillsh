@@ -319,11 +319,11 @@ To cut one, on an up-to-date `main` with a clean tree:
 2. Run `scripts/release.sh X.Y.Z`. It refuses an existing tag, a number that isn't `X.Y.Z` or doesn't come after the latest release, a tree with changes, and any branch but `main`. It sets the version in `package.json` and the apps', dates the changelog's section, commits `Release vX.Y.Z`, and makes the annotated tag `vX.Y.Z`. It pushes nothing.
 3. Push both, as it says: `git push --atomic origin main vX.Y.Z`. New installs then take that release, and existing ones can update to it.
 
-The pushed tag starts the GitHub Actions workflow [`release-images.yml`](.github/workflows/release-images.yml), the repository's only one. It builds the API's and the dashboard's images for amd64 and arm64, and pushes them to Docker Hub as `herawais/zillsh-api` and `herawais/zillsh-web`, tagged `X.Y.Z` and `latest`. Then it packages the Helm chart, `infra/helm/zillsh`, with the release's version and pushes it as `oci://registry-1.docker.io/herawais/zillsh`. Until it finishes, installs of the release build its images themselves. See its run under the repository's Actions tab.
+The pushed tag starts the GitHub Actions workflow [`release-images.yml`](.github/workflows/release-images.yml), the repository's only one. It builds the API's image, the dashboard's and the one Odoo instances in a cluster run on, for amd64 and arm64, and pushes them to Docker Hub as `herawais/zillsh-api`, `herawais/zillsh-web` and `herawais/zillsh-odoo`, tagged `X.Y.Z` and `latest`. Then it packages the Helm chart, `infra/helm/zillsh`, with the release's version and pushes it as `oci://registry-1.docker.io/herawais/zillsh`. Until it finishes, installs of the release build its images themselves. See its run under the repository's Actions tab.
 
 **Once, before the first release that pushes images,** the owner:
 
-1. creates the public repositories `zillsh-api`, `zillsh-web` and, for the Helm chart, `zillsh` in the Docker Hub account `herawais`
+1. creates the public repositories `zillsh-api`, `zillsh-web`, `zillsh-odoo` and, for the Helm chart, `zillsh` in the Docker Hub account `herawais`
 2. creates a Docker Hub access token that can push to them
 3. adds two secrets to the GitHub repository's environment `prod` (Settings, then Environments, then `prod`): `DOCKERHUB_USERNAME`, the Docker Hub account the token belongs to, and `DOCKERHUB_TOKEN`, the token
 

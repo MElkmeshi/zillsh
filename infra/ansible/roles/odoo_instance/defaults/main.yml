@@ -19,6 +19,9 @@ odoo_instance_uv_env:
   UV_PYTHON_DOWNLOADS: never
   UV_MANAGED_PYTHON: "1"
 
+# This, the C flags and the runtime requirements below are also in infra/docker/odoo/bin/build,
+# for instances in a cluster: change both together.
+#
 # Build dependencies pip must use, per Odoo version, when it builds a package that has
 # no wheel. gevent 21.8.0, Odoo 16.0's and 17.0's pin for Python 3.10, has no Linux
 # wheel and builds only with a Cython 3.0 pre-release.
