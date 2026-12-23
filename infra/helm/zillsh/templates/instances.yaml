@@ -1,0 +1,89 @@
+{{- if .Values.instances.enabled -}}
+{{- $name := printf "%s-api" (include "zillsh.fullname" .) -}}
+{{- $namespace := .Values.instances.namespace -}}
+{{- if eq $namespace .Release.Namespace }}{{ fail (printf "\n\ninstances.namespace must not be Zillsh's own namespace (%q): the API gets no rights there\n" $namespace) }}{{ end -}}
+# What the API may do for Odoo instances in this cluster (decision 0017, point 6):
+# only this, and only in the instances' namespace. No wildcard, no ClusterRole.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "zillsh.labels" (list . "api") | nindent 4 }}
+# Only the API's pod asks for the token.
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "zillsh.labels" (list . "api") | nindent 4 }}
+rules:
+  # An instance's parts. "patch" also covers server-side apply and scaling.
+  - apiGroups: [""]
+    resources: [services, persistentvolumeclaims, secrets, configmaps]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [databases, databaseroles]
+    verbs: [get, list, watch, create, patch, delete]
+  # Jobs are made and deleted, never changed.
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, delete]
+  # Pods come from Deployments and Jobs. Their logs, and a shell or a command in one:
+  # over a WebSocket, "get" up to Kubernetes 1.34, and "create" too from 1.35.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [get, create]
+  # Why something doesn't start.
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+  # The checks of "This cluster": the namespace itself, and the Postgres cluster,
+  # which Zillsh never changes.
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: [{{ $namespace }}]
+    verbs: [get]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    resourceNames: [{{ .Values.instances.postgresCluster }}]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "zillsh.labels" (list . "api") | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

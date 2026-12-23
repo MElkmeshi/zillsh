@@ -33,7 +33,11 @@ spec:
       labels:
         {{- include "zillsh.labels" (list . "api") | nindent 8 }}
     spec:
+      {{- if .Values.instances.enabled }}
+      {{- include "zillsh.podSecurity" (list . 1000 1000 $name) | nindent 6 }}
+      {{- else }}
       {{- include "zillsh.podSecurity" (list . 1000 1000) | nindent 6 }}
+      {{- end }}
       # The pod's own process 1 reaps the SSH processes Ansible leaves behind.
       shareProcessNamespace: true
       containers:
@@ -49,6 +53,22 @@ spec:
               value: https://github.com/herawais/zillsh.git
             - name: ZILL_UPDATE_CHECK
               value: {{ ternary "on" "off" .Values.updateCheck | quote }}
+            {{- with .Values.instances }}
+            {{- if .enabled }}
+            - name: ZILL_CLUSTER_NAMESPACE
+              value: {{ .namespace | quote }}
+            - name: ZILL_CLUSTER_POSTGRES
+              value: {{ .postgresCluster | quote }}
+            - name: ZILL_CLUSTER_STORAGE_CLASS
+              value: {{ required "\n\ninstances.storageClass is required: a storage class whose volumes many nodes can mount at once (ReadWriteMany)\n" .storageClass | quote }}
+            - name: ZILL_CLUSTER_INGRESS_CLASS
+              value: {{ .ingress.className | quote }}
+            - name: ZILL_CLUSTER_INGRESS_ANNOTATIONS
+              value: {{ .ingress.annotations | toJson | quote }}
+            - name: ZILL_CLUSTER_RUNTIME_IMAGE
+              value: {{ printf "%s/zillsh-odoo:%s" $.Values.image.registry ($.Values.image.tag | default $.Chart.AppVersion) | quote }}
+            {{- end }}
+            {{- end }}
             {{- include "zillsh.secretEnv" (list . "ZILL_SECRET_KEY" "ZILL_SECRET_KEY") | nindent 12 }}
             {{- if .Values.postgres.enabled }}
             {{- include "zillsh.secretEnv" (list . "POSTGRES_PASSWORD" "POSTGRES_PASSWORD") | nindent 12 }}
