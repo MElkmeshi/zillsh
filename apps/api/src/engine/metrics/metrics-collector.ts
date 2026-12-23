@@ -44,10 +44,14 @@ export class MetricsCollector implements OnApplicationBootstrap {
     );
   }
 
-  /** One reading from every server that is ready, or was until it stopped answering. */
+  /** One reading from every server reached over SSH that is ready, or was until it stopped answering. */
   async collectAll(): Promise<void> {
     const servers = await this.dataSource.manager.find(Server, {
-      where: { status: In(['ready', 'unreachable']), hostKey: Not(IsNull()) },
+      where: {
+        kind: 'ssh',
+        status: In(['ready', 'unreachable']),
+        hostKey: Not(IsNull()),
+      },
     });
     await Promise.all(servers.map((server) => this.collect(server)));
   }

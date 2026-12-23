@@ -28,18 +28,24 @@ export interface ServerEdit {
  * is checked by the caller.
  */
 export function planServerEdit(
-  server: Pick<Server, 'name' | 'host' | 'port' | 'sshUser' | 'thisServer'>,
+  server: Pick<
+    Server,
+    'kind' | 'name' | 'host' | 'port' | 'sshUser' | 'thisServer'
+  >,
   input: EditServerDto,
   busy: boolean,
 ): ServerEdit {
   const name = input.name?.trim();
   if (name === '') throw new BadRequestException('name must not be blank');
-  if (
-    server.thisServer &&
-    (input.host !== undefined ||
-      input.port !== undefined ||
-      input.user !== undefined)
-  )
+  const connection =
+    input.host !== undefined ||
+    input.port !== undefined ||
+    input.user !== undefined;
+  if (server.kind === 'cluster' && connection)
+    throw new BadRequestException(
+      'A cluster has no address, SSH port or SSH user. Only its name can change.',
+    );
+  if (server.thisServer && connection)
     throw new BadRequestException(
       "This server's address, SSH port and SSH user come from Zillsh's installer. Only its name can change.",
     );

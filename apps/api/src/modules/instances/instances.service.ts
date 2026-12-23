@@ -180,6 +180,11 @@ export class InstancesService {
         });
         if (!server)
           throw new NotFoundException('Server not found in this team');
+        // Until T-133 builds instances in it.
+        if (server.kind === 'cluster')
+          throw new ConflictException(
+            `${server.name} is a cluster: Zillsh can't create instances in it yet. Choose a server`,
+          );
         if (server.status !== 'ready')
           throw new ConflictException(
             `Server ${server.name} is not ready: bootstrap it first`,

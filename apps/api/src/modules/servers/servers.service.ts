@@ -19,6 +19,8 @@ import {
 } from '../../common/pagination.js';
 import { ENGINE_QUEUE } from '../../engine/engine.module.js';
 import {
+  CLUSTER_CHECK,
+  type ClusterCheckJob,
   SERVER_BOOTSTRAP,
   SERVER_CREATE,
   type ServerBootstrapJob,
@@ -52,7 +54,14 @@ import type {
   ServersQuery,
   ServerSummaryDto,
 } from './dto.js';
-import { ACTIVE_RUN, Run, SERVER_CREATE_RUN, Server } from './entities.js';
+import {
+  ACTIVE_RUN,
+  CLUSTER_CHECK_RUN,
+  Run,
+  SERVER_CREATE_RUN,
+  Server,
+} from './entities.js';
+import { refuseCluster } from './not-a-cluster.js';
 import { planServerEdit } from './server-edit.js';
 
 const text = (value: unknown) =>
@@ -68,14 +77,18 @@ const toFacts = (raw: Record<string, unknown> | null): FactsDto | null =>
       ? raw.python_versions.filter((v): v is string => typeof v === 'string')
       : undefined,
     wkhtmltopdfVersion: text(raw.wkhtmltopdf_version),
+    kubernetesVersion: text(raw.kubernetes_version),
+    cloudnativepgVersion: text(raw.cloudnativepg_version),
   };
 
 // Plain objects, not DTO instances, so they can be spread into larger ones.
 const toSummary = (s: Server) => ({
   id: s.id,
   name: s.name,
+  kind: s.kind,
   host: s.host,
-  port: s.port,
+  // The column's default says nothing about a cluster.
+  port: s.kind === 'cluster' ? null : s.port,
   user: s.sshUser,
   status: s.status,
   provider: s.provider,
@@ -301,8 +314,12 @@ export class ServersService {
     serverId: string,
   ): Promise<ScannedHostKeyDto> {
     const server = await this.find(teamId, serverId);
+    refuseCluster(server, 'Host keys');
     try {
-      const scanned = await this.ssh.scanHostKey(server.host, server.port);
+      const scanned = await this.ssh.scanHostKey(
+        server.host as string,
+        server.port,
+      );
       await this.servers.update(server.id, { scannedHostKey: scanned.hostKey });
       return { fingerprint: scanned.fingerprint };
     } catch (error) {
@@ -315,7 +332,8 @@ export class ServersService {
   /**
    * Queues a bootstrap. For a server Zillsh creates at a provider whose
    * creation hasn't succeeded yet, this is Retry of the creation instead: a
-   * new server.create run, which goes on from what is recorded.
+   * new server.create run, which goes on from what is recorded. For the
+   * cluster, it is its check: the first one, and Check again.
    */
   async bootstrap(
     teamId: string,
@@ -323,7 +341,7 @@ export class ServersService {
     userId: string,
     confirmedFingerprint?: string,
   ): Promise<RunDto> {
-    const { run, name, create } = await this.dataSource.transaction(
+    const { run, name, create, check } = await this.dataSource.transaction(
       async (manager) => {
         const server = await manager.findOne(Server, {
           where: { id: serverId, teamId },
@@ -342,9 +360,11 @@ export class ServersService {
             run: await this.newCreateRun(manager, server, userId),
             name: server.name,
             create: server,
+            check: false,
           };
         }
-        if (!server.hostKey) {
+        const check = server.kind === 'cluster';
+        if (!check && !server.hostKey) {
           if (!server.scannedHostKey)
             throw new ConflictException(
               "Check the connection first, to read the server's host key",
@@ -360,12 +380,12 @@ export class ServersService {
         const run = await manager.save(
           manager.create(Run, {
             serverId,
-            playbook: 'server_bootstrap',
+            playbook: check ? CLUSTER_CHECK_RUN : 'server_bootstrap',
             status: 'queued',
             createdBy: userId,
           }),
         );
-        return { run, name: server.name, create: null };
+        return { run, name: server.name, create: null, check };
       },
     );
 
@@ -373,9 +393,12 @@ export class ServersService {
       await this.queueCreate(create, run, userId);
       return { ...toRunSummary(run), log: run.log, logLength: run.log.length };
     }
-    const job: ServerBootstrapJob = { serverId, runId: run.id };
+    const job: ServerBootstrapJob | ClusterCheckJob = {
+      serverId,
+      runId: run.id,
+    };
     try {
-      await this.queue.add(SERVER_BOOTSTRAP, job, {
+      await this.queue.add(check ? CLUSTER_CHECK : SERVER_BOOTSTRAP, job, {
         jobId: run.id,
         attempts: 1,
         removeOnComplete: 1000,
@@ -389,13 +412,15 @@ export class ServersService {
       });
       await this.servers.update(serverId, { status: 'failed' });
       throw new ServiceUnavailableException(
-        'Could not queue the bootstrap. Try again.',
+        `Could not queue the ${check ? 'check' : 'bootstrap'}. Try again.`,
       );
     }
     await this.activity.record({
       teamId,
       kind: 'server.bootstrap_queued',
-      message: `Bootstrap of server ${name} queued`,
+      message: check
+        ? `Check of cluster ${name} queued`
+        : `Bootstrap of server ${name} queued`,
       link: `/teams/${teamId}/servers/${serverId}`,
       serverId,
       actorId: userId,

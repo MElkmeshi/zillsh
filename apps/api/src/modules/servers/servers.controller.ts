@@ -136,7 +136,7 @@ export class ServersController {
   })
   @ApiBadRequestResponse({
     description:
-      'A field breaks the rules of adding a server, or "This server" was given anything but a name',
+      'A field breaks the rules of adding a server, or "This server" or a cluster was given anything but a name',
   })
   @ApiConflictResponse({
     description:
@@ -161,6 +161,7 @@ export class ServersController {
   @ApiUnprocessableEntityResponse({
     description: 'The server could not be reached; the message says why',
   })
+  @ApiConflictResponse({ description: 'It is a cluster: it has no host key' })
   @ApiForbiddenResponse()
   scanHostKey(
     @CurrentMembership() me: Membership,
@@ -175,7 +176,7 @@ export class ServersController {
   @ApiAcceptedResponse({
     type: RunDto,
     description:
-      'The queued run. For a server Zillsh created at a provider whose creation has not succeeded yet, retries the creation instead: a server_create run, from where the last one stopped (the server is `creating` again)',
+      'The queued run. For a server Zillsh created at a provider whose creation has not succeeded yet, retries the creation instead: a server_create run, from where the last one stopped (the server is `creating` again). For a cluster, checks it again: a cluster_check run',
   })
   @ApiConflictResponse({
     description: 'A run is active, or the fingerprint does not match',

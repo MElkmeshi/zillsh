@@ -6,6 +6,7 @@ import { instanceUsage } from '../instances/usage.js';
 import { instanceLink, toInstanceDto, updateLink } from '../instances/views.js';
 import { openAlertMessage } from '../monitoring/alerts.service.js';
 import type { AlertKind } from '../monitoring/entities.js';
+import type { ServerKind } from '../servers/entities.js';
 import type { Team } from '../teams/entities.js';
 import type {
   AttentionItemDto,
@@ -197,6 +198,7 @@ export class OverviewService {
       instance_name: string | null;
       server_id: string | null;
       server_name: string | null;
+      server_kind: ServerKind | null;
       total: string;
     }[] = await this.dataSource.query(
       `WITH latest AS (
@@ -234,7 +236,7 @@ export class OverviewService {
          UNION ALL
          SELECT 'server.failed',
                 coalesce((SELECT max(coalesce(finished_at, created_at)) FROM runs
-                          WHERE server_id = s.id AND playbook = 'server_bootstrap'), s.created_at),
+                          WHERE server_id = s.id AND playbook IN ('server_bootstrap', 'cluster_check')), s.created_at),
                 NULL, NULL, NULL, s.id, s.name
          FROM servers s
          WHERE s.team_id = $1 AND s.status = 'failed'
@@ -244,7 +246,9 @@ export class OverviewService {
          JOIN servers s ON s.id = a.server_id
          WHERE s.team_id = $1 AND a.resolved_at IS NULL
        )
-       SELECT *, count(*) OVER () AS total FROM items
+       SELECT *, count(*) OVER () AS total,
+              (SELECT kind FROM servers WHERE id = items.server_id) AS server_kind
+       FROM items
        ORDER BY since DESC, kind, instance_name, server_name
        LIMIT ${LIMIT}`,
       [teamId],
@@ -269,7 +273,12 @@ export class OverviewService {
                   `${instanceLink(teamId, instance)}/backups`,
                 ]
               : r.kind === 'server.failed'
-                ? [`Bootstrap of server ${r.server_name} failed`, server]
+                ? [
+                    r.server_kind === 'cluster'
+                      ? `Check of cluster ${r.server_name} failed`
+                      : `Bootstrap of server ${r.server_name} failed`,
+                    server,
+                  ]
                 : [
                     openAlertMessage(
                       r.kind.slice('alert.'.length) as AlertKind,

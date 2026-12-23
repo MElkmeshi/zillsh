@@ -84,6 +84,7 @@ export class CertificateProbe {
       `SELECT d.id, d.name, d.expiry_warned_for, i.id AS instance_id, i.name AS instance, i.team_id
        FROM instance_domains d
        JOIN instances i ON i.id = d.instance_id
+       JOIN servers s ON s.id = i.server_id AND s.kind = 'ssh'
        JOIN teams t ON t.id = i.team_id
        WHERE d.certificate = 'issued' AND t.tls = 'letsencrypt' AND i.status <> 'removing'
        ORDER BY i.team_id, i.id, d.name`,
@@ -117,6 +118,7 @@ export class CertificateProbe {
     const due: { instance_id: string }[] = await this.dataSource.query(
       `SELECT DISTINCT d.instance_id FROM instance_domains d
        JOIN instances i ON i.id = d.instance_id
+       JOIN servers s ON s.id = i.server_id AND s.kind = 'ssh'
        JOIN teams t ON t.id = i.team_id
        WHERE d.certificate = 'issued' AND d.certificate_challenge = 'cloudflare'
          AND d.certificate_expires_at < $1 AND t.tls = 'letsencrypt'

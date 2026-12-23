@@ -18,6 +18,7 @@ import { Instance } from '../instances/entities.js';
 import { lockReadyServer } from '../instances/server-ready.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run, Server } from '../servers/entities.js';
+import { refuseCluster } from '../servers/not-a-cluster.js';
 import type {
   ChangeStorageDto,
   NewStorageDto,
@@ -577,6 +578,7 @@ export class BackupStoragesService {
   ): Promise<string> {
     const server = await manager.findOneBy(Server, { id: serverId, teamId });
     if (!server) throw new NotFoundException('Server not found in this team');
+    refuseCluster(server, 'Backup folders');
     if (server.status !== 'ready')
       throw new ConflictException(
         `Server ${server.name} is not ready: bootstrap it first`,

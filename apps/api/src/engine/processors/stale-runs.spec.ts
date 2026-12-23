@@ -127,10 +127,15 @@ describe('StaleRuns', () => {
     await new StaleRuns(ctx.dataSource).sweep();
     expect(await serverStatus()).toBe('ready');
 
-    const bootstrap = await run('server_bootstrap', 'running');
-    await new StaleRuns(ctx.dataSource).sweep();
-    expect(await status('runs', bootstrap)).toBe('failed');
-    expect(await serverStatus()).toBe('failed');
+    for (const playbook of ['server_bootstrap', 'cluster_check']) {
+      await sql(`UPDATE servers SET status = 'ready' WHERE id = $1`, [
+        serverId,
+      ]);
+      const own = await run(playbook, 'running');
+      await new StaleRuns(ctx.dataSource).sweep();
+      expect(await status('runs', own)).toBe('failed');
+      expect(await serverStatus()).toBe('failed');
+    }
   });
 
   it('clears the admin password of every creation whose run ended, and only theirs', async () => {

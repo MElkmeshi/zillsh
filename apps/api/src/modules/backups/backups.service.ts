@@ -406,7 +406,7 @@ export class BackupsService {
     if (backup.storage.kind === 'server_folder' && backup.storage.serverId)
       return backup.storage.serverId;
     const server = await manager.findOne(Server, {
-      where: { teamId: backup.teamId, status: 'ready' },
+      where: { teamId: backup.teamId, kind: 'ssh', status: 'ready' },
       order: { createdAt: 'ASC', id: 'ASC' },
     });
     if (!server)
