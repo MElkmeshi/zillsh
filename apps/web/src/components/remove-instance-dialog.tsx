@@ -106,7 +106,7 @@ export function RemoveInstanceDialog({
     },
   ];
 
-  const deleted = `repositories and updates are deleted, and its database and filestore${backups ? " unless kept" : " with them"}.`;
+  const deleted = `repositories and updates are deleted, and its database and filestore${backups ? " unless kept." : " with them. This can't be undone."}`;
 
   return (
     <ConfirmDialog

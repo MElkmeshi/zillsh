@@ -168,7 +168,7 @@ test("in the cluster: only the tabs and actions it supports, and removing it del
   await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Remove instance…" })));
   const dialog = screen.getByRole("alertdialog", { name: "Remove shop?" });
   expect(within(dialog).queryAllByRole("checkbox")).toEqual([]);
-  expect(dialog.textContent).toContain("and its database and filestore with them.");
+  expect(dialog.textContent).toContain("and its database and filestore with them. This can't be undone.");
   expect(dialog.textContent).not.toMatch(/backup|kept/i);
   cleanup();
 

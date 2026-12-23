@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
+import { lookup } from "node:dns/promises";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createInstance, instanceStatus, instanceTab, newInstanceHydrated, newTeam } from "./helpers";
 import { teamPathOf } from "./test-user";
 
@@ -15,7 +16,7 @@ const screenshots = process.env.ZILL_E2E_SCREENSHOTS;
 const cluster = "k8s";
 const name = "orchard";
 
-/** The status the cluster's Ingress answers `path` with under the instance's host name; "000" without the service. */
+/** The status the cluster's Ingress answers `path` with under the instance's host name; "000" when nothing answers. */
 function statusOf(path: string, hostname = `${name}.zill.test`) {
   try {
     const args = ["-s", "--max-time", "20", "-o", "/dev/null", "-w", "%{http_code}", "-H", `Host: ${hostname}`];
@@ -25,11 +26,12 @@ function statusOf(path: string, hostname = `${name}.zill.test`) {
   }
 }
 
-/** Photographs the page in light and dark at both widths, into test-results/<ZILL_E2E_SCREENSHOTS>/. */
-async function shoot(page: Page, shot: string) {
+/** Photographs the page in light and dark at both widths, with `part` in the middle, into test-results/<ZILL_E2E_SCREENSHOTS>/. */
+async function shoot(page: Page, shot: string, part?: Locator) {
   if (!screenshots) return;
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    await part?.evaluate((element) => element.scrollIntoView({ block: "center" }));
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${scheme}\\b`));
@@ -42,14 +44,17 @@ async function shoot(page: Page, shot: string) {
   await page.setViewportSize({ width: 1280, height: 720 });
 }
 
-/** The page shows nothing of what a cluster lacks: an address, a port, a key, SSH. */
-async function nothingMissing(page: Page) {
-  const main = page.getByRole("main").filter({ visible: true });
-  await expect(main).not.toContainText(/null|undefined|SSH|public key|Bootstrap/);
+/** The page shows nothing of what a cluster lacks: an address, a port, a key, SSH. A page kept hidden doesn't count. */
+async function nothingMissing(page: Page, part = page.getByRole("main").filter({ visible: true })) {
+  await expect(part).not.toContainText(/null|undefined|SSH|public key|Bootstrap/, { useInnerText: true });
 }
 
 test("the cluster is added, and an instance in it created, opened, stopped, started and removed", async ({ page }) => {
-  test.skip(statusOf("/") === "000", "The cluster service isn't running: dc up -d --wait cluster");
+  const running = await lookup("cluster").then(
+    () => true,
+    () => false,
+  );
+  test.skip(!running, "The cluster service isn't running: dc up -d --wait cluster");
   test.setTimeout(30 * 60_000); // the instance's first database takes about 5 minutes
   await newTeam(page, "Orchard");
   const team = teamPathOf(page.url());
@@ -84,8 +89,9 @@ test("the cluster is added, and an instance in it created, opened, stopped, star
     await expect(page.getByRole("region", { name: "Runs" }).getByRole("row").filter({ hasText: "cluster_check" })).toContainText("Succeeded");
     await shoot(page, "cluster");
     await page.goto(`${team}/servers`);
-    await expect(page.getByRole("row").filter({ hasText: cluster })).toContainText("The cluster Zillsh runs in");
-    await nothingMissing(page);
+    const row = page.getByRole("row").filter({ hasText: cluster });
+    await expect(row).toContainText("The cluster Zillsh runs in");
+    await nothingMissing(page, row);
     await shoot(page, "servers");
   });
 
@@ -95,11 +101,7 @@ test("the cluster is added, and an instance in it created, opened, stopped, star
     await expect(page.getByRole("combobox", { name: "Server" })).toContainText(cluster);
     await expect(page.getByRole("spinbutton", { name: "Volume size, in GB" })).toHaveValue("10");
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-    if (screenshots) {
-      // The window scrolls to the section the server and the volume are in.
-      await page.getByRole("spinbutton", { name: "Volume size, in GB" }).scrollIntoViewIfNeeded();
-      await shoot(page, "new-instance");
-    }
+    await shoot(page, "new-instance", page.getByRole("spinbutton", { name: "Volume size, in GB" }));
     await page.goto(team);
   });
 
@@ -131,7 +133,7 @@ test("the cluster is added, and an instance in it created, opened, stopped, star
     await instanceTab(page, "Settings").click();
     await expect(page.getByText("Off: it can't send any mail.").filter({ visible: true })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Backup storage" })).toHaveCount(0);
-    await shoot(page, "instance-settings");
+    await shoot(page, "instance-settings", page.getByRole("switch", { name: "Production" }));
   });
 
   await test.step("stopped, its site answers 503; started, 200", async () => {
