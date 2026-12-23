@@ -114,9 +114,15 @@ Percent-encode special characters in the passwords.
 
 ## Odoo in the cluster (preview)
 
-Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release: so far an instance can be created, updated, configured, restarted, stopped, started and removed, on one domain over HTTP. It has no backups, and one that isn't marked Production can't send mail. Don't put anything you can't lose in it.
+Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release:
 
-You prepare what follows, then turn it on. Zillsh never creates or deletes any of it.
+- **What works:** you create, update, configure, restart, stop, start and remove an instance in the dashboard, as on a server, with your own repositories. It has one domain, over HTTP.
+- **What comes later:** more domains and HTTPS, backups, starting from a backup or a copy, logs, the web shell, metrics, and "Log in as". The dashboard leaves out what an instance in the cluster doesn't have yet.
+- **Mail:** only an instance marked Production can send any. For the others there is no Mail tab yet that would catch it.
+
+Don't put anything you can't lose in it.
+
+You prepare what follows, turn it on, then add the cluster in the dashboard. Zillsh never creates or deletes any of it.
 
 ### 1. CloudNativePG
 
@@ -207,6 +213,14 @@ Instances run the image `zillsh-odoo` from `image.registry`. If that registry ne
 kubectl -n zillsh-instances patch serviceaccount default \
   -p '{"imagePullSecrets":[{"name":"my-pull-secret"}]}'
 ```
+
+### 7. Add the cluster
+
+In the dashboard, an owner or admin opens **Servers**, then **Add server**, picks **This cluster** and names it. One team at a time can use it.
+
+Zillsh then checks steps 1 to 6: its rights, CloudNativePG and Postgres, a volume two pods share, the Ingress, the network rules and Odoo's image. The cluster's page shows the check as it runs. If something is missing, it says what to put right, all of it at once; do so, then **Check again**. It is **Ready** when all of it passed, and New instance offers it beside your servers.
+
+New instance asks for the volume's size too, which can't be changed later. To take the cluster out of Zillsh, remove its instances, then choose **Remove cluster…** on its page. Nothing you prepared is deleted.
 
 ## Upgrading
 

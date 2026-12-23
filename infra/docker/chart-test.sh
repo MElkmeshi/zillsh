@@ -330,6 +330,23 @@ expect 'the volumes and the Secret stay' 'persistentvolumeclaim/data-zillsh-post
 out=$(helm install zillsh "$chart" --version "$v2" -n "$ns" "${values[@]}" --set publicUrl=$base --wait --timeout 5m) || fail "installing again: $out"
 expect 'installed again, the account signs in' 200 "$(login $base)"
 
+step 'Odoo in the cluster'
+kube create namespace zillsh-instances >/dev/null
+kube label namespace zillsh-instances pod-security.kubernetes.io/enforce=restricted >/dev/null
+out=$(helm upgrade zillsh "$chart" --version "$v2" -n "$ns" --reset-then-reuse-values --plain-http --set instances.enabled=true --set instances.storageClass=local-path --wait --timeout 5m) || fail "helm upgrade with instances.enabled: $out"
+# Without CloudNativePG here, the check can't pass; that it says so means the API's
+# pod reached Kubernetes with its account. Instances themselves are the engine's to test.
+out=$(request $base POST "/api/teams/$team/this-cluster" '{"name":"k8s"}')
+cluster=$(sed -n 's/^{"id":"\([0-9a-f-]*\)".*/\1/p' <<<"$out")
+for ((i = 0; i < 60; i++)); do
+  out=$(request $base GET "/api/teams/$team/servers/$cluster")
+  has "$out" '"status":"bootstrapping"' || break
+  sleep 5
+done
+check 'with instances.enabled, Zillsh adds the cluster, and its check names what is missing' has \
+  "$(kube -n "$ns" exec zillsh-postgres-0 -- psql -U zill -d zill -Atc "SELECT log FROM runs WHERE playbook = 'cluster_check'")" \
+  '^Zillsh: [0-9]+ things? to put right, then check again: .*CloudNativePG'
+
 step "An operator's own Postgres and Redis"
 other=http://zillsh-ext.test
 own() { dc exec -T postgres psql -U zill -d zill -qc "$1" >/dev/null 2>&1; }
