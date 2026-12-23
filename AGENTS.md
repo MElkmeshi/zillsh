@@ -73,12 +73,14 @@ dc up -d api web                            # run the apps, with reload
 dc logs -f api                              # follow an app's output
 dc exec testserver bash                     # a root shell on the test server
 dc up -d --wait cloudserver                 # the machine the fake Hetzner and DigitalOcean create (M23)
+dc up -d --wait cluster                     # a Kubernetes for Odoo instances (M31)
 dc run --rm e2e npx playwright test         # browser tests, with web and api running
 dc down                                     # stop everything; the test server is reset on the next up
 dc down -v                                  # also delete the database, queue, SSH keys and test server
+dc --profile cluster down                    # the same, with the cluster, which a plain down leaves running; -v deletes it too
 ```
 
-The `dev` and `api` services start Postgres, Redis and `fakeapis` on their own. Start `testserver` yourself when a task needs it, and `cloudserver` when it creates a server on Hetzner or DigitalOcean.
+The `dev` and `api` services start Postgres, Redis and `fakeapis` on their own. Start `testserver` yourself when a task needs it, `cloudserver` when it creates a server on Hetzner or DigitalOcean, and `cluster` when it needs Kubernetes.
 
 **Inside containers:**
 
@@ -99,6 +101,7 @@ The `dev` and `api` services start Postgres, Redis and `fakeapis` on their own. 
 | The test server's downloads (dev only) | service `mirror`, started with `testserver`: Ubuntu's packages (apt's proxy `mirror:3142`), PyPI (`http://mirror/pypi/simple/`), GitHub's release files (`http://mirror/github/…`) and Odoo's code (`git://mirror/odoo.git`). `ZILL_ODOO_SOURCE_URL` and `ZILL_RELEASE_MIRROR` in `dev` and `api` point the playbooks at it |
 | Fake provider APIs (dev only) | service `fakeapis`, started with `dev` and `api` (or `dc up -d fakeapis`), a small Node server in `infra/docker/fakeapis/` that keeps what it creates in memory until it restarts. All its variables are in `dev`, `api` and `e2e`; each is unset in production, which calls the real API. Cloudflare's API at `ZILL_CLOUDFLARE_API_URL` (`http://fakeapis/cloudflare/client/v4`; production `https://api.cloudflare.com/client/v4`), token `ZILL_DEV_CLOUDFLARE_TOKEN` (`zill-dev-cloudflare-token`), one zone `ZILL_DEV_CLOUDFLARE_ZONE` (`cf.zill.test`). Hetzner's at `ZILL_HETZNER_API_URL` (`http://fakeapis/hetzner/v1`; production `https://api.hetzner.cloud/v1`), token `ZILL_DEV_HETZNER_TOKEN` (`zill-dev-hetzner-token`). DigitalOcean's at `ZILL_DIGITALOCEAN_API_URL` (`http://fakeapis/digitalocean/v2`; production `https://api.digitalocean.com/v2`), token `ZILL_DEV_DIGITALOCEAN_TOKEN` (`zill-dev-digitalocean-token`) |
 | The machine a fake provider creates (dev only) | service `cloudserver`, started only by name: `dc up -d --wait cloudserver`. One machine at a time, on either provider, with `cloudserver`'s address as its public IPv4. Root alone and no SSH until a stand-in for cloud-init applies the `#cloud-config` the fake received: root's `ssh_authorized_keys` and the `ssh_keys` host keys. Deleting the machine stops SSH and removes the keys; what a bootstrap installed goes only with the container (`dc up -d --wait --force-recreate cloudserver`). Uses the `mirror` as the test server does |
+| Kubernetes for Odoo instances (dev only) | service `cluster`, started only by name: `dc up -d --wait cluster`. One k3s node, set up as [docs/kubernetes.md](docs/kubernetes.md) asks an operator to: CloudNativePG, the guide's own Postgres manifest with one pod, a class for shared volumes, Traefik as the Ingress controller, and the runtime image built from this checkout. `KUBECONFIG` (`/kubeconfig/config` in `dev` and `api`) has exactly the rights the chart gives the API, and there is no such file until the service has started. The six `ZILL_CLUSTER_*` variables of the chart are in `dev`, `api` and `e2e`, always. Its Ingress answers at `http://cluster/`, by host name. Pods reach `mirror`, `testserver` and the other services by name |
 
 **The mirror's cache** is a host folder, `~/.cache/zillsh-dev` unless `ZILL_DEV_CACHE` in `.env` says otherwise. Every checkout shares it and `dc down -v` keeps it, so only the first run of a download goes to the internet. It keeps Odoo 17.0, the version the tests deploy; to deploy another on the test server, list it in `ZILL_DEV_ODOO_VERSIONS` (see `.env.example`). `dc logs mirror` shows each request, with `HIT` or `MISS`. To empty the cache, after `dc down`, use a container, since its files may be root's:
 
@@ -119,6 +122,14 @@ Reach the test server from the `dev` service:
 ```sh
 dc run --rm dev ansible all -i testserver, -u ubuntu --private-key /keys/id_ed25519 \
   --ssh-common-args='-o UserKnownHostsFile=/keys/known_hosts -o StrictHostKeyChecking=yes' -m ping
+```
+
+**The cluster** takes 1 to 1.5 GB of memory idle, 4 GB at most, and about 6 GB of disk. Its state is in volumes, so `down` keeps it. To act as its administrator, which the API can't, for example to look around or to break something for a test:
+
+```sh
+dc exec cluster kubectl get pods -A
+dc logs cluster | grep zillsh:              # its set-up, step by step
+dc up -d --build --wait cluster             # after changing the runtime image
 ```
 
 **The test server's release** is Ubuntu 24.04 by default. To make it 26.04, set `ZILL_TESTSERVER_UBUNTU=resolute-20261123` in `.env` (see `.env.example`) and rebuild; remove the line and rebuild to go back. Each release is a dated tag of the `ubuntu` image. The installer test, `infra/docker/installer-test.sh`, follows the same choice.
@@ -166,7 +177,8 @@ The platform area owns everything at the root that no app owns: `package.json`, 
   - `infra/docker/installer-test.sh` tests both modes.
 - **The Helm chart** ([decision 0016](docs/decisions/0016-kubernetes.md)), `infra/helm/zillsh/`, installs the control plane on Kubernetes; its guide is [docs/kubernetes.md](docs/kubernetes.md). It mirrors `compose.prod.yml`: change the settings and the Postgres and Redis versions in both. `release-images.yml` packages it with the release's version and pushes it to `oci://registry-1.docker.io/herawais/zillsh`.
   - `infra/docker/chart-test.sh` tests it on k3s, with images from a registry of its own, in about 10 minutes; `chart-test.sh render` runs only `helm lint` and `helm template`, in seconds.
-  - `helm`, `kubectl` and k3s run only in containers (the profile `chart-test` of `compose.dev.yml`), never on the host, and never with the host's kubeconfig.
+  - `helm`, `kubectl` and k3s run only in containers (the profiles `chart-test` and `cluster` of `compose.dev.yml`), never on the host, and never with the host's kubeconfig.
+  - With `instances.enabled`, it gives the API a Role in the instances' namespace ([decision 0017](docs/decisions/0017-instances-in-a-cluster.md)), and `infra/helm/instances-postgres.yaml` is the Postgres its guide has operators apply. The `cluster` service (`infra/docker/cluster/`) applies both, so a right the engine lacks shows in development. Its k3s and Helm versions are pinned in `infra/docker/cluster.Dockerfile` as in `compose.dev.yml`, and k3s's images in `infra/docker/k3s-images.txt`: change them together.
 - **The runtime image** ([decision 0017](docs/decisions/0017-instances-in-a-cluster.md)), `infra/docker/odoo.Dockerfile` and `infra/docker/odoo/`, is what an instance's pods run in a cluster. Its contract is [runtime-image.md](docs/architecture/runtime-image.md). `infra/docker/odoo-test.sh` tests it, in about 4 minutes; `odoo-test.sh amd64` builds the amd64 one and starts its programs. It takes files from the Ansible roles `odoo_deps` and `odoo_instance`, and pins some of their versions again.
 - **One version:** the root `package.json`'s `version` is Zillsh's; the apps' follow it. `scripts/build-info.mjs` writes each app's `build-info.json` (git-ignored) with it, the commit (`ZILL_COMMIT`), the build date and the licenses of the packages it ships, for the About page: in both images, in a native install's build, and with no commit or date when `next dev` and `nest start --watch` start.
 - The `testserver` service is an Ubuntu container with systemd and SSH. It stands in for a managed server during development and is never part of production. So does `cloudserver`, on its image, for a server created at a fake provider.
