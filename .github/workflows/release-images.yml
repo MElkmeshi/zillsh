@@ -1,8 +1,9 @@
 # Zillsh's images for a release (decision 0014): a pushed tag vX.Y.Z builds the
-# API's and the dashboard's images for amd64 and arm64, arm64 under QEMU, and
-# pushes them to Docker Hub as herawais/zillsh-api and herawais/zillsh-web, tagged X.Y.Z and
-# latest. install.sh downloads them, and builds them itself when they aren't
-# there yet. Then it pushes the Helm chart (decision 0016), as
+# API's image, the dashboard's and the one Odoo instances in a cluster run on
+# (decision 0017), for amd64 and arm64, arm64 under QEMU, and pushes them to Docker
+# Hub as herawais/zillsh-api, herawais/zillsh-web and herawais/zillsh-odoo, tagged
+# X.Y.Z and latest. install.sh downloads the first two, and builds them itself when
+# they aren't there yet. Then it pushes the Helm chart (decision 0016), as
 # herawais/zillsh, with the release's version. The secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN of the
 # repository's environment "prod" log in: see "Releases" in README.md. Each
 # action is pinned by its commit.
@@ -79,6 +80,16 @@ jobs:
           tags: |
             docker.io/herawais/zillsh-web:${{ steps.release.outputs.version }}
             docker.io/herawais/zillsh-web:latest
+          push: true
+      - name: herawais/zillsh-odoo
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/docker/odoo.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            docker.io/herawais/zillsh-odoo:${{ steps.release.outputs.version }}
+            docker.io/herawais/zillsh-odoo:latest
           push: true
 
       # Last: a chart never names images that aren't there. The token goes in on
