@@ -47,7 +47,7 @@ Done on 2026-12-23, on an arm64 Mac.
 ### Results
 
 1. **Passed.** `chart-test.sh render`, all checks. Off, the chart renders byte for byte what it did before. On, the ServiceAccount is in Zillsh's namespace, the Role and RoleBinding in the instances', and only the API's pod has a token.
-2. **Passed.** `dc up -d --wait cluster` from no volumes. With the API's kubeconfig, 77 questions of `can-i` that must be allowed are, and 196 that must be refused are, among them Secrets elsewhere, nodes, cluster roles, and changing the Postgres `Cluster`. Beyond `can-i`, real calls with those rights: every kind of object the engine makes, created and deleted, Job logs, and a shell over a WebSocket.
+2. **Passed.** `dc up -d --wait cluster` from no volumes. With the API's kubeconfig, 77 questions of `can-i` that must be allowed are, and 196 that must be refused are, among them Secrets elsewhere, nodes, cluster roles, and changing the Postgres `Cluster`. Beyond `can-i`, real calls with those rights: volumes, Deployments, Jobs, Services, Ingresses, network policies, disruption budgets, databases and roles, created and deleted, Job logs, and a shell over a WebSocket. Secrets and ConfigMaps by `can-i` alone.
 3. **Passed.** The guide's manifest is `infra/helm/instances-postgres.yaml`. The service mounts that file and changes only `instances: 3` to `1`.
 4. **Memory:** 0.9 to 1.5 GB idle, with Postgres, the operator and Traefik. The limit is 4 GB. **Start:**
 
