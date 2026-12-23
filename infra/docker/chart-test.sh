@@ -343,9 +343,12 @@ for ((i = 0; i < 60; i++)); do
   has "$out" '"status":"bootstrapping"' || break
   sleep 5
 done
-check 'with instances.enabled, Zillsh adds the cluster, and its check names what is missing' has \
-  "$(kube -n "$ns" exec zillsh-postgres-0 -- psql -U zill -d zill -Atc "SELECT log FROM runs WHERE playbook = 'cluster_check'")" \
-  '^Zillsh: [0-9]+ things? to put right, then check again: .*CloudNativePG'
+log=$(kube -n "$ns" exec zillsh-postgres-0 -- psql -U zill -d zill -Atc "SELECT log FROM runs WHERE playbook = 'cluster_check'")
+if has "$log" '^Zillsh: [0-9]+ things? to put right, then check again: .*cnpg\.io'; then
+  pass 'with instances.enabled, Zillsh adds the cluster, and its check names what is missing'
+else
+  fail "with instances.enabled, Zillsh adds the cluster, and its check names what is missing (it said: ${log:-nothing}; the API: $out)"
+fi
 
 step "An operator's own Postgres and Redis"
 other=http://zillsh-ext.test
