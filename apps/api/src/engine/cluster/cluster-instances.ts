@@ -488,11 +488,14 @@ class InstanceRun {
   }
 
   /** A line of a pod's output, or of ours, as the run's log may have it. */
-  private line = (text: string) => {
+  private line = (text: string) =>
+    this.print(this.safe(text).slice(0, MAX_LINE));
+
+  private safe(text: string): string {
     let safe = text.replaceAll('\0', '');
     for (const secret of this.hidden) safe = safe.replaceAll(secret, MASK);
-    this.print(safe.slice(0, MAX_LINE));
-  };
+    return safe;
+  }
 
   /** Deletes what other runs of the instance left: their Jobs and what those read. */
   async clear(): Promise<void> {
@@ -713,6 +716,10 @@ class InstanceRun {
             });
         },
       );
+    } catch (error) {
+      // Its reason may be a line the instance's code printed.
+      if (error instanceof Error) error.message = this.safe(error.message);
+      throw error;
     } finally {
       await this.clear().catch((error: Error) =>
         this.print(
@@ -927,8 +934,7 @@ class InstanceRun {
         .catch(() => '');
     const restarted = !!pod.status?.containerStatuses?.[0]?.restartCount;
     const text = (restarted && (await read(true))) || (await read(false));
-    let safe = text.replaceAll('\0', '').trimEnd();
-    for (const secret of this.hidden) safe = safe.replaceAll(secret, MASK);
+    const safe = this.safe(text).trimEnd();
     return safe ? safe.split('\n').map((l) => l.slice(0, MAX_LINE)) : [];
   }
 
