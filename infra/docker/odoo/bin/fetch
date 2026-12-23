@@ -1,0 +1,140 @@
+#!/usr/local/bin/python3.12
+"""Fetches Odoo's source and the instance's repositories into /release, each at its
+commit, as instance_deploy does (infra/ansible/roles/odoo_instance/tasks/repositories.yml).
+
+The only script that sees deploy keys, so it runs nothing a repository holds, and
+reads no file a repository links to outside itself. Contract: runtime-image.md."""
+
+import json
+import os
+import subprocess
+import tempfile
+
+from common import INPUT, RELEASE, RELEASE_FILE, Failed, check, main, one_line, read_json, step
+
+KEYS = "/run/zillsh/keys"
+ODOO = RELEASE + "/odoo"
+
+
+def requirements(checkout):
+    """The repository's requirements.txt, its first 64 KB. Never through a link that
+    leaves the checkout: it could name a deploy key."""
+    path = os.path.realpath(checkout + "/requirements.txt")
+    if not path.startswith(checkout + "/") or not os.path.isfile(path):
+        return ""
+    with open(path, "rb") as file:
+        return file.read(65536).decode("utf-8", "replace").rstrip("\r\n")
+
+
+def fetch(folder):
+    given = read_json(INPUT + "/fetch.json")
+    version = check(given["odoo_version"], r"[0-9]+\.0", "odoo_version")
+    odoo_commit = check(given.get("odoo_commit") or "", r"([0-9a-f]{40})?", "odoo_commit")
+    repositories = given["repositories"]
+    for repository in repositories:
+        check(repository["id"], r"[a-z0-9]{8}", "a repository's id")
+        check(repository["url"], r"[^-].*", "a repository's url")
+        check(repository["branch"], r"[^-].*", "a repository's branch")
+        check(repository["commit"], r"([0-9a-f]{7,40})?", "a repository's commit")
+        check(repository["kind"], r"addons|enterprise", "a repository's kind")
+
+    # A git host's key is accepted on first contact and checked from then on (open
+    # decision 21): the caller keeps the result's known_hosts for the next run.
+    known_hosts = folder + "/known_hosts"
+    with open(known_hosts, "w", encoding="utf-8") as file:
+        file.write(given.get("known_hosts") or "")
+
+    def git(repository, *args, cwd=None):
+        """git with the repository's own key, and only that one."""
+        ssh = "ssh -F none -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=" + known_hosts
+        if repository and os.path.exists("%s/%s" % (KEYS, repository["id"])):
+            key = "%s/%s" % (folder, repository["id"])
+            if not os.path.exists(key):
+                with open("%s/%s" % (KEYS, repository["id"]), encoding="utf-8") as file:
+                    text = file.read().strip() + "\n"
+                with open(os.open(key, os.O_WRONLY | os.O_CREAT, 0o600), "w", encoding="utf-8") as file:
+                    file.write(text)
+            ssh += " -o IdentitiesOnly=yes -i " + key
+        return subprocess.run(
+            ["git", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": ssh},
+        )
+
+    # All of them first, so that one run names every repository that can't be read.
+    step("Fetch each repository")
+    unread, fetched = [], []
+    for repository in repositories:
+        url, checkout = repository["url"], "%s/repos/%s" % (RELEASE, repository["id"])
+        clone = git(repository, "clone", "--quiet", "--no-checkout", "--single-branch", "--branch", repository["branch"], "--", url, checkout)
+        if clone.returncode:
+            unread.append("Could not read repository %s: %s" % (url, one_line(clone.stderr)))
+            continue
+        target = (repository["commit"] or "HEAD") + "^{commit}"
+        found = git(None, "log", "-1", "--format=%H%n%s", target, "--", cwd=checkout)
+        if found.returncode:
+            unread.append("Repository %s has no commit %s" % (url, repository["commit"]))
+            continue
+        commit, message = (found.stdout.rstrip("\n").split("\n") + [""])[:2]
+        print("%s: %s" % (url, commit), flush=True)
+        fetched.append({"id": repository["id"], "kind": repository["kind"], "commit": commit, "commit_message": message})
+    if unread:
+        raise Failed("; ".join(unread))
+
+    step("Check out each repository at its commit, with submodules")
+    for repository, report in zip(repositories, fetched):
+        checkout = "%s/repos/%s" % (RELEASE, repository["id"])
+        for args in (
+            ["checkout", "--quiet", "--force", "--detach", report["commit"]],
+            ["submodule", "update", "--quiet", "--init", "--recursive", "--force"],
+        ):
+            done = git(repository, *args, cwd=checkout)
+            if done.returncode:
+                raise Failed("Could not check out repository %s: %s" % (repository["url"], one_line(done.stderr)))
+        report["requirements"] = requirements(checkout)
+
+    odoo_repo = check(given.get("odoo_repo") or "https://github.com/odoo/odoo.git", r"[^-].*", "odoo_repo")
+    step("Fetch Odoo %s from %s" % (version, odoo_repo))
+    for args in (
+        ["init", "--quiet", ODOO],
+        ["-C", ODOO, "fetch", "--quiet", "--depth", "1", "--no-tags", "--", odoo_repo, odoo_commit or "refs/heads/" + version],
+        ["-C", ODOO, "checkout", "--quiet", "--detach", "FETCH_HEAD"],
+    ):
+        done = git(None, *args)
+        if done.returncode:
+            raise Failed("Could not fetch Odoo %s from %s: %s" % (version, odoo_repo, one_line(done.stderr)))
+    odoo_commit = git(None, "-C", ODOO, "rev-parse", "HEAD").stdout.strip()
+    print("%s: %s" % (odoo_repo, odoo_commit), flush=True)
+
+    # The addons path: the Addons repositories in their order, then Enterprise, then Odoo's own.
+    step("Find the repositories' modules")
+    in_path = sorted(repositories, key=lambda repository: repository["kind"] == "enterprise")
+    found = json.loads(
+        subprocess.run(
+            ["/usr/local/bin/python3.12", "-I", "/opt/zillsh/lib/find_modules.py"]
+            + ["%s/repos/%s" % (RELEASE, repository["id"]) for repository in in_path],
+            check=True, capture_output=True,
+        ).stdout
+    )
+    for report in fetched:
+        report["modules"] = found["repositories"][report["id"]]["modules"]
+    release = {
+        "odoo_version": version,
+        "odoo_commit": odoo_commit,
+        "repositories": fetched,
+        "duplicates": found["duplicates"],
+        "addons_paths": [path for repository in in_path for path in found["repositories"][repository["id"]]["addons_paths"]]
+        + [ODOO + "/odoo/addons", ODOO + "/addons"],
+    }
+    with open(RELEASE_FILE, "w", encoding="utf-8") as file:
+        json.dump(release, file)
+    with open(known_hosts, encoding="utf-8") as file:
+        return {**release, "known_hosts": file.read()}
+
+
+def script():
+    # The keys' copies, which only their owner may read or ssh refuses them, go with it.
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+        return fetch(folder)
+
+
+main(script)

@@ -1,0 +1,109 @@
+#!/usr/local/bin/python3.12
+"""Fills an instance's new, empty database, or upgrades modules in it, while Odoo is
+stopped, as instance_deploy does (infra/ansible/roles/odoo_instance/tasks/main.yml).
+Contract: docs/architecture/runtime-image.md."""
+
+import configparser
+import os
+import shutil
+import subprocess
+
+from common import (
+    DATA, INPUT, ODOO_BIN, RELEASE_FILE, VENV_PYTHON, BadInput, Failed, check, main, one_line, read_json, run, step, write_odoo_conf,
+)
+
+ADMIN_PASSWORD = "/run/zillsh/admin/password"
+
+# Run by `odoo-bin shell`. As Odoo's database manager does: the admin user's language and
+# password, and the main company's country with its currency.
+SETTINGS = """
+import os, sys
+lang, country_code = %r, %r
+if not env['res.lang'].search([('code', '=', lang)]):
+    sys.exit('Zillsh: Odoo could not load the language ' + lang)
+with open(%r, encoding='utf-8') as file:
+    password = file.read()
+env.ref('base.user_admin').write({'lang': lang, 'password': password})
+if country_code:
+    country = env['res.country'].search([('code', '=', country_code)], limit=1)
+    if not country:
+        sys.exit('Zillsh: Odoo knows no country with the code ' + country_code)
+    company = env.ref('base.main_company')
+    company.write({'country_id': country.id, 'currency_id': (country.currency_id or company.currency_id).id})
+env.cr.commit()
+"""
+
+
+def script():
+    given = read_json(INPUT + "/database.json")
+    create, upgrade = given.get("create"), given.get("upgrade", "none")
+    if isinstance(upgrade, list):
+        for module in upgrade:
+            check(module, r"[A-Za-z0-9_]+", "upgrade")
+    elif upgrade not in ("none", "all"):
+        raise BadInput("upgrade")
+    release = read_json(RELEASE_FILE)
+    conf = write_odoo_conf()
+    options = configparser.RawConfigParser()
+    options.read(conf, encoding="utf-8")
+    options = options["options"]
+    name = options["db_name"]
+    quiet = ["-c", conf, "--no-http", "--log-level=warn"]
+    odoo = [VENV_PYTHON, ODOO_BIN, *quiet, "--stop-after-init"]
+
+    def query(sql):
+        """psql, with odoo.conf's connection; the password in its environment."""
+        connection = {"PGHOST": "db_host", "PGPORT": "db_port", "PGUSER": "db_user", "PGPASSWORD": "db_password", "PGSSLMODE": "db_sslmode"}
+        done = subprocess.run(
+            ["psql", "--no-psqlrc", "--no-password", "--dbname=" + name, "-tAc", sql],
+            env={**os.environ, **{key: options[option] for key, option in connection.items() if options.get(option)}},
+            stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
+        )
+        if done.returncode:
+            raise Failed("Could not read the database %s: %s" % (name, one_line(done.stderr)))
+        return done.stdout.split()
+
+    if create:
+        language = check(create["language"], r"[a-z]{2,3}(_[A-Z0-9]{2,3})?(@[A-Za-z]+)?", "language")
+        country = check(create.get("country") or "", r"([A-Za-z]{2})?", "country").upper()
+        step("Check the new database is empty")
+        if query("SELECT 1 FROM pg_tables WHERE schemaname = 'public' LIMIT 1"):
+            raise Failed("The database %s is not empty, so Odoo's can't be created in it" % name)
+        # What an attempt that failed left: these files belong to no database.
+        shutil.rmtree("%s/filestore/%s" % (DATA, name), ignore_errors=True)
+
+        step("Install base in the new database (takes a few minutes)")
+        # Odoo 19 loads demo data only when asked; earlier versions unless told not to.
+        if int(release["odoo_version"].split(".")[0]) >= 19:
+            demo = ["--with-demo"] if create.get("demo") else []
+        else:
+            demo = [] if create.get("demo") else ["--without-demo=all"]
+        run(odoo + ["--init=base"] + demo + ([] if language == "en_US" else ["--load-language=" + language]),
+            "Odoo could not create its database")
+
+        step("Set the admin user's password, and the database's language and country")
+        shell = subprocess.run([VENV_PYTHON, ODOO_BIN, "shell", *quiet, "--database=" + name],
+                               input=SETTINGS % (language, country, ADMIN_PASSWORD), encoding="utf-8",
+                               stderr=subprocess.PIPE, errors="replace", check=False)
+        print(shell.stderr, end="", flush=True)
+        if shell.returncode:
+            said = [line.removeprefix("Zillsh: ") for line in shell.stderr.splitlines() if line.startswith("Zillsh: ")]
+            raise Failed(said[-1] if said else "Odoo could not set the new database's settings (see the log above)")
+
+    asked = list(dict.fromkeys(upgrade)) if isinstance(upgrade, list) else []
+    installed = []
+    if asked:
+        step("Find which of the modules to upgrade are installed")
+        installed = query("SELECT name FROM ir_module_module WHERE state IN ('installed', 'to upgrade') AND name IN ('%s')" % "', '".join(asked))
+    upgraded = ["all"] if upgrade == "all" else [module for module in asked if module in installed]
+    if upgraded:
+        step("Upgrade the modules asked for (takes a while)")
+        run(odoo + ["--update=" + ",".join(upgraded)], "Odoo could not upgrade the modules")
+    return {
+        "database": "created" if create else "kept",
+        "duplicates": release["duplicates"],
+        "skipped_upgrades": [module for module in asked if module not in installed],
+    }
+
+
+main(script)

@@ -55,9 +55,9 @@ readonly API_PATH=$TOOLS/ansible/bin:$TOOLS/node/bin:$TOOLS/rclone/bin:/usr/bin:
 readonly NODE_VERSION=26.14.0 UV_VERSION=0.13.13 ANSIBLE_CORE_VERSION=2.22.1
 readonly PYTHON_VERSION=3.13.18 PYTHON_BUILD=20261201
 # rclone, for the API's backups over SFTP (decision 0011), is the servers' version,
-# from the same .deb. It is pinned in four places, changed together in one task:
-# here (with its SHA-256s below), infra/docker/api.Dockerfile,
-# infra/docker/dev.Dockerfile and infra/ansible/roles/backup/defaults/main.yml.
+# from the same .deb. It is pinned in five places, changed together in one task:
+# here (with its SHA-256s below), infra/docker/api.Dockerfile, infra/docker/dev.Dockerfile,
+# infra/docker/odoo.Dockerfile and infra/ansible/roles/backup/defaults/main.yml.
 readonly RCLONE_VERSION=1.76.0
 # Each download's SHA-256, by machine, as its project publishes it: Node's
 # SHASUMS256.txt (the .tar.gz), the .sha256 files of uv's release, the
