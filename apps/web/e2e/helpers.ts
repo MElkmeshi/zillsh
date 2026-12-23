@@ -164,6 +164,8 @@ export async function createInstance(
   { name, server, version = "17.0", demo = false }: { name: string; server: string; version?: string; demo?: boolean },
 ): Promise<SharedInstance> {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
+  // An empty team's Overview has a "New instance" link too: click once the list is the page, as addServer does.
+  await expect(page.getByRole("heading", { level: 1, name: "Instances" })).toBeVisible();
   await page.getByRole("link", { name: "New instance" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
   await newInstanceHydrated(page);

@@ -31,12 +31,12 @@ async function shoot(page: Page, shot: string, part?: Locator) {
   if (!screenshots) return;
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await part?.evaluate((element) => element.scrollIntoView({ block: "center" }));
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${scheme}\\b`));
       await page.mouse.move(width - 1, 899); // no hover on what the shot shows
       await page.waitForTimeout(250); // colors change with a 150ms transition
+      await part?.evaluate((element) => element.scrollIntoView({ block: "center" }));
       await page.screenshot({ path: `test-results/${screenshots}/${shot}-${width}-${scheme}.png`, animations: "disabled" });
     }
   }
