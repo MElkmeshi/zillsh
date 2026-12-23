@@ -181,6 +181,11 @@ export async function checkCluster(
     name: config.postgres,
   });
   postgres.catch(() => undefined); // each check handles it
+  /** Without CloudNativePG there is no such kind: one check says so, and the others leave it at that. */
+  const orWithoutIt = (say: Error) =>
+    postgres.catch((error: unknown) => {
+      throw error instanceof ClusterError && error.unknownKind ? say : error;
+    });
 
   const checks: [string, (step: Step) => Promise<void>][] = [
     [
@@ -254,7 +259,11 @@ export async function checkCluster(
           .map((pod) => pod.metadata?.annotations?.['cnpg.io/operatorVersion'])
           .find(Boolean);
         if (!found) {
-          await postgres; // not installed at all: that is the failure
+          await orWithoutIt(
+            new CheckFailed(
+              "CloudNativePG isn't installed in this cluster: install it, then make the Postgres cluster, as Zillsh's Kubernetes guide says",
+            ),
+          );
           throw new Skipped(
             `the Postgres cluster ${config.postgres} has no pods, which name the version`,
           );
@@ -268,7 +277,9 @@ export async function checkCluster(
     [
       'Check the Postgres cluster',
       async (step) => {
-        const found = await postgres;
+        const found = await orWithoutIt(
+          new Skipped("CloudNativePG isn't installed"),
+        );
         if (!found)
           return step.fail(
             `There is no CloudNativePG Cluster named ${config.postgres} in the namespace ${config.namespace}`,

@@ -68,8 +68,7 @@ Done on 2026-12-23.
 - A failed check in a browser spec: photographed once, by taking the right to connect to the database `postgres` away.
 - An amd64 cluster, and one with several nodes.
 
-### Left for others
+### Found on the way
 
-- **engine:** without CloudNativePG, the check says "This cluster has no Cluster (postgresql.cnpg.io/v1)", twice. It should say once that CloudNativePG isn't installed: it is the first thing an operator can miss.
-- **platform:** a request in the moment after `helm upgrade` can get a 502 or 504, as above. The dashboard's pod could answer a few seconds longer while it stops, as Odoo's does.
+- **Fixed in review, before the merge:** without CloudNativePG, the check now says once that it isn't installed. The dashboard's stopping pod answers 5 seconds longer, so a request right after `helm upgrade` finds one that runs. `chart-test.sh` then passed whole, 64 of 64 in 573 s, and `cluster-check.spec.ts` with the unit tests beside it, 21 of 21.
 - **the owner:** README says of instances in a cluster "not built yet: today … Odoo runs on servers", which is no longer true.

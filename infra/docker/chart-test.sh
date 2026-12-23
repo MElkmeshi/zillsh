@@ -344,7 +344,7 @@ for ((i = 0; i < 60; i++)); do
   sleep 5
 done
 log=$(kube -n "$ns" exec zillsh-postgres-0 -- psql -U zill -d zill -Atc "SELECT log FROM runs WHERE playbook = 'cluster_check'")
-if has "$log" '^Zillsh: [0-9]+ things? to put right, then check again: .*cnpg\.io'; then
+if has "$log" "^Zillsh: [0-9]+ things? to put right, then check again: .*CloudNativePG isn't installed"; then
   pass 'with instances.enabled, Zillsh adds the cluster, and its check names what is missing'
 else
   fail "with instances.enabled, Zillsh adds the cluster, and its check names what is missing (it said: ${log:-nothing}; the API: $out)"
