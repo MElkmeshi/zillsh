@@ -3,10 +3,10 @@
 archive on the instance's volume. It runs the repositories' and packages' own code, so
 it must never see a deploy key. Contract: docs/architecture/runtime-image.md."""
 
+import glob
 import json
 import os
 import platform
-import re
 import shutil
 import subprocess
 
@@ -25,22 +25,11 @@ CFLAGS = {
 }
 
 
-def uses_tests(module):
-    """Whether a module's own code names its tests: some of 16.0's import them, and
-    l10n_sa_edi reads files of them. The manifest doesn't count: only test bundles do."""
-    for folder, subfolders, files in os.walk(module):
-        subfolders[:] = [name for name in subfolders if name not in ("static", "tests")]
-        for name in files:
-            if name.endswith(".py") and name != "__manifest__.py" and os.path.isfile(folder + "/" + name):
-                with open(folder + "/" + name, encoding="utf-8", errors="replace") as file:
-                    if re.search(r"\btests\b", file.read()):
-                        return True
-    return False
-
-
 def remove_git_and_tests(release):
-    """.git everywhere, and the tests of Odoo's own modules and Enterprise's, unless the
-    module needs them. A repository's own tests stay: they are the user's code."""
+    """.git everywhere, and the browser tests (static/tests) of Odoo's own modules and
+    Enterprise's, which only test pages load. Python tests stay: some modules import
+    theirs when Odoo loads them (16.0's l10n_ar_website_sale, and it needs those of
+    account_payment), and l10n_sa_edi reads files of them."""
     for top in [RELEASE + "/odoo", RELEASE + "/repos"]:
         for folder, subfolders, files in os.walk(top):
             if ".git" in files:  # a submodule's
@@ -51,11 +40,8 @@ def remove_git_and_tests(release):
     tested = [RELEASE + "/odoo/addons", RELEASE + "/odoo/odoo/addons"]
     tested += ["%s/repos/%s" % (RELEASE, repository["id"]) for repository in release["repositories"] if repository["kind"] == "enterprise"]
     for modules in tested:
-        for module in (entry.path for entry in os.scandir(modules) if entry.is_dir(follow_symlinks=False)):
-            if not uses_tests(module):
-                for tests in (module + "/tests", module + "/static/tests"):
-                    if os.path.isdir(tests) and not os.path.islink(tests):
-                        shutil.rmtree(tests)
+        for tests in glob.glob(modules + "/*/static/tests"):
+            shutil.rmtree(tests)
 
 
 def script():
