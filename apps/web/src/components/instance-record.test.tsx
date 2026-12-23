@@ -51,6 +51,17 @@ const instance: components["schemas"]["InstanceDetailDto"] = {
   backupStorageId: null,
   managedConf: null,
   loginLinks: { available: true, code: null, reason: null },
+  supports: {
+    backups: true,
+    copies: true,
+    domains: true,
+    logs: true,
+    shell: true,
+    metrics: true,
+    sizes: true,
+    loginLinks: true,
+  },
+  volumeGb: null,
   currentUpdate: null,
   latestUpdate: null,
 };

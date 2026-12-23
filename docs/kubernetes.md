@@ -114,7 +114,7 @@ Percent-encode special characters in the passwords.
 
 ## Odoo in the cluster (preview)
 
-Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release: this one has the chart's part, and the dashboard offers no cluster yet. Don't put anything you can't lose in it.
+Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release: so far an instance can be created, updated, configured, restarted, stopped, started and removed, on one domain over HTTP. It has no backups, and one that isn't marked Production can't send mail. Don't put anything you can't lose in it.
 
 You prepare what follows, then turn it on. Zillsh never creates or deletes any of it.
 

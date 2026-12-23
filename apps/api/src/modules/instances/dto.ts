@@ -4,11 +4,14 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
 import { PageQuery } from '../../common/pagination.js';
@@ -75,6 +78,18 @@ export class NewInstanceDto {
   })
   @IsUUID()
   serverId: string;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 1000,
+    description:
+      'Only for an instance in the cluster (400 with a server): the size of its volume, in GB, 10 when left out, for its filestore, sessions and last two releases (about 0.3 GB each). Never changes',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  volumeGb?: number;
 
   @ApiPropertyOptional({
     enum: ODOO_VERSIONS,
@@ -618,7 +633,49 @@ export class InstanceDto {
   @ApiProperty() createdAt: Date;
 }
 
+/** What this instance can do where it is. Everything, on a server. */
+export class InstanceSupportsDto {
+  @ApiProperty({
+    description:
+      'Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal',
+  })
+  backups: boolean;
+
+  @ApiProperty({ description: 'Copy another instance into it' })
+  copies: boolean;
+
+  @ApiProperty({
+    description:
+      'More domains than its main one, another main one, and HTTPS certificates',
+  })
+  domains: boolean;
+
+  @ApiProperty() logs: boolean;
+  @ApiProperty() shell: boolean;
+  @ApiProperty({ description: 'CPU and memory' }) metrics: boolean;
+
+  @ApiProperty({ description: 'The daily sizes of its database and filestore' })
+  sizes: boolean;
+
+  @ApiProperty() loginLinks: boolean;
+}
+
 export class InstanceDetailDto extends InstanceDto {
+  @ApiProperty({
+    type: InstanceSupportsDto,
+    description:
+      'What works for this instance. What is false answers 409: in the cluster, more will come with later releases',
+  })
+  supports: InstanceSupportsDto;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'The size of its volume in the cluster, in GB; null on a server, whose disk it shares',
+  })
+  volumeGb: number | null;
+
   @ApiProperty({ example: 'en_US' }) language: string;
   @ApiProperty({ example: 'BE', description: "'' for none" }) country: string;
   @ApiProperty() demo: boolean;
@@ -1179,7 +1236,8 @@ export class DatabaseDto {
 
   @ApiProperty({
     example: 'local socket',
-    description: 'Postgres answers on the local socket only',
+    description:
+      "Postgres answers on the local socket only; in the cluster, the Service of the instances' Postgres",
   })
   host: string;
 
@@ -1188,7 +1246,7 @@ export class DatabaseDto {
   @ApiProperty({
     example: 'sudo -u zill_k3x9m2pa psql zill_k3x9m2pa',
     description:
-      'Connects to it over SSH as the management user; in the web shell, `psql` alone does',
+      'Connects to it over SSH as the management user; in the web shell, `psql` alone does. In the cluster, a kubectl command for its operator',
   })
   connectCommand: string;
 

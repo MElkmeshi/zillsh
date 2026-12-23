@@ -43,7 +43,10 @@ src/engine/
 │  └─ shell-sessions.ts  ShellSessions: interactive shells as an instance's user (web shell)
 ├─ cluster/              the Kubernetes cluster Zillsh runs in (decision 0017)
 │  ├─ cluster-client.ts  ClusterClient.connect(): the only code that calls Kubernetes
-│  ├─ pods.ts            a pod within the `restricted` standard, and a Job run to its end
+│  ├─ pods.ts            a pod within the `restricted` standard, and Jobs: run to their end, or followed line by line
+│  ├─ instance-files.ts  an instance's odoo.conf and Nginx site, and what keeps its mail in
+│  ├─ instance-objects.ts  everything an instance is in the cluster, as Kubernetes objects
+│  ├─ cluster-instances.ts  carries out an instance's runs there, and puts interrupted ones right
 │  ├─ rights.ts          the chart's Role, as the engine needs it
 │  └─ checks.ts          the checks of "This cluster"
 ├─ metrics/
@@ -57,6 +60,7 @@ src/engine/
 │  ├─ cloud-config.ts           the user data of that machine: root's key and its host key
 │  ├─ server-bootstrap.ts       the server.bootstrap job
 │  ├─ cluster-check.ts          the cluster.check job
+│  ├─ playbook-runs.ts          claims a run, carries it out on a server or in the cluster, records its end
 │  ├─ run-log.ts                appends output to Run.log in ordered batches
 │  └─ stale-runs.ts             at startup, fails runs a restart interrupted
 ├─ logs/                 later: storing and streaming run output
@@ -69,11 +73,13 @@ Tests live next to the code as `*.spec.ts`, including tests that run real playbo
 
 **Creating a server at a provider** (`server-create-cloud.spec.ts`) also needs `dc up -d --wait cloudserver`, the machine the fake Hetzner and DigitalOcean APIs create; without it that file is skipped. One machine exists at a time, and what a bootstrap installed stays in the container: for a fresh one, `dc up -d --wait --force-recreate cloudserver`.
 
-**Checking the cluster** (`cluster-check.spec.ts`) needs `dc up -d --wait cluster`; without it that file is skipped.
+**The cluster** (`cluster-check.spec.ts`, and `cluster-instance.spec.ts`, an instance's whole life there) needs `dc up -d --wait cluster testserver`; without the cluster those files are skipped.
 
 ## Using Kubernetes
 
 Inject `ClusterClient` and call `connect()` once per run. Every call is to the instances' namespace and throws a `ClusterError` whose message is safe to log. The chart's Role gives the rights: `rights.spec.ts` fails when `rights.ts` and the chart differ. Never log an error of the client library itself: it holds the whole answer.
+
+**An instance's runs are one piece of code** for servers and the cluster (T-133). A processor prepares a playbook's variables and records what its result says; `PlaybookRuns.execute` then runs the playbook, or for a server of kind `cluster` gives the same name and variables to `ClusterInstances.run`, which gives back the same result. So a new variable or result of a playbook also needs its meaning in `cluster-instances.ts`, or a clear refusal there and in the API (`refuseCluster`, `supportsOf`). What an instance looks like in the cluster is in [cluster-layout.md](../../../../docs/architecture/cluster-layout.md).
 
 ## Using the runner
 
@@ -98,8 +104,9 @@ The engine reads its environment only in `engine.config.ts`:
 | `ZILL_ENGINE_WORKERS`   | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false` |
 | `ZILL_ODOO_SOURCE_URL`  | Optional, unset in production: where Odoo's code is cloned from in place of GitHub, passed as `zill_odoo_repo`. An `https://`, `http://` or `git://` URL without a user name, password, query or fragment |
 | `ZILL_RELEASE_MIRROR`   | Optional, unset in production: a base URL in place of `https://github.com` for the release files, passed as `zill_release_mirror`. An `https://` or `http://` URL, same rules; a final slash is dropped |
+| `ZILL_PACKAGE_INDEX_URL` | Optional, unset in production: a package index in place of PyPI for the builds of instances in the cluster, given to pip and uv. An `https://` or `http://` URL, same rules |
 
-`compose.dev.yml` sets both to its mirror service, for `api` and `dev`. Empty is unset.
+`compose.dev.yml` sets all three to its mirror service, for `api` and `dev`. Empty is unset.
 
 The engine runs `ansible-playbook`, `ssh`, `ssh-keygen` and `ssh-keyscan` from `PATH`, and gives them only `PATH` and `HOME` from its own environment. Its private folders (`zill-run-*`, `zill-ssh-*`) go in the system's temporary folder. What a host must provide for that, in Docker or in a native install, is in "Running the API" in [docs/api/README.md](../../../../docs/api/README.md#running-the-api).
 
@@ -111,4 +118,4 @@ The engine runs `ansible-playbook`, `ssh`, `ssh-keygen` and `ssh-keyscan` from `
 - **Every run has a timeout.** A run that exceeds it is killed and recorded as failed.
 - **A failed playbook is a failed job, not a crash.** Record the failure and its output; never let an exception escape the processor.
 - **Jobs can be retried safely.** Playbooks are idempotent, so the engine may run one again after a failure.
-- **One run at a time per server.** A job for a server that already has a running run waits and is retried later, without failing and without blocking other servers. This also keeps two jobs from changing the same instance at once.
+- **One run at a time per server, or in the cluster per instance.** A job for one that already has a running run waits and is retried later, without failing and without blocking others. This also keeps two jobs from changing the same instance at once.

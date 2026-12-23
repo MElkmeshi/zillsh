@@ -1,3 +1,4 @@
+import { refuseClusterInstance } from '../servers/not-a-cluster.js';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
@@ -334,6 +335,7 @@ export class DomainsService {
     try {
       applied = await this.dataSource.transaction(async (manager) => {
         const instance = await this.updates.lock(manager, teamId, instanceId);
+        await refuseClusterInstance(manager, instance, 'Domains and HTTPS');
         const guard = async () => {
           if (instance.status === 'removing')
             throw conflict('removing', 'This instance is being removed');

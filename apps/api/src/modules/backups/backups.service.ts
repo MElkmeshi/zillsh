@@ -1,3 +1,4 @@
+import { refuseClusterInstance } from '../servers/not-a-cluster.js';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
@@ -146,6 +147,7 @@ export class BackupsService {
           ? await manager.findOneBy(Instance, { id: instanceId, teamId })
           : null;
         if (!instance) throw new NotFoundException('Instance not found');
+        await refuseClusterInstance(manager, instance, 'Backups');
         const storage = await storageOf(manager, instance);
         if (!storage)
           throw new ConflictException('Add a backup storage to the team first');
@@ -227,6 +229,7 @@ export class BackupsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!instance) throw new NotFoundException('Instance not found');
+      await refuseClusterInstance(manager, instance, 'Restores');
       if (confirm !== instance.hostname)
         throw new BadRequestException(
           "Type the instance's host name to confirm the restore",

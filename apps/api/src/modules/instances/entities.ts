@@ -58,7 +58,32 @@ export type Upgrade = 'none' | 'all' | string[];
 export const DATABASE_MODES = ['create', 'keep', 'copy', 'restore'] as const;
 export type DatabaseMode = (typeof DATABASE_MODES)[number];
 
-/** One Odoo installation on a server. Its id names everything there (server-layout.md). */
+/**
+ * What runs of an instance in the cluster (T-133): its release, on its
+ * volume, and what the next build needs to make the same one again. Written
+ * by the engine alone, when it stops Odoo for a new release.
+ */
+export interface ClusterState {
+  /** The archive's name, and the processor it runs on. */
+  release: string;
+  arch: 'amd64' | 'arm64';
+  /** The instance's own requirements.txt it was built with. */
+  requirements: string;
+  /** Odoo's commit: the first build's, kept. */
+  odooCommit: string;
+  /** The git hosts' keys, accepted on first contact and checked from then on. */
+  knownHosts: string;
+  /** Each at the commit it holds. */
+  repositories: {
+    id: string;
+    url: string;
+    branch: string;
+    commit: string;
+    kind: RepositoryKind;
+  }[];
+}
+
+/** One Odoo installation on a server, or in the cluster. Its id names everything there (server-layout.md). */
 @Entity('instances')
 @Index(['teamId', 'name'], { unique: true })
 @Index(['serverId', 'httpPort'], { unique: true })
@@ -115,11 +140,20 @@ export class Instance {
   @Column({ type: 'varchar', length: 16, default: 'creating' })
   status: InstanceStatus;
 
-  @Column({ name: 'http_port', type: 'int' })
-  httpPort: number;
+  /** Both null in the cluster, where each pod has an address of its own. */
+  @Column({ name: 'http_port', type: 'int', nullable: true })
+  httpPort: number | null;
 
-  @Column({ name: 'gevent_port', type: 'int' })
-  geventPort: number;
+  @Column({ name: 'gevent_port', type: 'int', nullable: true })
+  geventPort: number | null;
+
+  /** In the cluster: the size asked for its volume, in GB. Null on a server. */
+  @Column({ name: 'volume_gb', type: 'int', nullable: true })
+  volumeGb: number | null;
+
+  /** In the cluster: what runs. Null on a server, and before a first build. */
+  @Column({ type: 'jsonb', nullable: true })
+  cluster: ClusterState | null;
 
   /** The latest successful update. Null until one created the database. */
   @Column({ name: 'current_update_id', type: 'uuid', nullable: true })

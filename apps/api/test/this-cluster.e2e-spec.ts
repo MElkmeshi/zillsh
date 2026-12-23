@@ -194,23 +194,97 @@ describe('this cluster', () => {
       serverFolder: { serverId: clusterId, folder: '/srv/backups' },
     }).expect(409);
     expect(folder.body.message).toMatch(/^Backup folders need a server/);
-    const instance = await post('/instances', {
-      serverId: clusterId,
-      name: 'shop',
-      odooVersion: '17.0',
-    }).expect(409);
-    expect(instance.body.message).toBe(
-      "K8s is a cluster: Zillsh can't create instances in it yet. Choose a server",
-    );
   });
 
-  it('with an instance in it: no logs, shell or login links, and no removal', async () => {
+  it('takes instances, with a volume and no ports, and says what they support', async () => {
+    const instance = (body: object) =>
+      post('/instances', {
+        serverId: clusterId,
+        name: 'shop',
+        odooVersion: '17.0',
+        domain: 'shop.zill.test',
+        ...body,
+      });
+    for (const volumeGb of [0, 1001, 1.5, '10'])
+      await instance({ volumeGb }).expect(400);
+    const created = await instance({}).expect(201);
+    const { id } = created.body.instance as { id: string };
+    expect(created.body.instance).toMatchObject({
+      volumeGb: 10,
+      supports: {
+        backups: false,
+        copies: false,
+        domains: false,
+        logs: false,
+        shell: false,
+        metrics: false,
+        sizes: false,
+        loginLinks: false,
+      },
+      loginLinks: { available: false, code: null },
+    });
+    expect(created.body.instance.loginLinks.reason).toMatch(
+      /^Login links need a server/,
+    );
+    expect(
+      await sql('SELECT http_port, gevent_port FROM instances WHERE id = $1', [
+        id,
+      ]),
+    ).toEqual([{ http_port: null, gevent_port: null }]);
+    // A second one shares no port with it.
+    const other = await instance({
+      name: 'shop-2',
+      domain: 'shop-2.zill.test',
+      volumeGb: 1000,
+    }).expect(201);
+    expect(other.body.instance.volumeGb).toBe(1000);
+    await endRuns('success');
+    await sql('DELETE FROM instances WHERE server_id = $1', [clusterId]);
+  });
+
+  it('with an instance in it: refuses what needs a server, and no removal', async () => {
     const id = 'c1u5t3r7';
     await sql(
-      `INSERT INTO instances (id, team_id, server_id, name, odoo_version, hostname, http_port, gevent_port, status)
-       VALUES ($1, $2, $3, 'shop', '17.0', 'shop.zill.test', 8100, 8101, 'running')`,
+      `INSERT INTO instances (id, team_id, server_id, name, odoo_version, hostname, volume_gb, status, production, created_at)
+       VALUES ($1, $2, $3, 'shop', '17.0', 'shop.zill.test', 10, 'running', false, now() - interval '3 days')`,
       [id, ops, clusterId],
     );
+    const refused = async (what: RegExp, path: string, body: object = {}) =>
+      expect(
+        (await post(`/instances/${id}${path}`, body).expect(409)).body.message,
+      ).toMatch(what);
+    await refused(/^Copies need a server/, '/copy', {
+      fromInstanceId: 'a1b2c3d4',
+    });
+    await refused(/^Backups need a server/, '/backups');
+    await refused(/^Domains and HTTPS need a server/, '/domains', {
+      name: 'www.zill.test',
+    });
+    for (const body of [
+      { keepDatabase: true },
+      { keepFilestore: true },
+      { finalBackup: true },
+    ]) {
+      const kept = await request(ctx.http)
+        .delete(`/teams/${ops}/instances/${id}`)
+        .set('Cookie', owner)
+        .send(body)
+        .expect(409);
+      expect(kept.body.message).toMatch(/^A final backup, and keeping/);
+    }
+    // Never due for a backup, so never overdue.
+    await sql(
+      `UPDATE instances SET production = true, current_update_id = gen_random_uuid() WHERE id = $1`,
+      [id],
+    );
+    const overview = await get('/overview').expect(200);
+    expect(JSON.stringify(overview.body)).not.toContain('backup.overdue');
+    const database = await get(`/instances/${id}/database`).expect(200);
+    expect(database.body).toMatchObject({
+      name: `zill_${id}`,
+      host: 'postgres-rw',
+      connectCommand: `kubectl -n zillsh-instances exec -it service/postgres-rw -- psql zill_${id}`,
+    });
     const logs = await get(`/instances/${id}/log`).expect(409);
     expect(logs.body.message).toMatch(
       /^The shell, logs and database tools need a server/,

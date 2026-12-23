@@ -2381,6 +2381,8 @@ export interface components {
              * @description One of the team’s ready servers; never changes
              */
             serverId: string;
+            /** @description Only for an instance in the cluster (400 with a server): the size of its volume, in GB, 10 when left out, for its filestore, sessions and last two releases (about 0.3 GB each). Never changes */
+            volumeGb?: number;
             /**
              * @description Never changes. Required, except with backupId, whose Odoo version it is: one that names another is 400. A backup that says none (GET …/backups/:backupId/instance has odooVersion null) needs it
              * @enum {string}
@@ -2418,6 +2420,21 @@ export interface components {
              * @default false
              */
             demo: boolean;
+        };
+        InstanceSupportsDto: {
+            /** @description Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal */
+            backups: boolean;
+            /** @description Copy another instance into it */
+            copies: boolean;
+            /** @description More domains than its main one, another main one, and HTTPS certificates */
+            domains: boolean;
+            logs: boolean;
+            shell: boolean;
+            /** @description CPU and memory */
+            metrics: boolean;
+            /** @description The daily sizes of its database and filestore */
+            sizes: boolean;
+            loginLinks: boolean;
         };
         LoginLinksStateDto: {
             /** @description Whether a login link can be made now. Whatever the role: only owners and admins may make one */
@@ -2548,6 +2565,10 @@ export interface components {
             firstRepository: components["schemas"]["FirstRepositoryDto"] | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description What works for this instance. What is false answers 409: in the cluster, more will come with later releases */
+            supports: components["schemas"]["InstanceSupportsDto"];
+            /** @description The size of its volume in the cluster, in GB; null on a server, whose disk it shares */
+            volumeGb: number | null;
             /** @example en_US */
             language: string;
             /**
@@ -2681,14 +2702,14 @@ export interface components {
              */
             postgresVersion: string | null;
             /**
-             * @description Postgres answers on the local socket only
+             * @description Postgres answers on the local socket only; in the cluster, the Service of the instances' Postgres
              * @example local socket
              */
             host: string;
             /** @example 5432 */
             port: number;
             /**
-             * @description Connects to it over SSH as the management user; in the web shell, `psql` alone does
+             * @description Connects to it over SSH as the management user; in the web shell, `psql` alone does. In the cluster, a kubectl command for its operator
              * @example sudo -u zill_k3x9m2pa psql zill_k3x9m2pa
              */
             connectCommand: string;

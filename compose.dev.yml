@@ -68,6 +68,8 @@ x-backend: &backend
     # manages real servers, which can't reach the mirror, blanks both in .env (.env.example).
     ZILL_ODOO_SOURCE_URL: ${ZILL_ODOO_SOURCE_URL-git://mirror/odoo.git}
     ZILL_RELEASE_MIRROR: ${ZILL_RELEASE_MIRROR-http://mirror/github}
+    # The same for the Python packages of an instance in a cluster (T-133): unset, PyPI.
+    ZILL_PACKAGE_INDEX_URL: ${ZILL_PACKAGE_INDEX_URL-http://mirror/pypi/simple/}
     # The chart's rights on the cluster service, and no more. No file until it has started.
     KUBECONFIG: /kubeconfig/config
     <<: [*dev-s3, *dev-cloudflare, *dev-cloud-providers, *dev-cluster]

@@ -1,3 +1,4 @@
+import { refuseClusterInstance } from '../servers/not-a-cluster.js';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
@@ -319,6 +320,7 @@ export class UpdatesService {
     const inserted = await this.dataSource.transaction(async (manager) => {
       const instance = await this.lock(manager, teamId, instanceId);
       this.notRemoving(instance);
+      await refuseClusterInstance(manager, instance, 'Copies');
       if (instance.production)
         throw new ConflictException(
           'A production instance cannot be overwritten by a copy',
