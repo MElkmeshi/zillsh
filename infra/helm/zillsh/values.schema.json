@@ -47,9 +47,28 @@
         "annotations": { "type": "object", "additionalProperties": { "type": "string" } },
         "tlsSecretName": { "type": "string" }
       }
+    },
+    "instances": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "namespace": { "$ref": "#/definitions/name" },
+        "postgresCluster": { "$ref": "#/definitions/name" },
+        "storageClass": { "type": "string" },
+        "ingress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "className": { "type": "string" },
+            "annotations": { "type": "object", "additionalProperties": { "type": "string" } }
+          }
+        }
+      }
     }
   },
   "definitions": {
+    "name": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" },
     "store": {
       "type": "object",
       "additionalProperties": false,

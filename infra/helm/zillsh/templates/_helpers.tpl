@@ -36,9 +36,14 @@ app.kubernetes.io/managed-by: {{ (index . 0).Release.Service }}
       key: {{ index . 2 }}
 {{- end }}
 
-{{/* Every pod's: no rights on the cluster, not root. (list $ uid gid) */}}
+{{/* Every pod's: not root, and no rights on the cluster but the API's, with instances. (list $ uid gid), and the service account to use, if any. */}}
 {{- define "zillsh.podSecurity" -}}
+{{- if gt (len .) 3 -}}
+serviceAccountName: {{ index . 3 }}
+automountServiceAccountToken: true
+{{- else -}}
 automountServiceAccountToken: false
+{{- end }}
 enableServiceLinks: false
 securityContext:
   runAsNonRoot: true

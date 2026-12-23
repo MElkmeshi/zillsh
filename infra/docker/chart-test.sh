@@ -59,6 +59,8 @@ given=(--set secretName=s --set publicUrl=https://zillsh.example.com)
 external=(--set postgres.enabled=false --set redis.enabled=false)
 ingress=(--set ingress.enabled=true --set ingress.className=nginx --set ingress.tlsSecretName=zillsh-tls
   --set-string 'ingress.annotations.cert-manager\.io/cluster-issuer=letsencrypt')
+instances=(--namespace zillsh --set instances.enabled=true --set instances.storageClass=nfs --set instances.ingress.className=nginx
+  --set-string 'instances.ingress.annotations.cert-manager\.io/cluster-issuer=letsencrypt')
 
 # refused DESCRIPTION PATTERN ARG…: helm template fails, saying PATTERN.
 refused() {
@@ -74,6 +76,7 @@ render() {
   check 'helm lint --strict, with the default values' lints
   check '…with an external database and Redis' lints "${given[@]}" "${external[@]}"
   check '…with an Ingress' lints "${given[@]}" "${ingress[@]}"
+  check '…with instances in the cluster' lints "${given[@]}" "${instances[@]}"
 
   out=$(helm_alone template zillsh /chart "${given[@]}") || fail "the default values render: $out"
   expect 'by default: the API, the dashboard, Postgres and Redis' 'Deployment Deployment StatefulSet StatefulSet' \
@@ -91,12 +94,29 @@ render() {
     "$(sed -n '/^kind: Ingress/,$p' <<<"$out" | tr -s ' \n' ' ')" \
     'cluster-issuer: letsencrypt .*ingressClassName: nginx tls: - hosts: \["zillsh.example.com"\] secretName: zillsh-tls rules: - host: "zillsh.example.com"'
 
+  out=$(helm_alone template zillsh /chart "${given[@]}") || fail "the default values render: $out"
+  check 'by default: no token, no service account, no Role, no cluster variable' lacks "$out" \
+    'automountServiceAccountToken: true|serviceAccountName|kind: (ServiceAccount|Role|RoleBinding|ClusterRole)|ZILL_CLUSTER'
+  out=$(helm_alone template zillsh /chart "${given[@]}" "${instances[@]}") || fail "instances render: $out"
+  expect "instances: the service account in Zillsh's namespace, its rights in the instances'" \
+    'ServiceAccount:zillsh Role:zillsh-instances RoleBinding:zillsh-instances' \
+    "$(awk '/^kind: /{k=$2} /^  namespace: /{printf "%s%s:%s", s, k, $2; s=" "}' <<<"$out")"
+  check '…bound to that service account' has "$(tr -s ' \n' ' ' <<<"$out")" \
+    'roleRef: apiGroup: rbac.authorization.k8s.io kind: Role name: zillsh-api subjects: - kind: ServiceAccount name: zillsh-api namespace: zillsh '
+  expect "…its token in the API's pod alone" 'zillsh-api' \
+    "$(awk '/^---/{n=""} /^  name: /{n=$2} /^      automountServiceAccountToken: true/{print n}' <<<"$out")"
+  check '…nothing cluster-wide, no wildcard, no right to give rights' lacks "$out" 'kind: ClusterRole|\*|\[(roles|rolebindings|serviceaccounts)|escalate|impersonate'
+  expect '…and the six variables' 'ZILL_CLUSTER_INGRESS_ANNOTATIONS="{\"cert-manager.io/cluster-issuer\":\"letsencrypt\"}" ZILL_CLUSTER_INGRESS_CLASS="nginx" ZILL_CLUSTER_NAMESPACE="zillsh-instances" ZILL_CLUSTER_POSTGRES="postgres" ZILL_CLUSTER_RUNTIME_IMAGE="docker.io/herawais/zillsh-odoo:0.0.0" ZILL_CLUSTER_STORAGE_CLASS="nfs"' \
+    "$(awk '/- name: ZILL_CLUSTER_/{n=$3; getline; sub(/^ *value: /, ""); print n "=" $0}' <<<"$out" | sort | paste -sd ' ' -)"
+
   refused 'without secretName: refused, naming it' 'secretName is required: the name of the Secret' --set publicUrl=https://zillsh.example.com
   refused 'without publicUrl: refused, naming it' 'publicUrl is required: the address' --set secretName=s
   refused 'a publicUrl without http(s)://: refused' 'publicUrl must be http:// or https://' --set secretName=s,publicUrl=zillsh.example.com
   refused 'a publicUrl with a path: refused' 'publicUrl must be http:// or https://' --set secretName=s,publicUrl=https://example.com/zillsh
   refused 'an unknown value: refused' 'api.*replicas' "${given[@]}" --set api.replicas=2
   refused 'no pod for the dashboard: refused' 'web.replicas' "${given[@]}" --set web.replicas=0
+  refused 'instances without a storage class: refused' 'instances.storageClass is required' "${given[@]}" --set instances.enabled=true
+  refused "instances in Zillsh's own namespace: refused" "must not be Zillsh's own namespace" "${given[@]}" "${instances[@]}" --set instances.namespace=zillsh
 }
 lints() {
   local out
@@ -184,11 +204,10 @@ for app in api web; do
   mirror "$built" "herawais/zillsh-$app:$v1"
   mirror "$built" "herawais/zillsh-$app:$v2"
 done
-# What the chart runs besides, and what k3s v1.37.4+k3s1 does: its release's
-# k3s-images.txt, without the metrics server. Pulled once by the host's Docker.
-for image in $stores rancher/klipper-helm:v0.14.2-build20261207 \
-  rancher/klipper-lb:v0.4.18 rancher/local-path-provisioner:v0.0.38 rancher/mirrored-coredns-coredns:1.15.0 \
-  rancher/mirrored-library-busybox:1.38.0 rancher/mirrored-library-traefik:3.8.1 rancher/mirrored-pause:3.10.2; do
+# What the chart runs besides, and what k3s does: its release's own k3s-images.txt,
+# without the metrics server. Pulled once by the host's Docker.
+# shellcheck disable=SC2013 # one image a line, without spaces
+for image in $stores $(cat infra/docker/k3s-images.txt); do
   docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
   case $image in */*) mirror "$image" ;; *) mirror "$image" "library/$image" ;; esac
 done

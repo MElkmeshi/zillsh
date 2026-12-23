@@ -1,6 +1,6 @@
 # Zillsh on Kubernetes
 
-A Helm chart installs Zillsh itself on a cluster: the API, the dashboard, and their Postgres and Redis ([decision 0016](decisions/0016-kubernetes.md)). Odoo still runs on the Ubuntu servers you add in the dashboard, which Zillsh manages over SSH. Zillsh gets no rights on the cluster.
+A Helm chart installs Zillsh itself on a cluster: the API, the dashboard, and their Postgres and Redis ([decision 0016](decisions/0016-kubernetes.md)). Odoo still runs on the Ubuntu servers you add in the dashboard, which Zillsh manages over SSH. Zillsh gets no rights on the cluster, unless you turn on [Odoo in the cluster](#odoo-in-the-cluster-preview), a preview.
 
 ## Requirements
 
@@ -11,7 +11,7 @@ A Helm chart installs Zillsh itself on a cluster: the API, the dashboard, and th
 - An Ingress controller, or your own way to send traffic to the dashboard's Service.
 - From the cluster, outgoing SSH to your servers, and HTTPS to Docker Hub and GitHub.
 
-The pods meet the `restricted` [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/): no root, no added capability, a read-only file system, no service account token.
+The pods meet the `restricted` [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/): no root, no added capability, a read-only file system, no service account token. Only the API's pod gets one, and only with [Odoo in the cluster](#odoo-in-the-cluster-preview).
 
 ## 1. Create the Secret
 
@@ -77,6 +77,7 @@ Keep yours in a file, and give it with `--values`. [`values.yaml`](../infra/helm
 | `postgres.storage`, `redis.storage` | `10Gi`, `1Gi` | Set at the install |
 | `postgres.storageClass`, `redis.storageClass` | the cluster's default | Set at the install |
 | `ingress.enabled`, `ingress.className`, `ingress.annotations`, `ingress.tlsSecretName` | off | Below |
+| `instances.*` | off | [Odoo in the cluster](#odoo-in-the-cluster-preview) |
 
 ## HTTPS with cert-manager
 
@@ -110,6 +111,102 @@ The Secret then holds `ZILL_SECRET_KEY` and the URLs, either or both:
 - `REDIS_URL=redis://:password@host:6379`: Redis 8, with `maxmemory-policy noeviction` and its data kept on disk, or queued runs may be lost. `rediss://` (TLS) isn't supported. A database other than 0 goes at the end, as `/1`.
 
 Percent-encode special characters in the passwords.
+
+## Odoo in the cluster (preview)
+
+Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release: this one has the chart's part, and the dashboard offers no cluster yet. Don't put anything you can't lose in it.
+
+You prepare what follows, then turn it on. Zillsh never creates or deletes any of it.
+
+### 1. CloudNativePG
+
+Instances keep their databases in one Postgres cluster, run by [CloudNativePG](https://cloudnative-pg.io) **1.30 or later**; Kubernetes 1.37 needs 1.31. Zillsh is tested with 1.31.0:
+
+```sh
+kubectl apply --server-side -f \
+  https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.31.0/cnpg-1.31.0.yaml
+kubectl -n cnpg-system rollout status deployment/cnpg-controller-manager
+```
+
+### 2. A namespace for the instances
+
+```sh
+kubectl create namespace zillsh-instances
+kubectl label namespace zillsh-instances pod-security.kubernetes.io/enforce=restricted
+```
+
+With that label, Kubernetes itself refuses a pod that could be root or gain rights.
+
+**Put nothing else in this namespace.** Zillsh's API can read every Secret in it, those of Postgres among them, and can open a shell in every pod, Postgres's too. It has no rights in any other namespace, its own included, and none on the cluster as a whole.
+
+### 3. Postgres
+
+[`instances-postgres.yaml`](../infra/helm/instances-postgres.yaml) is a Postgres 18 cluster with three pods: one primary and two copies. Read it, change its volume's size and class if you need to, and apply it:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/herawais/zillsh/main/infra/helm/instances-postgres.yaml
+kubectl -n zillsh-instances apply -f instances-postgres.yaml
+kubectl -n zillsh-instances wait --for=condition=Ready cluster.postgresql.cnpg.io/postgres --timeout=10m
+```
+
+- **If you write your own,** keep two things from it. The three `tcp_keepalives_*` settings, without which a dead node's jobs and records stay locked for about two hours. And the right to connect to the database `postgres`, which Odoo uses for live messages. `postInitSQL` gives it only to a new cluster; for one that exists, run this once:
+
+  ```sh
+  kubectl -n zillsh-instances exec service/postgres-rw -- \
+    psql -c 'GRANT CONNECT ON DATABASE postgres TO PUBLIC'
+  ```
+
+- **What instances share:** through that database, one instance could see the names of another's message channels, not its messages. No instance can connect to another's database.
+- **Connections:** Postgres allows 100 in all by default. With many instances, raise `max_connections` under `postgresql.parameters`.
+- **Its copies** are a moment behind the primary, so losing the primary's node can lose the last transactions. CloudNativePG can [wait for a copy](https://cloudnative-pg.io/docs/current/replication) at each commit instead, which is slower.
+- **Back it up** as CloudNativePG's documentation says. Zillsh's own backups don't cover instances in the cluster yet.
+
+### 4. Shared storage
+
+Each instance has one volume, mounted by its pods on several nodes at once. That takes a storage class with `ReadWriteMany` volumes, such as NFS or CephFS.
+
+- **Failover is only as good as this storage.** If it is one NFS server, every instance stops when that server does.
+- **Odoo runs as user and group 1000, which must be able to write to a new volume's top folder.** Many classes see to it through the pod's `fsGroup`. NFS ignores `fsGroup`: there, the class must make each volume's folder writable for user 1000, by its owner or its mode. The provisioner has a setting for it, for example `mountPermissions: "0777"` for the NFS CSI driver.
+- **File locks must work between nodes.** Login links need them; NFS 4 has them.
+- **Deleting an instance deletes its volume,** if the class's `reclaimPolicy` is `Delete`.
+
+### 5. Ingress and network
+
+- **An Ingress controller,** which sends each instance's domain to it, and [cert-manager](https://cert-manager.io) for HTTPS.
+- **A network that enforces network policies,** such as Calico or Cilium. Zillsh uses policies to keep instances apart. On a network that ignores them, nothing warns you, and instances' pods can reach each other.
+- metrics-server is optional: without it, CPU and memory will show as unavailable.
+
+### 6. Turn it on
+
+Add this to your values, and run the `helm upgrade` of [Upgrading](#upgrading) with `--values`:
+
+```yaml
+instances:
+  enabled: true
+  storageClass: nfs # yours, from step 4
+  ingress:
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt
+```
+
+| Value | Default | |
+|---|---|---|
+| `instances.enabled` | `false` | |
+| `instances.namespace` | `zillsh-instances` | The namespace of step 2, never Zillsh's own |
+| `instances.postgresCluster` | `postgres` | The name of step 3's `Cluster` |
+| `instances.storageClass` | required | The class of step 4 |
+| `instances.ingress.className` | the cluster's default | |
+| `instances.ingress.annotations` | none | Put on every instance's Ingress |
+
+The chart then makes a service account for the API, and a Role in the instances' namespace; [`instances.yaml`](../infra/helm/zillsh/templates/instances.yaml) lists every right. Whoever runs Helm needs those rights too, as Kubernetes lets nobody give more than they have. `enabled: false` takes the account and its rights away again, and leaves the instances' namespace as it is; so does `helm uninstall`.
+
+Instances run the image `zillsh-odoo` from `image.registry`. If that registry needs a login, `imagePullSecrets` covers only Zillsh's own pods. For the instances, put the pull secret in their namespace too, and name it in that namespace's `default` service account:
+
+```sh
+kubectl -n zillsh-instances patch serviceaccount default \
+  -p '{"imagePullSecrets":[{"name":"my-pull-secret"}]}'
+```
 
 ## Upgrading
 

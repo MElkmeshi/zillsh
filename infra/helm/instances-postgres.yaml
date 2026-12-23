@@ -1,0 +1,30 @@
+# Postgres for the Odoo instances in a cluster (docs/kubernetes.md): one CloudNativePG
+# cluster for all of them, in the instances' namespace. You apply it, not Zillsh or its
+# chart, so removing Zillsh never deletes it. The development stack's `cluster` service
+# applies this same file, with one pod.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres # the chart's instances.postgresCluster
+spec:
+  # One primary and two copies, on different nodes where possible.
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-202612210809-minimal-trixie
+  # Each pod's own volume, on the default storage class unless storageClass names one.
+  # Use fast disks, not the instances' shared storage. It can grow later.
+  storage:
+    size: 20Gi
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+  postgresql:
+    parameters:
+      # Zillsh needs these three: a node that dies is noticed within about 30 seconds.
+      # Postgres's default is two hours, with the node's jobs and records locked.
+      tcp_keepalives_idle: "15"
+      tcp_keepalives_interval: "5"
+      tcp_keepalives_count: "3"
+  bootstrap:
+    initdb:
+      # Zillsh needs this too: Odoo sends live messages through the database "postgres".
+      postInitSQL:
+        - GRANT CONNECT ON DATABASE postgres TO PUBLIC

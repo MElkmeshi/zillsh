@@ -19,7 +19,8 @@ secretName: ""
 updateCheck: true
 
 image:
-  # The registry and account that hold zillsh-api and zillsh-web.
+  # The registry and account that hold zillsh-api and zillsh-web, and
+  # zillsh-odoo, which instances run.
   registry: docker.io/herawais
   # Empty: the chart's own release.
   tag: ""
@@ -66,3 +67,24 @@ ingress:
   # The Secret with the certificate for publicUrl's host, yours or the one
   # cert-manager makes. Empty: no TLS at the Ingress.
   tlsSecretName: ""
+
+# Odoo instances in this cluster, a preview (docs/kubernetes.md, "Odoo in the cluster").
+# What it names must exist before you turn it on. The API then gets a service account
+# with rights in that one namespace, and the variables named here.
+instances:
+  enabled: false
+  # Of their own, never Zillsh's. The API can read every Secret in it.
+  # ZILL_CLUSTER_NAMESPACE
+  namespace: zillsh-instances
+  # The CloudNativePG Cluster in that namespace. ZILL_CLUSTER_POSTGRES
+  postgresCluster: postgres
+  # Required: a class whose volumes many nodes can mount at once (ReadWriteMany).
+  # ZILL_CLUSTER_STORAGE_CLASS
+  storageClass: ""
+  # The instances' Ingresses.
+  ingress:
+    # Empty: the cluster's default class. ZILL_CLUSTER_INGRESS_CLASS
+    className: ""
+    # As ingress.annotations above. ZILL_CLUSTER_INGRESS_ANNOTATIONS, as JSON
+    annotations: {}
+  # ZILL_CLUSTER_RUNTIME_IMAGE is zillsh-odoo, from image.registry and image.tag.
